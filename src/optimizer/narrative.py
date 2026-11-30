@@ -28,35 +28,36 @@ SAME_WEIGHTS_TOLERANCE = 1e-6
 # How the highest Sharpe ratio is said in plain words. The one place this wording lives.
 GLOSS = "earned the most above cash for the risk it took"
 
-# Templates start in lower case where a scope can come first; the first letter of the finished
-# sentence is capitalized.
+# Templates start in lower case where an opener or a scope can come first; the first letter of
+# the finished sentence is capitalized. A comparison says once that it is made with hindsight:
+# its opener is "with hindsight" or "looking back at ...", never both.
 BEST_AND_STEADIEST = (
-    "{scope}with hindsight, {best} {gloss}, averaging {best_return} a year with swings "
+    "{opener}{best} {gloss}, averaging {best_return} a year with swings "
     "(volatility) of about {best_volatility}, while {steadiest} was the steadiest mix, with "
     "swings of about {steadiest_volatility}."
 )
 ONE_METHOD_IS_BOTH = (
-    "{scope}with hindsight, {best} both {gloss} and was the steadiest mix, averaging "
+    "{opener}{best} both {gloss} and was the steadiest mix, averaging "
     "{best_return} a year with swings (volatility) of about {best_volatility}."
 )
 SHARED_PORTFOLIO_IS_BOTH = (
-    "{scope}{best} land on the same portfolio here{cause}; with hindsight it {gloss} and was "
-    "the steadiest mix, averaging {best_return} a year with swings (volatility) of about "
+    "{opener}{best} land on the same portfolio here{cause}; that portfolio {gloss} and was the "
+    "steadiest mix, averaging {best_return} a year with swings (volatility) of about "
     "{best_volatility}."
 )
 NOTHING_BEATS_CASH = (
     "no mix of these assets within the limits averaged more than cash ({risk_free} a year), "
-    "so there is no best trade-off to show; with hindsight, the steadiest {among} was "
-    "{steadiest}, with swings (volatility) of about {steadiest_volatility} a year."
+    "so there is no best trade-off to show; {opener}the steadiest mix was {steadiest}, with "
+    "swings (volatility) of about {steadiest_volatility} a year."
 )
 NONE_ABOVE_CASH = (
-    "{scope}with hindsight, {steadiest} was the steadiest mix, with swings (volatility) of "
+    "{opener}{steadiest} was the steadiest mix, with swings (volatility) of "
     "about {steadiest_volatility} a year, and none of them averaged more than cash "
     "({risk_free} a year)."
 )
 SAME_PORTFOLIO = (
-    "{who} land on the same portfolio here{cause}: it averaged {mix_return} a year with "
-    "swings (volatility) of about {mix_volatility}."
+    "{who} land on the same portfolio here{cause}: that portfolio averaged {mix_return} a year "
+    "with swings (volatility) of about {mix_volatility}."
 )
 SAME_PORTFOLIO_EQUAL = (
     "{who} land on the same portfolio here{cause}: {weight} in each of the {n_assets} assets, "
@@ -87,19 +88,20 @@ NOTHING_SELECTED = "no method is selected."
 
 # Which methods a comparison is among: `count` in scope, `solved` of them with a result. Both
 # are at least 2 wherever they are printed. The one place these phrases live.
+WITH_HINDSIGHT = "with hindsight, "
+LOOKING_BACK_SELECTED = "looking back at the {count} methods you selected, "
+LOOKING_BACK_COMPUTED = "looking back at the {solved} methods that could be computed, "
+LOOKING_BACK_SELECTED_AND_COMPUTED = (
+    "looking back at the {solved} methods that could be computed of the {count} you selected, "
+)
+# The same where nothing is compared: only one method has a result, or all land on one
+# portfolio.
 SELECTED = "of the {count} methods you selected, "
-COMPUTED = "of the {solved} methods that could be computed, "
 SELECTED_AND_COMPUTED = "of the {count} methods you selected, {solved} could be computed; "
-# The same for methods that all land on one portfolio...
 ALL_OF_THEM = "all {solved} methods"
 THOSE_SELECTED = "the {count} methods you selected"
 THOSE_COMPUTED = "the {solved} methods that could be computed"
 THOSE_SELECTED_AND_COMPUTED = SELECTED_AND_COMPUTED + "they"
-# ...and for "the steadiest ..." when nothing beats cash.
-AMONG_ALL = "mix"
-AMONG_SELECTED = "of the {count} methods you selected"
-AMONG_COMPUTED = "of the {solved} methods that could be computed"
-AMONG_SELECTED_AND_COMPUTED = "of the {solved} you selected that could be computed"
 
 SHARED_BY = "the portfolio shared by {methods}"
 BECAUSE_OF_THE_CAP = ", because the cap sets the weights"
@@ -221,9 +223,10 @@ def one_sentence_answer(
         values["scope"] = "" if everything else SELECTED.format(**values)
         return sentence(ONE_SOLVED.format(**values))
     if complete:
-        values["scope"] = "" if everything else SELECTED.format(**values)
+        opener = WITH_HINDSIGHT if everything else LOOKING_BACK_SELECTED
     else:
-        values["scope"] = (COMPUTED if everything else SELECTED_AND_COMPUTED).format(**values)
+        opener = LOOKING_BACK_COMPUTED if everything else LOOKING_BACK_SELECTED_AND_COMPUTED
+    values["opener"] = opener.format(**values)
 
     portfolios = distinct_portfolios(results)
     if len(portfolios) == 1:
@@ -263,11 +266,8 @@ def one_sentence_answer(
         if best_possible > 0:
             return sentence(NONE_ABOVE_CASH.format(**values))
         # Maximum Sharpe has no result here by definition, and the first clause says why.
-        if everything:
-            among = AMONG_ALL if set(missing) <= {names["max_sharpe"]} else AMONG_COMPUTED
-        else:
-            among = AMONG_SELECTED if complete else AMONG_SELECTED_AND_COMPUTED
-        values["among"] = among.format(**values)
+        if everything and missing == [names["max_sharpe"]]:
+            values["opener"] = WITH_HINDSIGHT
         return sentence(NOTHING_BEATS_CASH.format(**values))
     if best is not steadiest:
         return sentence(BEST_AND_STEADIEST.format(**values))

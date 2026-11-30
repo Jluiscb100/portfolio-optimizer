@@ -144,7 +144,7 @@ def test_three_methods_selected_on_the_preset():
         run, inputs, selected=["inverse_volatility", "equal_weight", "max_sharpe"]
     )
     assert sentence == (
-        "Of the 3 methods you selected, with hindsight, Maximum Sharpe earned the most above "
+        "Looking back at the 3 methods you selected, Maximum Sharpe earned the most above "
         "cash for the risk it took, averaging 21.8% a year with swings (volatility) of about "
         f"14.0%, while Inverse volatility was the steadiest mix, with swings of about "
         f"{results['inverse_volatility'].volatility:.1%}."
@@ -158,7 +158,7 @@ def test_three_methods_selected_on_the_preset():
     assert best.key == calm.key == "risk_parity"
     sentence = one_sentence_answer(run, inputs, selected=kept)
     assert sentence == (
-        f"Of the 3 methods you selected, with hindsight, Risk parity both {GLOSS} and was the "
+        f"Looking back at the 3 methods you selected, Risk parity both {GLOSS} and was the "
         f"steadiest mix, averaging {best.expected_return:.1%} a year with swings (volatility) "
         f"of about {best.volatility:.1%}."
     )
@@ -174,7 +174,7 @@ def test_one_method_selected_is_described_without_a_comparison(key):
         f"{NAMES[key]} averaged {only.expected_return:.1%} a year over this period, with "
         f"swings (volatility) of about {only.volatility:.1%}."
     )
-    for word in ("most", "best", "steadiest", "hindsight", "selected", "Of the"):
+    for word in ("most", "best", "steadiest", "hindsight", "selected", "Of the", "Looking"):
         assert word not in sentence
     assert_reads_well(sentence)
 
@@ -199,20 +199,20 @@ def test_a_failed_method_inside_and_outside_the_selection():
     )
     best, calm = results["max_sharpe"], results["equal_weight"]
     assert sentence == (
-        "Of the 3 methods you selected, 2 could be computed; with hindsight, Maximum Sharpe "
-        f"{GLOSS}, averaging {best.expected_return:.1%} a year with swings (volatility) of "
+        "Looking back at the 2 methods that could be computed of the 3 you selected, Maximum "
+        f"Sharpe {GLOSS}, averaging {best.expected_return:.1%} a year with swings (volatility) of "
         f"about {best.volatility:.1%}, while Equal weight was the steadiest mix, with swings "
         f"of about {calm.volatility:.1%}."
     )
     assert_reads_well(sentence, most=50)
     # Outside: the selection is complete, so nothing is said about what could be computed.
     sentence = one_sentence_answer(run, inputs, selected=["equal_weight", "max_sharpe"])
-    assert sentence.startswith("Of the 2 methods you selected, with hindsight, Maximum Sharpe")
+    assert sentence.startswith("Looking back at the 2 methods you selected, Maximum Sharpe")
     assert "could be computed" not in sentence
     # All five selected: only the count of those computed.
     sentence = one_sentence_answer(run, inputs)
     assert sentence.startswith(
-        "Of the 4 methods that could be computed, with hindsight, Maximum Sharpe"
+        "Looking back at the 4 methods that could be computed, Maximum Sharpe"
     )
     assert "you selected" not in sentence
     # Only one of the selected methods has a result: no comparison.
@@ -239,7 +239,7 @@ def test_some_methods_failed(monkeypatch):
     sentence = one_sentence_answer(run, inputs)
     best = max(run.results, key=lambda r: r.sharpe)
     calm = min(run.results, key=lambda r: r.volatility)
-    assert sentence.startswith("Of the 3 methods that could be computed, with hindsight, ")
+    assert sentence.startswith("Looking back at the 3 methods that could be computed, ")
     assert NAMES[best.key] in sentence and NAMES[calm.key] in sentence
     expected = list(figures(best))
     if best.key != calm.key:
@@ -255,7 +255,7 @@ def test_one_method_is_both_the_steadiest_and_the_best_trade_off():
     assert only.sharpe > run.results[0].sharpe
     sentence = one_sentence_answer(run, inputs, selected=["equal_weight", "min_variance"])
     assert sentence == (
-        "Of the 2 methods you selected, with hindsight, Minimum variance both earned the most "
+        "Looking back at the 2 methods you selected, Minimum variance both earned the most "
         "above cash for the risk it took and was the steadiest mix, averaging "
         f"{only.expected_return:.1%} a year with swings (volatility) of about "
         f"{only.volatility:.1%}."
@@ -310,13 +310,14 @@ def test_same_weights_from_two_methods_are_one_portfolio_in_the_sentence():
     numbers = (
         f"{low.expected_return:.1%} a year with swings (volatility) of about {low.volatility:.1%}."
     )
-    expected = (
+    shared = (
         "Minimum variance and Maximum Sharpe land on the same portfolio here, because the cap "
-        "sets the weights; with hindsight it earned the most above cash for the risk it took "
+        "sets the weights; that portfolio earned the most above cash for the risk it took "
         f"and was the steadiest mix, averaging {numbers}"
     )
+    expected = "With hindsight, " + shared
     assert one_sentence_answer(run, inputs) == expected
-    assert_reads_well(expected)
+    assert_reads_well(expected, most=46)
     # The last bit of a float must not change the sentence, whichever way it falls.
     for sharpe_up, volatility_up in ((True, True), (True, False), (False, True), (False, False)):
         nudged = replace(
@@ -329,13 +330,13 @@ def test_same_weights_from_two_methods_are_one_portfolio_in_the_sentence():
     # Only those two selected: the owner's sentence, then the numbers.
     assert one_sentence_answer(run, inputs, selected=["max_sharpe", "min_variance"]) == (
         "Minimum variance and Maximum Sharpe land on the same portfolio here, because the cap "
-        f"sets the weights: it averaged {numbers}"
+        f"sets the weights: that portfolio averaged {numbers}"
     )
     # A third method selected with them: the scope first.
     sentence = one_sentence_answer(
         run, inputs, selected=["equal_weight", "min_variance", "max_sharpe"]
     )
-    assert sentence == "Of the 3 methods you selected, " + expected
+    assert sentence == "Looking back at the 3 methods you selected, " + shared
     assert_reads_well(sentence, most=52)
 
 
@@ -350,7 +351,8 @@ def test_the_cap_is_named_as_the_cause_only_when_it_is(cap):
     assert (pair[0].weights.max() > 0.55) == (cap > 0.55)
     sentence = one_sentence_answer(run, inputs, selected=["risk_parity", "inverse_volatility"])
     assert sentence == (
-        "Risk parity and Inverse volatility land on the same portfolio here: it averaged "
+        "Risk parity and Inverse volatility land on the same portfolio here: that portfolio "
+        "averaged "
         f"{pair[0].expected_return:.1%} a year with swings (volatility) of about "
         f"{pair[0].volatility:.1%}."
     )
@@ -367,7 +369,7 @@ def test_a_shared_portfolio_in_one_role_is_named_as_shared():
     assert shared.sharpe < equal.sharpe and shared.volatility < equal.volatility
     sentence = one_sentence_answer(run, inputs, selected=kept)
     assert sentence == (
-        f"Of the 3 methods you selected, with hindsight, Equal weight {GLOSS}, averaging "
+        f"Looking back at the 3 methods you selected, Equal weight {GLOSS}, averaging "
         f"{equal.expected_return:.1%} a year with swings (volatility) of about "
         f"{equal.volatility:.1%}, while the portfolio shared by Risk parity and Inverse "
         f"volatility was the steadiest mix, with swings of about {shared.volatility:.1%}."
@@ -495,24 +497,26 @@ def test_nothing_beats_cash():
     calm = by_key(run)["min_variance"]
     start = (
         "No mix of these assets within the limits averaged more than cash (20.0% a year), so "
-        "there is no best trade-off to show; with hindsight, the steadiest "
+        "there is no best trade-off to show; "
     )
-    end = f", with swings (volatility) of about {calm.volatility:.1%} a year."
+    end = (
+        "the steadiest mix was Minimum variance, with swings (volatility) of about "
+        f"{calm.volatility:.1%} a year."
+    )
     sentence = one_sentence_answer(run, inputs)
-    assert sentence == f"{start}mix was Minimum variance{end}"
+    assert sentence == f"{start}with hindsight, {end}"
     assert numbers_in(sentence) == ["20.0%", f"{calm.volatility:.1%}"]
     assert_reads_well(sentence)
     sentence = one_sentence_answer(run, inputs, selected=["equal_weight", "min_variance"])
-    assert sentence == f"{start}of the 2 methods you selected was Minimum variance{end}"
+    assert sentence == f"{start}looking back at the 2 methods you selected, {end}"
     # Maximum Sharpe is selected and has no result: the count is of those that have one.
     sentence = one_sentence_answer(run, inputs, selected=KEYS[:3])
-    assert (
-        sentence == f"{start}of the 2 you selected that could be computed was Minimum variance{end}"
-    )
+    opener = "looking back at the 2 methods that could be computed of the 3 you selected, "
+    assert sentence == f"{start}{opener}{end}"
     # Another method missing as well.
     run = RunResult(run.results[1:], {"max_sharpe": "x", "equal_weight": "x"})
     sentence = one_sentence_answer(run, inputs)
-    assert sentence == f"{start}of the 3 methods that could be computed was Minimum variance{end}"
+    assert sentence == f"{start}looking back at the 3 methods that could be computed, {end}"
     assert_reads_well(sentence, most=50)
 
 
@@ -537,7 +541,7 @@ def test_selected_methods_below_cash_while_a_better_mix_exists():
     calm = min((by_key(full)[k] for k in kept), key=lambda r: r.volatility)
     sentence = one_sentence_answer(full, inputs, selected=kept)
     assert sentence == (
-        f"Of the {len(kept)} methods you selected, with hindsight, {NAMES[calm.key]} was the "
+        f"Looking back at the {len(kept)} methods you selected, {NAMES[calm.key]} was the "
         f"steadiest mix, with swings (volatility) of about {calm.volatility:.1%} a year, and "
         "none of them averaged more than cash (12.0% a year)."
     )
@@ -547,7 +551,7 @@ def test_selected_methods_below_cash_while_a_better_mix_exists():
     run = RunResult([r for r in full.results if r.key in kept], {"max_sharpe": "x"})
     if len(kept) == 4:
         sentence = one_sentence_answer(run, inputs)
-        assert sentence.startswith("Of the 4 methods that could be computed, with hindsight, ")
+        assert sentence.startswith("Looking back at the 4 methods that could be computed, ")
         assert sentence.endswith("and none of them averaged more than cash (12.0% a year).")
 
 
@@ -581,7 +585,7 @@ def test_every_selection_and_every_failure_gives_a_true_sentence(inputs):
         for selected in subsets(KEYS, smallest=1):
             sentence = one_sentence_answer(run, inputs, selected=list(selected))
             # The longest: a selection with a failure inside it and a shared portfolio.
-            assert_reads_well(sentence, most=56)
+            assert_reads_well(sentence, most=59)
             solved = [r for r in kept if r.key in selected]
             # Only the selected methods are named, and a method without a result only to say so.
             for key in KEYS:
@@ -598,7 +602,11 @@ def test_every_selection_and_every_failure_gives_a_true_sentence(inputs):
             assert not re.search(r"\b1 (methods|assets|could|you)", sentence)
             # A comparison only among at least two computed methods.
             if len(solved) < 2 or n_assets == 1:
-                assert "hindsight" not in sentence and "steadiest" not in sentence
+                assert "steadiest" not in sentence
+            # A comparison says it is made with hindsight exactly once, nothing else does.
+            lower = sentence.lower()
+            said = lower.count("with hindsight") + lower.count("looking back")
+            assert said == (1 if "steadiest" in sentence else 0)
             if len(solved) < len(selected) and len(selected) > 1 and n_assets > 1:
                 assert "could be computed" in sentence or "No mix of these assets" in sentence
             if len(solved) == len(selected):

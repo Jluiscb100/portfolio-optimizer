@@ -2,13 +2,17 @@
 
 Written by the reviewer at the owner's request; independent of the other test files.
 
-Part 1 drives the real `optimizer.data.get_prices` through every note it can produce (the
-download and the lookup of each ticker's currency and type are replaced, nothing else),
-renders the result through the real app (`app/Home.py` under Streamlit's AppTest) and records,
-for each note, whether it landed in the quiet notice or in the alert. It then replaces every
-wording template in `optimizer.data` and checks that the rendering of each note is unchanged,
-including when the new text carries the phrases an older version of the app used to match,
-placed in notes of the opposite kind.
+Part 1 drives the real data layer through every note it can produce, on both of the paths the
+app has: `optimizer.data.get_prices` (the download and the lookup of each ticker's currency and
+type are replaced, nothing else; this covers the Yahoo result, the empty result and the fallback
+to the saved data) and `optimizer.data.saved_prices` (the example's first view, read from a
+damaged copy of the saved prices in a temporary folder). Each result is rendered through the
+real app (`app/Home.py` under Streamlit's AppTest) and the test records, for each note, whether
+it landed in the quiet notice or in the alert. It then replaces every wording template in
+`optimizer.data` and checks that the rendering of each note is unchanged, including when the
+new text carries the phrases an older version of the app used to match, and the phrases of
+today's wording, placed in notes of the opposite kind. The presentation of each template is
+also compared with the table the owner approved.
 
 Part 2 scans the source of `app/` for code that looks at the text of a note or of a package
 message to decide something. It is a heuristic: see `text_tests_in` for what it can catch.
@@ -17,6 +21,7 @@ message to decide something. It is a heuristic: see `text_tests_in` for what it 
 import ast
 import importlib
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from html import escape
@@ -33,14 +38,34 @@ from streamlit.testing.v1 import AppTest
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app"
 HOME = APP / "Home.py"
-APP_MODULES = {"cache", "components", "charts"}
+APP_MODULES = {"cache", "components", "charts", "labels"}
 
 # How the app marks the two presentations (app/components/page.py, `notice`).
 QUIET = "po-notice--info"
 ALERT = "po-notice--alert"
-# Phrases the first version of the app matched in note text to choose a presentation.
-PHRASES_ONCE_READ_AS_QUIET = ["dates left out because", "dates removed because"]
-PHRASES_ONCE_READ_AS_ALERT = ["removed:", "US-dollar", "Could not confirm", "saved data"]
+# Phrases the first version of the app matched in note text to choose a presentation
+# ("dates left out because", "dates removed because"), then the phrases that tell the two kinds
+# apart in today's wording, which a new classifier would most likely reach for.
+PHRASES_ONCE_READ_AS_QUIET = [
+    "dates left out because",
+    "dates removed because",
+    "dates left out:",
+    "date left out:",
+    "removed because a price was missing",
+    "Crypto is measured on stock trading days",
+]
+PHRASES_ONCE_READ_AS_ALERT = [
+    "removed:",
+    "US-dollar",
+    "Could not confirm",
+    "saved data",
+    "Data ends on",
+    "No ticker",
+    "Yahoo Finance",
+]
+# The owner's approved table: these explain how the dates were lined up and are shown quietly;
+# every other note of the data layer is an alert.
+QUIET_TEMPLATES = {"TEXT_LEFT_OUT", "TEXT_LEFT_OUT_CRYPTO", "TEXT_GAPS", "TEXT_CRYPTO"}
 
 
 def data_module():
@@ -80,10 +105,13 @@ class Scenario:
     tickers: list[str]
     start: date
     end: date
-    download: object  # (tickers, start, end) -> DataFrame, or raises
+    download: object  # (tickers, start, end) -> DataFrame, or raises; unused on the saved path
     # (quote currency, quote type) per ticker, as optimizer.data.quote_info returns them.
     info: dict[str, tuple[str | None, str | None]] = field(default_factory=dict)
     expects: tuple[str, ...] = ()  # templates this scenario must exercise
+    # False: through get_prices, as after "Use the latest prices" or any other selection.
+    # True: through saved_prices, as on the example's first view.
+    saved_path: bool = False
 
 
 def failing_download(tickers, start, end):
@@ -111,17 +139,36 @@ def removals_download(tickers, start, end):
 
 
 def calendar_download(extra_days: int, gaps: int):
-    """ODD trades on `extra_days` Saturdays the others do not; AAA misses `gaps` weekdays."""
+    """The last ticker trades on `extra_days` Saturdays the others do not; the first misses
+    `gaps` weekdays."""
 
     def download(tickers, start, end):
         index = business_days(start, end)
         saturdays = pd.date_range(start, end, freq="W-SAT")[:extra_days]
         frame = walks(index.union(saturdays), tickers)
-        frame.loc[saturdays, ["AAA", "BBB"]] = float("nan")
-        frame.loc[index[10 : 10 + gaps], "AAA"] = float("nan")
+        frame.loc[saturdays, tickers[:-1]] = float("nan")
+        frame.loc[index[10 : 10 + gaps], tickers[0]] = float("nan")
         return frame
 
     return download
+
+
+def every_day_download(tickers, start, end):
+    """Prices on every calendar day for the last ticker, on weekdays only for the others."""
+    days = pd.date_range(start, end)
+    frame = walks(days, tickers)
+    frame.loc[days[days.day_of_week >= 5], tickers[:-1]] = float("nan")
+    return frame
+
+
+def damaged_saved_prices(path: Path) -> None:
+    """A copy of the saved prices where HD misses one day in ten, KO two days, and WMT the
+    last ten: saved_prices then removes HD, leaves dates out and ends early."""
+    frame = pd.read_csv(data_module().SNAPSHOT_PATH, index_col=0, parse_dates=True)
+    frame.loc[frame.index[::10], "HD"] = float("nan")
+    frame.loc[frame.index[[-300, -200]], "KO"] = float("nan")
+    frame.loc[frame.index[-10:], "WMT"] = float("nan")
+    frame.to_csv(path)
 
 
 def scenarios() -> list[Scenario]:
@@ -223,6 +270,34 @@ def scenarios() -> list[Scenario]:
         Scenario(
             "no tickers given", [" ", ""], start, end, failing_download, {}, ("TEXT_NO_TICKERS",)
         ),
+        Scenario(
+            "stocks and crypto together",
+            ["AAA", "BBB", "COIN"],
+            start,
+            end,
+            every_day_download,
+            {"COIN": ("USD", "CRYPTOCURRENCY")},
+            ("TEXT_CRYPTO",),
+        ),
+        Scenario(
+            "crypto only, with dates left out",
+            ["COINA", "COINB", "COINC"],
+            start,
+            end,
+            calendar_download(extra_days=3, gaps=2),
+            {t: ("USD", "CRYPTOCURRENCY") for t in ("COINA", "COINB", "COINC")},
+            ("TEXT_LEFT_OUT_CRYPTO", "TEXT_GAPS"),
+        ),
+        Scenario(
+            "the example's first view on damaged saved prices",
+            list(data.DEFAULT_PRESET),
+            first,
+            last,
+            failing_download,
+            {},
+            ("REMOVED", "REASON_MISSING", "TEXT_GAPS", "TEXT_ENDS"),
+            saved_path=True,
+        ),
     ]
 
 
@@ -244,19 +319,29 @@ def no_network(*args, **kwargs):
 def rendered(scenario: Scenario) -> Shown:
     """Each note of the scenario with the presentation the real app gave it.
 
-    The notes come from the real `get_prices` with the wording currently in `optimizer.data`;
-    the presentation is read from the page the real app draws for that same result.
+    The notes come from the real `get_prices` or `saved_prices` with the wording currently in
+    `optimizer.data`; the presentation is read from the page the real app draws for that same
+    result. The app is put on the path under test (the example with or without "Use the latest
+    prices") and whatever it asks for is answered with the scenario's request.
     """
     data = data_module()
-    real_get_prices = data.get_prices
+    real_get_prices, real_saved_prices = data.get_prices, data.saved_prices
+    calls = []
 
-    def request(*args, **kwargs):
-        # The app asks for its example and its own dates; this hands it the scenario's
-        # request instead, through the real function.
-        return real_get_prices(scenario.tickers, scenario.start, scenario.end)
+    with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as folder:
+        saved_file = Path(folder) / "prices.csv"
+        if scenario.saved_path:
+            damaged_saved_prices(saved_file)
 
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(yfinance, "download", no_network)  # the risk-free rate: saved value
+        def from_yahoo(*args, **kwargs):
+            calls.append("get_prices")
+            return real_get_prices(scenario.tickers, scenario.start, scenario.end)
+
+        def from_saved(tickers, years, *args, **kwargs):
+            calls.append("saved_prices")
+            return real_saved_prices(scenario.tickers, years, saved_file)
+
+        patch.setattr(yfinance, "download", no_network)
         patch.setattr(yfinance, "Ticker", no_network)
         patch.setattr(data, "download_yahoo", scenario.download)
         patch.setattr(
@@ -264,15 +349,22 @@ def rendered(scenario: Scenario) -> Shown:
             "quote_info",
             lambda tickers: {t: scenario.info.get(t, ("USD", "EQUITY")) for t in tickers},
         )
-        patch.setattr(data, "get_prices", request)
-        notes = request().notes
+        patch.setattr(data, "get_prices", from_yahoo)
+        patch.setattr(data, "saved_prices", from_saved)
         forget_app_modules()
         st.cache_data.clear()
         try:
-            page = AppTest.from_file(str(HOME), default_timeout=60).run()
+            page = AppTest.from_file(str(HOME), default_timeout=60)
+            if not scenario.saved_path:
+                page.session_state["latest"] = True  # as after "Use the latest prices"
+            page.run()
         finally:
             forget_app_modules()
             st.cache_data.clear()
+        used = "saved_prices" if scenario.saved_path else "get_prices"
+        assert calls == [used], f"{scenario.name}: the app called {calls}, not {used} once"
+        calls.clear()
+        notes = (from_saved(None, 5) if scenario.saved_path else from_yahoo()).notes
     assert not page.exception, scenario.name
     assert notes, f"{scenario.name}: the data layer produced no note"
     notices = [m.value for m in page.markdown if "po-notice" in m.value]
@@ -333,6 +425,24 @@ def test_singular_and_plural_calendar_notes_are_both_exercised(original):
     one = [text for _, text, _ in original["calendar notes, singular"]]
     assert any("3 dates" in t for t in many) and any("2 dates" in t for t in many)
     assert sum("1 date " in t for t in one) == 2
+
+
+def test_both_paths_of_the_app_are_exercised(original):
+    """The example's first view (saved_prices) and every other request (get_prices) each
+    show at least one quiet note and one alert."""
+    for saved_path in (True, False):
+        names = [s.name for s in scenarios() if s.saved_path is saved_path]
+        styles = {style for name in names for _, _, style in original[name]}
+        assert styles == {QUIET, ALERT}, f"saved path {saved_path}: {styles}"
+
+
+def test_each_template_is_shown_as_the_owner_approved(tagged):
+    """Date notes and the crypto line are quiet; every other note is an alert."""
+    for notes in tagged.values():
+        for _, text, style in notes:
+            for name in templates_in(text):
+                assert style == (QUIET if name in QUIET_TEMPLATES else ALERT), (name, text)
+    assert QUIET_TEMPLATES <= set(wording_templates())
 
 
 def test_presentation_follows_the_kind(original):
