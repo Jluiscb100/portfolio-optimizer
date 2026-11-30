@@ -19,6 +19,12 @@ chartCategoricalColors = ["#6B6878", "#3A8DF2", "#820AD1", "#0BA376", "#1F6FD4"]
 backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#F0EEF5"
 
+[server]
+# No file watcher: it walks every loaded module after each visitor's first run (about 2 to 3 s
+# measured locally). For development, `--server.fileWatcherType auto` on the command line wins
+# over this file.
+fileWatcherType = "none"
+
 [client]
 # Visitors see a generic message instead of a traceback with server paths; the full error
 # still goes to the server log.

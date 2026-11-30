@@ -5,6 +5,7 @@ loads the prices, and `model_controls` draws the cap slider, with the 1/N warnin
 it for the number of assets that survived, and "More options".
 """
 
+import math
 from dataclasses import dataclass
 from datetime import date
 
@@ -12,13 +13,25 @@ import pandas as pd
 import streamlit as st
 
 from components.page import day, notice
-from optimizer.constraints import CapCheck, check_cap, default_max_weight, percent_up
+from optimizer.constraints import CapCheck, check_cap, default_max_weight
 from optimizer.data import DEFAULT_PRESET
 
 PRESET_NAME = "Diversified US large caps"
 PERIODS = {"3 years": 3, "5 years": 5, "10 years": 10, "Exact dates": None}
 COVARIANCE = {"sample": "Sample", "ledoit_wolf": "Ledoit-Wolf (shrinkage)"}
 EARLIEST = date(1980, 1, 1)
+CAP_MIN, CAP_STEP = 5, 1  # the cap slider, in whole percent
+
+
+def lowest_cap_on_slider(min_cap: float) -> int:
+    """The smallest value the cap slider can take that is at or above the package's exact
+    minimum (`CapCheck.min_cap`, a fraction), in percent: 1/3 gives 34, 1/7 gives 15.
+
+    The rounding to 9 decimals first keeps a floating-point error from pushing an exact
+    value up a step (10% must stay 10%, not 11%).
+    """
+    steps = math.ceil(round(min_cap * 100 / CAP_STEP, 9))
+    return max(CAP_MIN, steps * CAP_STEP)
 
 
 @dataclass
@@ -140,10 +153,9 @@ def data_controls(risk_free) -> DataChoice:
                 "Sharpe is the return above this rate for each unit of volatility."
             ),
         )
-        source = "Yahoo Finance" if risk_free.source == "yahoo" else "saved value"
         st.caption(
             f"Default: 3-month US Treasury bill yield, {risk_free.rate:.2%} on "
-            f"{day(risk_free.as_of)} ({source})."
+            f"{day(risk_free.as_of)} (saved value)."
         )
     return DataChoice(tuple(tickers), start, end, rf_percent / 100, years, saved_example)
 
@@ -165,9 +177,9 @@ def model_controls(n_assets: int | None) -> ModelChoice:
     with st.sidebar:
         cap_percent = st.slider(
             "Max weight per asset",
-            min_value=5,
+            min_value=CAP_MIN,
             max_value=100,
-            step=1,
+            step=CAP_STEP,
             format="%d%%",
             key="max_weight",
             on_change=cap_chosen,
@@ -178,9 +190,9 @@ def model_controls(n_assets: int | None) -> ModelChoice:
         )
         cap = check_cap(n_assets, cap_percent / 100) if n_assets else None
         if cap is not None and not cap.feasible:
-            # One short line here; the full message is in the main area. The package's own
-            # rounding (up), so the minimum stated is never one it would reject.
-            notice(f"Too low: the minimum here is {percent_up(cap.min_cap)}.")
+            # One short line here, the lowest value the slider can take; the full message,
+            # with the exact minimum, is in the main area.
+            notice(f"Too low: the minimum here is {lowest_cap_on_slider(cap.min_cap)}%.")
 
         with st.expander("More options"):
             covariance = st.radio(

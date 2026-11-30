@@ -6,7 +6,7 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
-from optimizer.data import PriceData, clean, get_prices, load_snapshot, risk_free_default
+from optimizer.data import PriceData, get_prices, saved_prices, saved_risk_free
 from optimizer.estimators import build_inputs, daily_returns, short_period_note
 from optimizer.metrics import historical_var_cvar, run_all
 from optimizer.narrative import one_sentence_answer
@@ -43,23 +43,15 @@ def prices(tickers: tuple[str, ...], start: date, end: date) -> PriceData:
 
 @st.cache_data(show_spinner=False)
 def saved_example(tickers: tuple[str, ...], years: int) -> PriceData:
-    """The ready-made example from the saved prices, with no network call: the last `years`
-    years up to the saved data's last date, through the package's own cleaning rules.
-
-    Interim, built from the package's public pieces until it offers this directly (see
-    docs/STATUS.md, app-builder). The saved data is the example, so nothing is ever dropped.
-    """
-    last = load_snapshot(date(1900, 1, 1), date.today()).index[-1].date()
-    start = (pd.Timestamp(last) - pd.DateOffset(years=years)).date()
-    prices, dropped, notes = clean(load_snapshot(start, last), list(tickers), start)
-    return PriceData(
-        prices, "snapshot", prices.index[0].date(), prices.index[-1].date(), dropped, notes
-    )
+    """The ready-made example from the saved prices, with no network call (the package's)."""
+    return saved_prices(list(tickers), years)
 
 
-@st.cache_data(ttl="6h", show_spinner=False)
+@st.cache_data(show_spinner=False)
 def risk_free():
-    return risk_free_default()
+    """The slider's default for every selection: the saved T-bill rate, with no network call,
+    so the default never changes with the selection."""
+    return saved_risk_free()
 
 
 @st.cache_data(show_spinner="Building the portfolios...")

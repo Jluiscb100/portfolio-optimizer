@@ -50,6 +50,12 @@ class PriceData:
     end: date                   # last date actually in prices (the requested end if prices is empty)
     dropped: list[str]          # tickers removed (missing data, no full history, not US-dollar), reason in notes
     notes: list[Note]           # plain-English messages the app can show
+    asset_types: dict[str, str] # kept tickers in column order: "equity", "etf", "cryptocurrency", or "unknown" if
+                                # the lookup failed; saved data is "equity"; {} for the empty result
+
+# Calendar: the trading days come from the non-crypto tickers that pass the full-history rule (all tickers if every
+# one is crypto; an unknown type counts as non-crypto). Crypto is read on those dates, so its weekend moves fold into
+# the next trading day's return. No asset is removed because others trade on more days.
 
 @dataclass
 class Note:

@@ -108,7 +108,7 @@ def table_markup(at: AppTest) -> str:
     return found[0] if found else ""
 
 
-def cards(at: AppTest) -> list[dict]:
+def method_columns(at: AppTest) -> list[dict]:
     """One entry per method column of the comparison table, in page order:
     {"name": ..., "cells": {row label: (text, highlighted)}}. Empty when there is no table."""
     markup = table_markup(at)
@@ -150,7 +150,7 @@ def test_home_runs_without_installed_package(monkeypatch):
                 del sys.modules[name]
 
     assert not at.exception
-    assert len(cards(at)) == 5
+    assert len(method_columns(at)) == 5
 
 
 def test_path_insert_is_idempotent():
@@ -160,11 +160,11 @@ def test_path_insert_is_idempotent():
     assert sys.path == before
 
 
-def test_preset_shows_five_cards_from_the_snapshot():
+def test_the_example_shows_five_method_columns_from_its_saved_prices():
     at = run_app()
 
     assert not at.exception
-    found = cards(at)
+    found = method_columns(at)
     assert len(found) == 5
     assert [c["name"] for c in found] == METHOD_NAMES
     for card in found:
@@ -175,9 +175,7 @@ def test_preset_shows_five_cards_from_the_snapshot():
     assert saved_to in text
     assert "Yahoo Finance was unavailable" not in text  # by design, not an outage
     assert "po-notice" not in text  # no note at all on the example's first view
-    # No price request at all; the only Yahoo call is the risk-free rate (until the package
-    # offers the saved rate directly).
-    assert NETWORK_CALLS == [("download", "^IRX")]
+    assert NETWORK_CALLS == []  # no yfinance.download and no yfinance.Ticker, of any kind
     assert "#placeholder" not in text  # the answer and the footer link are real
     assert 'href="https://jluiscb100.github.io/portfolio/" target="_blank" rel="noopener"' in text
     assert "Expected return" not in text
@@ -188,33 +186,33 @@ def test_preset_shows_five_cards_from_the_snapshot():
 
 def test_changing_a_control_recomputes():
     at = run_app()
-    before = cards(at)
+    before = method_columns(at)
 
     at.slider(key="max_weight").set_value(12).run()
 
     assert not at.exception
-    after = cards(at)
+    after = method_columns(at)
     assert len(after) == 5
     assert after != before
 
 
 def test_covariance_option_recomputes():
     at = run_app()
-    before = cards(at)
+    before = method_columns(at)
 
     at.radio(key="covariance").set_value("ledoit_wolf").run()
 
     assert not at.exception
-    assert cards(at) != before
+    assert method_columns(at) != before
 
 
-def test_infeasible_cap_shows_the_warning_and_no_cards():
+def test_infeasible_cap_shows_the_warning_and_no_table():
     at = run_app()
 
     at.slider(key="max_weight").set_value(5).run()
 
     assert not at.exception
-    assert cards(at) == []
+    assert method_columns(at) == []
     text = page_text(at)
     assert "cannot be met with 10 assets" in text
     assert "lowest cap that works is 10%" in text
@@ -230,7 +228,7 @@ def test_start_after_end_is_explained():
     at = exact_dates(run_app(), 0)
 
     assert not at.exception
-    assert cards(at) == []
+    assert method_columns(at) == []
     assert "The start date must be before the end date." in page_text(at)
 
 
@@ -238,7 +236,7 @@ def test_too_short_period_shows_the_input_error():
     at = exact_dates(run_app(), 30)
 
     assert not at.exception
-    assert cards(at) == []
+    assert method_columns(at) == []
     assert "Choose a longer period." in page_text(at)
 
 
@@ -246,7 +244,7 @@ def test_period_under_a_year_shows_the_short_period_note():
     at = exact_dates(run_app(), 240)
 
     assert not at.exception
-    assert len(cards(at)) == 5
+    assert len(method_columns(at)) == 5
     assert "Short period" in page_text(at)
 
 
@@ -256,7 +254,7 @@ def test_unknown_ticker_only_shows_the_empty_state():
     at.multiselect(key="assets").set_value(["NOTATICKER"]).run()
 
     assert not at.exception
-    assert cards(at) == []
+    assert method_columns(at) == []
     text = page_text(at)
     assert "None of these tickers could be used" in text
     assert "NOTATICKER removed" in text
@@ -268,7 +266,7 @@ def test_no_ticker_shows_the_empty_state():
     at.multiselect(key="assets").set_value([]).run()
 
     assert not at.exception
-    assert cards(at) == []
+    assert method_columns(at) == []
     text = page_text(at)
     assert "Pick at least one asset" in text
     assert "could be used" not in text
@@ -288,12 +286,12 @@ def test_quick_period_changes_the_dates():
 
 def test_risk_free_rate_changes_the_sharpe():
     at = run_app()
-    before = stat(cards(at)[0], "Sharpe")
+    before = stat(method_columns(at)[0], "Sharpe")
 
     at.slider(key="rf").set_value(8.0).run()
 
     assert not at.exception
-    after = stat(cards(at)[0], "Sharpe")
+    after = stat(method_columns(at)[0], "Sharpe")
     assert after != before
     assert float(after) < float(before)
 
@@ -306,7 +304,7 @@ def test_a_failed_method_shows_its_reason_and_the_others_their_numbers(monkeypat
     at = run_app()
 
     assert not at.exception
-    found = cards(at)
+    found = method_columns(at)
     assert len(found) == 5
     assert all(cell == ("–", False) for cell in found[2]["cells"].values())
     for card in found[:2] + found[3:]:
@@ -338,7 +336,7 @@ def test_all_rejected_tickers_show_the_empty_state_and_their_notes(monkeypatch):
     at.multiselect(key="assets").set_value(["WALMEX.MX"]).run()
 
     assert not at.exception
-    assert cards(at) == []
+    assert method_columns(at) == []
     text = page_text(at)
     assert "None of these tickers could be used" in text
     assert "WALMEX.MX" in text
@@ -365,7 +363,7 @@ def test_a_note_is_shown_by_its_kind_whatever_its_text(monkeypatch, kind, style)
     at = latest_prices(run_app())
 
     assert not at.exception
-    assert len(cards(at)) == 5
+    assert len(method_columns(at)) == 5
     for text in texts:
         shown = notice_with(at, text)
         assert len(shown) == 1 and style in shown[0]
@@ -438,7 +436,7 @@ def educational_before(at: AppTest, marker: str) -> bool:
     return len(edu) == 1 and (not later or edu[0] < later[0])
 
 
-def test_the_educational_line_comes_before_the_answer_and_the_cards():
+def test_the_educational_line_comes_before_the_answer_and_the_table():
     at = run_app()
 
     assert educational_before(at, "po-answer")
@@ -460,7 +458,7 @@ def test_the_educational_line_shows_without_results(assets, cap):
         at.slider(key="max_weight").set_value(cap).run()
 
     assert not at.exception
-    assert cards(at) == []
+    assert method_columns(at) == []
     assert educational_before(at, "po-notice") or educational_before(at, "po-empty")
 
 
@@ -468,7 +466,7 @@ def test_the_cap_defaults_to_30_percent_for_ten_assets():
     at = run_app()
 
     assert at.slider(key="max_weight").value == 30
-    assert len(cards(at)) == 5
+    assert len(method_columns(at)) == 5
 
 
 @pytest.mark.parametrize(("assets", "cap"), [(["AAPL", "MSFT"], 55), (["AAPL", "MSFT", "KO"], 38)])
@@ -479,7 +477,7 @@ def test_a_small_selection_gets_a_feasible_default_cap(assets, cap):
 
     assert not at.exception
     assert at.slider(key="max_weight").value == cap
-    assert len(cards(at)) == 5
+    assert len(method_columns(at)) == 5
     assert "cannot be met" not in page_text(at) + "".join(m.value for m in at.sidebar.markdown)
 
 
@@ -489,7 +487,7 @@ def test_a_cap_the_visitor_chose_is_kept():
 
     at.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO"]).run()
     assert at.slider(key="max_weight").value == 60
-    assert len(cards(at)) == 5
+    assert len(method_columns(at)) == 5
 
     at.slider(key="max_weight").set_value(20).run()
     assert "cannot be met with 3 assets" in page_text(at)  # the visitor's value, not reset
@@ -530,7 +528,7 @@ def expected_highlight(values: dict[str, dict[str, float]], label: str) -> set[s
 
 
 def check_table(at: AppTest, values: dict[str, dict[str, float]]) -> None:
-    columns = cards(at)
+    columns = method_columns(at)
     assert [c["name"] for c in columns] == list(values)
     for label, (_, fmt, _) in FORMATS.items():
         for column in columns:
@@ -544,9 +542,11 @@ def test_every_cell_and_highlight_matches_the_package():
 
     values = package_values(at, 0.30)
     check_table(at, values)
-    assert not any(c["cells"]["Effective N"][1] for c in cards(at))
+    assert not any(c["cells"]["Effective N"][1] for c in method_columns(at))
     # Directions on this data: a highlight in every directional row, and not all in one column.
-    marked = {label: {c["name"] for c in cards(at) if c["cells"][label][1]} for label in FORMATS}
+    marked = {
+        label: {c["name"] for c in method_columns(at) if c["cells"][label][1]} for label in FORMATS
+    }
     assert all(marked[label] for label in FORMATS if FORMATS[label][2])
     assert "Maximum Sharpe" in marked["Sharpe"]
     assert "Equal weight" in marked["Largest weight"]
@@ -560,7 +560,7 @@ def test_equal_values_are_all_highlighted():
     values = package_values(at, 0.10)
     check_table(at, values)
     for label, (_, _, better) in FORMATS.items():
-        marked = [c["cells"][label][1] for c in cards(at)]
+        marked = [c["cells"][label][1] for c in method_columns(at)]
         assert all(marked) if better else not any(marked)
 
 
@@ -573,7 +573,7 @@ def test_unticking_a_method_removes_its_column_and_recomputes_the_highlights():
     values = package_values(at, 0.30)
     del values["Maximum Sharpe"]
     check_table(at, values)
-    assert "Maximum Sharpe" not in [c["name"] for c in cards(at)]
+    assert "Maximum Sharpe" not in [c["name"] for c in method_columns(at)]
 
 
 def test_the_last_method_cannot_be_unticked():
@@ -582,7 +582,7 @@ def test_the_last_method_cannot_be_unticked():
         at.checkbox(key=f"pick-{key}").uncheck().run()
 
     assert not at.exception
-    assert [c["name"] for c in cards(at)] == ["Inverse volatility"]
+    assert [c["name"] for c in method_columns(at)] == ["Inverse volatility"]
     assert at.checkbox(key="pick-inverse_volatility").disabled
     assert not at.checkbox(key="pick-risk_parity").disabled
     assert "At least one method stays on." in [c.value for c in at.caption]
@@ -741,7 +741,7 @@ def test_the_method_info_controls_do_not_change_the_selection():
     at.run()
 
     assert [at.checkbox(key=f"pick-{k}").value for k in METHOD_LINES] == before == [True] * 5
-    assert len(cards(at)) == 5
+    assert len(method_columns(at)) == 5
 
 
 def test_the_highlight_note_is_exact_and_has_no_link_without_the_methodology_tab():
@@ -821,7 +821,7 @@ def test_the_saved_example_is_the_packages_own_window_with_no_network(years):
     run_app()  # loads the app's modules
 
     data = sys.modules["cache"].saved_example(tuple(DEFAULT_PRESET), years)
-    assert [c for c in NETWORK_CALLS if c[1] != "^IRX"] == []
+    assert NETWORK_CALLS == []
 
     # Values, dates and columns equal the package's own path over the same window; only the
     # index's time unit may differ, which no calculation reads.
@@ -835,23 +835,23 @@ def test_every_quick_period_of_the_example_opens_on_saved_prices(label):
     at.button_group[0].set_value(label).run()
 
     assert not at.exception
-    assert len(cards(at)) == 5
+    assert len(method_columns(at)) == 5
     assert "the example's saved prices" in page_text(at)
-    assert [c for c in NETWORK_CALLS if c[1] != "^IRX"] == []
+    assert NETWORK_CALLS == []
 
 
 def test_the_cap_rate_and_estimator_recompute_from_the_saved_prices():
     at = run_app()
-    before = cards(at)
+    before = method_columns(at)
 
     at.slider(key="max_weight").set_value(20).run()
     at.slider(key="rf").set_value(2.0).run()
     at.radio(key="covariance").set_value("ledoit_wolf").run()
 
     assert not at.exception
-    assert cards(at) != before and len(cards(at)) == 5
+    assert method_columns(at) != before and len(method_columns(at)) == 5
     assert "the example's saved prices" in page_text(at)
-    assert [c for c in NETWORK_CALLS if c[1] != "^IRX"] == []
+    assert NETWORK_CALLS == []
 
 
 @pytest.mark.parametrize(
@@ -867,7 +867,7 @@ def test_anything_but_the_example_on_a_quick_period_asks_yahoo(change):
     at = change(run_app())
 
     assert not at.exception
-    assert len(cards(at)) == 5
+    assert len(method_columns(at)) == 5
     text = page_text(at)
     assert "the example's saved prices" not in text
     assert "saved data (Yahoo Finance was unavailable)" in text  # Yahoo fails in these tests
@@ -892,8 +892,10 @@ def test_the_header_says_assets():
     ) in page_text(at)
 
 
-@pytest.mark.parametrize(("n_assets", "minimum"), [(10, "10%"), (7, "14.29%"), (3, "33.34%")])
-def test_the_sidebar_states_the_lowest_cap_in_one_short_line(n_assets, minimum):
+@pytest.mark.parametrize(
+    ("n_assets", "on_slider", "exact"), [(10, 10, "10%"), (7, 15, "14.29%"), (3, 34, "33.34%")]
+)
+def test_the_sidebar_states_the_lowest_cap_in_one_short_line(n_assets, on_slider, exact):
     at = run_app()
     if n_assets != len(DEFAULT_PRESET):
         at.multiselect(key="assets").set_value(DEFAULT_PRESET[:n_assets]).run()
@@ -901,10 +903,10 @@ def test_the_sidebar_states_the_lowest_cap_in_one_short_line(n_assets, minimum):
 
     assert not at.exception
     sidebar = "".join(m.value for m in at.sidebar.markdown)
-    assert f"Too low: the minimum here is {minimum}." in sidebar
+    assert f"Too low: the minimum here is {on_slider}%." in sidebar
     assert "cannot be met" not in sidebar  # the full message is in the main area only
     assert f"cannot be met with {n_assets} assets" in page_text(at)
-    assert f"The lowest cap that works is {minimum}" in page_text(at)  # the same rounding
+    assert f"The lowest cap that works is {exact}" in page_text(at)  # the package's words
 
 
 def test_the_toolbar_is_minimal():
@@ -913,3 +915,45 @@ def test_the_toolbar_is_minimal():
     config = tomllib.loads((HOME.parent.parent / ".streamlit" / "config.toml").read_text())
     assert config["client"]["toolbarMode"] == "minimal"
     assert config["client"]["showErrorDetails"] == "none"
+    assert config["server"]["fileWatcherType"] == "none"
+
+
+@pytest.mark.parametrize(
+    ("n_assets", "expected"), [(2, 50), (3, 34), (6, 17), (7, 15), (10, 10), (30, 5)]
+)
+def test_the_lowest_cap_on_the_slider(n_assets, expected):
+    run_app()  # loads the app's modules
+    sidebar = sys.modules["components.sidebar"]
+    from optimizer.constraints import check_cap
+
+    lowest = sidebar.lowest_cap_on_slider(1 / n_assets)
+
+    assert lowest == expected
+    assert (lowest - sidebar.CAP_MIN) % sidebar.CAP_STEP == 0  # a value the slider can take
+    assert check_cap(n_assets, lowest / 100).feasible
+    if lowest > sidebar.CAP_MIN:  # one step lower would be rejected
+        assert not check_cap(n_assets, (lowest - sidebar.CAP_STEP) / 100).feasible
+
+
+@pytest.mark.parametrize("value", [0.1, 0.2, 0.05, 1 / 5, 3 * 0.1, 0.07, 0.29, 0.57])
+def test_an_exact_cap_is_not_pushed_up_a_step_by_floating_point(value):
+    run_app()
+    sidebar = sys.modules["components.sidebar"]
+
+    assert sidebar.lowest_cap_on_slider(value) == round(value * 100)
+
+
+def test_the_default_rate_is_the_saved_one_for_every_selection():
+    at = run_app()
+    rate = optimizer.data.saved_risk_free()
+    caption = (
+        f"Default: 3-month US Treasury bill yield, {rate.rate:.2%} on "
+        f"{rate.as_of.day} {rate.as_of:%b %Y} (saved value)."
+    )
+    assert caption in [c.value for c in at.sidebar.caption]
+    assert at.slider(key="rf").value == round(rate.rate * 100, 2)
+
+    at.multiselect(key="assets").set_value(["AAPL", "MSFT"]).run()
+
+    assert caption in [c.value for c in at.sidebar.caption]
+    assert ("download", "^IRX") not in NETWORK_CALLS  # never asked for the rate

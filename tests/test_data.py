@@ -70,7 +70,7 @@ def test_clean_drops_asset_with_too_much_missing_data(fixture_prices):
     raw.iloc[10 : 10 + n_missing, raw.columns.get_loc("JNJ")] = np.nan
     prices, dropped, notes = clean(raw, list(raw.columns), START)
     assert dropped == ["JNJ"]
-    assert "JNJ removed: no price on 9.7% of the dates when most of the other" in texts(notes)[0]
+    assert texts(notes)[0] == "JNJ removed: no price on 9.7% of the trading days (limit 5%)."
 
 
 def test_clean_removes_dates_with_small_gaps_and_reports_them(fixture_prices):
@@ -128,6 +128,9 @@ def test_snapshot_ticker_missing_is_dropped_with_note(monkeypatch):
     assert "TSLA removed: the saved data only covers the example portfolio." in texts(result.notes)
 
 
+CRYPTO = ("BTC-USD", "ETH-USD")
+
+
 def mixed_calendar_frame():
     """Two weekday stocks and a crypto-like ticker that trades every day."""
     idx = pd.date_range("2020-01-01", "2020-03-31")
@@ -138,24 +141,21 @@ def mixed_calendar_frame():
 
 def test_f1_other_calendar_does_not_remove_good_tickers():
     raw = mixed_calendar_frame()
-    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1))
+    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)
     assert dropped == []
     assert list(prices.columns) == ["AAPL", "MSFT", "BTC-USD"]
     assert (prices.index.day_of_week < 5).all()
-    weekend = int((raw.index.day_of_week >= 5).sum())
-    assert texts(notes) == [
-        f"{weekend} dates left out because at least half of the selected assets did not "
-        "trade on them (prices existed for: BTC-USD)."
-    ]
+    assert texts(notes) == [data.TEXT_CRYPTO]  # crypto weekends are not "left out" dates
 
 
 def test_f1_dropped_ticker_does_not_remove_dates():
     raw = mixed_calendar_frame()
     raw["JP"] = raw["AAPL"]
     raw.iloc[::4, raw.columns.get_loc("JP")] = np.nan  # 25% missing, dropped
-    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1))
+    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)
     assert dropped == ["JP"]
     assert "JP removed" in texts(notes)[0] and "JP" not in texts(notes)[1] and len(notes) == 2
+    assert texts(notes)[1] == data.TEXT_CRYPTO
     assert len(prices) == int((raw.index.day_of_week < 5).sum())
 
 
@@ -291,18 +291,14 @@ def test_tz_aware_index_is_made_naive_midnight(monkeypatch, fixture_prices):
     assert result.prices.index[0] == pd.Timestamp("2020-01-02")
 
 
-def test_n2_one_stock_among_crypto_gets_a_truthful_note():
+def test_n2_one_stock_among_crypto_keeps_all_on_the_stock_calendar():
     raw = mixed_calendar_frame()
     raw["ETH-USD"] = 100.0
-    prices, dropped, notes = clean(
-        raw[["AAPL", "BTC-USD", "ETH-USD"]], ["AAPL", "BTC-USD", "ETH-USD"], date(2020, 1, 1)
-    )
-    assert dropped == ["AAPL"]
-    assert (
-        "AAPL removed: no price on" in texts(notes)[0]
-        and "when most of the other" in texts(notes)[0]
-    )
-    assert "prices missing" not in texts(notes)[0]
+    raw = raw[["AAPL", "BTC-USD", "ETH-USD"]]
+    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)
+    assert dropped == [] and list(prices.columns) == ["AAPL", "BTC-USD", "ETH-USD"]
+    assert (prices.index.day_of_week < 5).all()
+    assert texts(notes) == [data.TEXT_CRYPTO]
 
 
 def test_n3_dates_outside_the_calendar_are_counted_and_named():
@@ -314,8 +310,8 @@ def test_n3_dates_outside_the_calendar_are_counted_and_named():
     assert dropped == []
     assert len(prices) == 30
     assert texts(notes) == [
-        "20 dates left out because at least half of the selected assets did not trade on them "
-        "(prices existed for: US, JP)."
+        "20 dates left out because at least half of the assets that set the trading days did "
+        "not trade on them (prices existed for: US, JP)."
     ]
 
 
@@ -614,8 +610,8 @@ def test_singular_and_plural_in_date_counts():
     raw.iloc[3, 0] = np.nan
     _, _, notes = clean(raw, ["A", "B"], date(2020, 1, 1))
     assert texts(notes) == [
-        "1 date left out because at least half of the selected assets did not trade on it "
-        "(prices existed for: B)."
+        "1 date left out because at least half of the assets that set the trading days did "
+        "not trade on it (prices existed for: B)."
     ]
 
 
@@ -646,9 +642,14 @@ def every_note(monkeypatch, fixture_prices):
     run("all rejected", ["KO"])
     raw = mixed_calendar_frame()
     raw["ETH-USD"] = 100.0
+    raw["KO"] = raw["AAPL"]  # a third stock, so the gap in AAPL is a real gap
     raw.iloc[30, 0] = np.nan
-    cases.append(("clean", clean(raw, list(raw.columns), date(2020, 1, 1))[2]))
+    cases.append(("clean", clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)[2]))
     cases.append(("clean, missing", clean(_three(missing=6), ["A", "B", "C"], date(2020, 1, 1))[2]))
+    late = pd.DataFrame(100.0, index=pd.bdate_range("2020-01-01", periods=50), columns=["US", "JP"])
+    late.loc[late.index[20:30], "JP"] = np.nan
+    late.loc[late.index[40:], "US"] = np.nan
+    cases.append(("clean, late", clean(late, ["US", "JP"], date(2020, 1, 1))[2]))
     return cases
 
 
@@ -696,7 +697,9 @@ def test_kinds_by_meaning(monkeypatch, fixture_prices):
     kind = lambda case, fragment: [  # noqa: E731
         n.kind for n in cases[case] if fragment in n.text
     ]
-    assert kind("clean", "left out") == ["info"] and kind("clean", "removed because") == ["info"]
+    assert kind("clean", "removed because") == ["info"]
+    assert kind("clean", data.TEXT_CRYPTO) == ["info"]
+    assert kind("clean, late", "left out") == ["info"]
     assert set(kind("clean, missing", "removed: ")) == {"warning"}
     assert kind("ends early", "Data ends") == ["warning"]
     assert kind("currency", "Could not confirm") == ["warning"]
@@ -728,7 +731,8 @@ def test_type_accepted_types(monkeypatch, fixture_prices, quote_type):
     set_currencies(monkeypatch, {}, {"KO": quote_type})
     prices_stub(monkeypatch, fixture_prices)
     result = get_prices(["AAPL", "KO"], START, END)
-    assert result.dropped == [] and result.notes == []
+    assert result.dropped == []
+    assert texts(result.notes) == ([data.TEXT_CRYPTO] if "CRYPTO" in quote_type else [])
 
 
 def test_type_unknown_is_kept_with_a_note(monkeypatch, fixture_prices):
@@ -861,3 +865,123 @@ def test_the_saved_paths_never_import_yfinance():
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+# Mixed calendars: crypto does not set the dates
+
+
+def with_types(monkeypatch, types):
+    monkeypatch.setattr(
+        data, "quote_info", lambda ts: {t: ("USD", types.get(t, "EQUITY")) for t in ts}
+    )
+
+
+def mixed_download(monkeypatch, columns, **edits):
+    raw = mixed_calendar_frame()
+    raw["ETH-USD"] = 100.0
+    raw = raw[columns].copy()
+    for column, (rows, value) in edits.items():
+        raw.iloc[rows, raw.columns.get_loc(column.replace("_", "-"))] = value
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: raw)
+    return raw
+
+
+CRYPTO_TYPES = {"BTC-USD": "CRYPTOCURRENCY", "ETH-USD": "CRYPTOCURRENCY"}
+WINDOW = (date(2020, 1, 1), date(2020, 3, 31))
+
+
+def test_crypto_only_selection_keeps_its_daily_calendar_with_no_note(monkeypatch):
+    with_types(monkeypatch, CRYPTO_TYPES)
+    raw = mixed_download(monkeypatch, ["BTC-USD", "ETH-USD"])
+    result = get_prices(["BTC-USD", "ETH-USD"], *WINDOW)
+    assert len(result.prices) == len(raw) and result.notes == []
+    assert result.asset_types == {"BTC-USD": "cryptocurrency", "ETH-USD": "cryptocurrency"}
+
+
+def test_two_crypto_and_one_stock_keep_all_three_on_the_stock_calendar(monkeypatch):
+    with_types(monkeypatch, CRYPTO_TYPES)
+    raw = mixed_download(monkeypatch, ["AAPL", "BTC-USD", "ETH-USD"])
+    result = get_prices(["AAPL", "BTC-USD", "ETH-USD"], *WINDOW)
+    assert result.dropped == [] and list(result.prices.columns) == ["AAPL", "BTC-USD", "ETH-USD"]
+    assert len(result.prices) == int((raw.index.day_of_week < 5).sum())
+    assert texts(result.notes) == [data.TEXT_CRYPTO]
+    assert [n.kind for n in result.notes] == [data.INFO]
+    assert result.asset_types["AAPL"] == "equity"
+    assert result.asset_types["ETH-USD"] == "cryptocurrency"
+
+
+def test_stock_plus_one_crypto_reads_crypto_on_the_stock_dates(monkeypatch):
+    with_types(monkeypatch, CRYPTO_TYPES)
+    raw = mixed_download(monkeypatch, ["AAPL", "BTC-USD"])
+    raw["BTC-USD"] = np.arange(len(raw), dtype=float) + 100
+    result = get_prices(["AAPL", "BTC-USD"], *WINDOW)
+    assert (result.prices.index.day_of_week < 5).all()
+    monday = result.prices.index[result.prices.index.day_of_week == 0][1]
+    friday = result.prices.index[result.prices.index < monday][-1]
+    assert (monday - friday).days == 3  # the weekend move is inside this price-to-price return
+    assert result.prices.loc[monday, "BTC-USD"] == raw.loc[monday, "BTC-USD"]
+    assert texts(result.notes) == [data.TEXT_CRYPTO]
+
+
+def test_unknown_type_votes_as_a_stock_and_keeps_its_warning(monkeypatch):
+    def lookup(ts):
+        return {t: ((None, None) if t == "AAPL" else ("USD", CRYPTO_TYPES[t])) for t in ts}
+
+    monkeypatch.setattr(data, "quote_info", lookup)
+    mixed_download(monkeypatch, ["AAPL", "BTC-USD"])
+    result = get_prices(["AAPL", "BTC-USD"], *WINDOW)
+    assert (result.prices.index.day_of_week < 5).all()
+    assert (
+        "Could not confirm that AAPL is a stock, an ETF or crypto quoted in US dollars."
+        in texts(result.notes)
+    )
+    assert result.asset_types == {"AAPL": "unknown", "BTC-USD": "cryptocurrency"}
+
+
+def test_crypto_with_real_gaps_on_trading_days_is_dropped(monkeypatch):
+    with_types(monkeypatch, CRYPTO_TYPES)
+    mixed_download(monkeypatch, ["AAPL", "MSFT", "BTC-USD"], BTC_USD=(slice(10, 40), np.nan))
+    result = get_prices(["AAPL", "MSFT", "BTC-USD"], *WINDOW)
+    assert result.dropped == ["BTC-USD"] and list(result.prices.columns) == ["AAPL", "MSFT"]
+    assert texts(result.notes)[0].startswith("BTC-USD removed: no price on ")
+    assert "of the trading days (limit 5%)." in texts(result.notes)[0]
+    assert data.TEXT_CRYPTO not in texts(result.notes)  # no crypto asset left
+
+
+def test_crypto_note_only_when_crypto_and_non_crypto_are_both_kept(monkeypatch):
+    with_types(monkeypatch, CRYPTO_TYPES)
+    for columns, expected in [
+        (["AAPL", "MSFT"], False),
+        (["BTC-USD", "ETH-USD"], False),
+        (["AAPL", "BTC-USD"], True),
+    ]:
+        mixed_download(monkeypatch, columns)
+        notes = texts(get_prices(columns, *WINDOW).notes)
+        assert (data.TEXT_CRYPTO in notes) is expected, columns
+
+
+def test_asset_types_on_the_snapshot_path_saved_prices_and_the_empty_result(monkeypatch):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    snap = get_prices(["AAPL", "MSFT"], START, END, snapshot_path=FIXTURE)
+    assert snap.asset_types == {"AAPL": "equity", "MSFT": "equity"}
+    monkeypatch.setattr(data, "quote_info", lambda ts: dict.fromkeys(ts, (None, None)))
+    failed = get_prices(["AAPL"], START, END, snapshot_path=FIXTURE)
+    assert failed.asset_types == {"AAPL": "equity"}
+    assert data.saved_prices(["AAPL", "KO"], 3).asset_types == {"AAPL": "equity", "KO": "equity"}
+    assert get_prices(["ZZZZ"], START, END, snapshot_path=FIXTURE).asset_types == {}
+    assert get_prices([], START, END).asset_types == {}
+
+
+def test_asset_types_on_the_yahoo_path(monkeypatch, fixture_prices):
+    with_types(monkeypatch, {"KO": "ETF"})
+    monkeypatch.setattr(data, "download_yahoo", lambda t, *a: fixture_prices[t])
+    assert get_prices(["AAPL", "KO"], START, END).asset_types == {"AAPL": "equity", "KO": "etf"}
+
+
+def test_stocks_only_frames_do_not_depend_on_the_crypto_rule(fixture_prices):
+    raw = fixture_prices.copy()
+    raw.iloc[30, 0] = np.nan
+    plain = clean(raw, list(raw.columns), START)
+    with_empty = clean(raw, list(raw.columns), START, crypto=())
+    pd.testing.assert_frame_equal(plain[0], with_empty[0], check_exact=True)
+    assert texts(plain[2]) == texts(with_empty[2])

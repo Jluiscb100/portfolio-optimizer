@@ -5,14 +5,16 @@ Data quality rules (applied identically to Yahoo and snapshot data):
    has no full history for the window and is dropped.
 2. A ticker with more than MAX_MISSING_FRACTION of missing prices is dropped.
 3. The missing share in rule 2 is measured on a reference calendar: the dates on which more
-   than half of the tickers that passed rule 1 have a price. This keeps a ticker on another
-   calendar (crypto, a foreign exchange) from making the others look incomplete.
+   than half of the voters have a price. The voters are the tickers that passed rule 1 and are
+   not crypto; if all of them are crypto, they all vote (a daily calendar). Crypto therefore
+   never sets the dates: its weekend prices are not used, and the weekend move folds into the
+   next common date's price-to-price return. An unknown quote type counts as not crypto.
 4. Dates outside the reference calendar are left out, and reference dates where a kept ticker
    has no price are removed (nothing is filled); the notes give the counts and the tickers.
 """
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -29,10 +31,7 @@ WARNING = "warning"  # changes what the user asked for, or how far to trust it
 REMOVED = "{ticker} removed: {reason}"
 REASON_NO_PRICES = "no prices returned."
 REASON_NO_HISTORY = "no full history: first price on {first}, window starts {start}."
-REASON_MISSING = (
-    "no price on {missing:.1%} of the dates when most of the other assets trade "
-    "(limit {limit:.0%})."
-)
+REASON_MISSING = "no price on {missing:.1%} of the trading days (limit {limit:.0%})."
 REASON_NOT_SAVED = "the saved data only covers the example portfolio."
 REJECT_REASON = "only US-dollar assets in this version; other currencies are coming."
 REJECT_TYPE_REASON = (
@@ -41,8 +40,12 @@ REJECT_TYPE_REASON = (
 )
 ACCEPTED_TYPES = ("EQUITY", "ETF", "CRYPTOCURRENCY")  # Yahoo's quote types
 TEXT_LEFT_OUT = (
-    "{dates} left out because at least half of the selected assets did not trade on {them} "
-    "(prices existed for: {names})."
+    "{dates} left out because at least half of the assets that set the trading days did not "
+    "trade on {them} (prices existed for: {names})."
+)
+TEXT_CRYPTO = (
+    "Crypto is measured on stock trading days; weekend moves are included in the next "
+    "trading day's return."
 )
 TEXT_GAPS = "{dates} removed because a price was missing for: {causes}."
 TEXT_NO_USABLE = "No ticker has usable prices for these dates."
@@ -77,6 +80,9 @@ class PriceData:
     end: date
     dropped: list[str]  # tickers removed for missing data, with reason in notes
     notes: list[Note]
+    # Yahoo's quote type, lower-cased, of each kept ticker in column order: "equity", "etf",
+    # "cryptocurrency" or "unknown" (lookup failed). {} for the empty result.
+    asset_types: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -95,12 +101,17 @@ def _removed(ticker: str, reason: str) -> Note:
 
 
 def clean(
-    raw: pd.DataFrame, tickers: list[str], start: date, unsaved: tuple[str, ...] = ()
+    raw: pd.DataFrame,
+    tickers: list[str],
+    start: date,
+    unsaved: tuple[str, ...] = (),
+    crypto: tuple[str, ...] = (),
 ) -> tuple[pd.DataFrame, list[str], list[Note]]:
     """Apply the data quality rules. Returns (prices, dropped, notes).
 
     `unsaved` lists tickers that are absent from the saved data, so their lack of prices has
-    that reason instead of "no prices returned".
+    that reason instead of "no prices returned". `crypto` lists the crypto tickers, which do
+    not set the calendar unless every ticker is crypto.
     """
     raw = raw.reindex(columns=tickers).sort_index()
     dropped, notes, eligible = [], [], []
@@ -115,7 +126,8 @@ def clean(
             continue
         dropped.append(t)
         notes.append(_removed(t, reason))
-    calendar = raw.index[raw[eligible].notna().sum(axis=1) * 2 > len(eligible)]
+    voters = [t for t in eligible if t not in crypto] or eligible
+    calendar = raw.index[raw[voters].notna().sum(axis=1) * 2 > len(voters)]
     for t in eligible:  # rule 2, against the reference calendar
         missing = raw[t].loc[calendar].isna().mean()
         if missing > MAX_MISSING_FRACTION:
@@ -123,7 +135,7 @@ def clean(
             reason = REASON_MISSING.format(missing=missing, limit=MAX_MISSING_FRACTION)
             notes.append(_removed(t, reason))
     kept = raw[[t for t in eligible if t not in dropped]]
-    outside = kept.drop(index=calendar)
+    outside = kept[[t for t in kept.columns if t in voters]].drop(index=calendar)
     outside = outside.loc[outside.notna().any(axis=1)]
     if len(outside):
         names = ", ".join(outside.columns[outside.notna().any()])
@@ -137,6 +149,10 @@ def clean(
         causes = ", ".join(f"{t} ({n})" for t, n in gaps[gaps > 0].items())
         dates = _dates(len(kept) - len(complete))
         notes.append(Note(INFO, TEXT_GAPS.format(dates=dates, causes=causes)))
+    if not complete.empty and 0 < sum(t in crypto for t in complete.columns) < len(
+        complete.columns
+    ):
+        notes.append(Note(INFO, TEXT_CRYPTO))
     return complete, dropped, notes
 
 
@@ -148,8 +164,11 @@ def _package(
     source: str,
     notes: list[Note],
     unsaved: tuple[str, ...] = (),
+    types: dict[str, str] | None = None,
 ) -> PriceData:
-    prices, dropped, clean_notes = clean(raw, tickers, start, unsaved)
+    types = types or {}
+    crypto = tuple(t for t, q in types.items() if q == "cryptocurrency")
+    prices, dropped, clean_notes = clean(raw, tickers, start, unsaved, crypto)
     notes = notes + clean_notes
     if prices.empty:
         notes.append(Note(WARNING, TEXT_NO_USABLE))
@@ -160,8 +179,10 @@ def _package(
     if prices.index[-1].date() < end - timedelta(days=START_TOLERANCE_DAYS):
         text = TEXT_ENDS.format(last=prices.index[-1].date(), end=end)
         notes.append(Note(WARNING, text))
+    unlooked = "equity" if source == "snapshot" else "unknown"  # saved tickers are stocks
+    asset_types = {t: types.get(t) or unlooked for t in prices.columns}
     return PriceData(
-        prices, source, prices.index[0].date(), prices.index[-1].date(), dropped, notes
+        prices, source, prices.index[0].date(), prices.index[-1].date(), dropped, notes, asset_types
     )
 
 
@@ -233,7 +254,7 @@ def saved_prices(tickers: list[str], years: int, path: Path = SNAPSHOT_PATH) -> 
             f"The saved data starts on {raw.index[0].date()}, so it does not cover {years} years."
         )
     window = raw.loc[pd.Timestamp(start) : pd.Timestamp(end)]
-    return _package(window, tickers, start, end, "snapshot", [])
+    return _package(window, tickers, start, end, "snapshot", [])  # no lookup: all "equity"
 
 
 def get_prices(
@@ -277,7 +298,8 @@ def get_prices(
     tickers = [t for t in tickers if t not in rejected]
     if not tickers:
         return PriceData(pd.DataFrame(), "yahoo", start, end, rejected, reject_notes)
-    result = _prices_for(tickers, start, end, snapshot_path)
+    types = {t: q.lower() for t, (_, q) in clean_info.items() if q}
+    result = _prices_for(tickers, start, end, snapshot_path, types)
     removed = set(rejected + result.dropped)
     result.dropped = [t for t in requested if t in removed]
     result.notes = reject_notes + result.notes
@@ -294,14 +316,18 @@ def get_prices(
 
 
 def _prices_for(
-    tickers: list[str], start: date, end: date, snapshot_path: Path = SNAPSHOT_PATH
+    tickers: list[str],
+    start: date,
+    end: date,
+    snapshot_path: Path = SNAPSHOT_PATH,
+    types: dict[str, str] | None = None,
 ) -> PriceData:
     try:
         raw = download_yahoo(tickers, start, end)
     except Exception:  # any download failure means "use the snapshot"
         raw = pd.DataFrame()
     if not raw.dropna(how="all").empty:
-        return _package(raw, tickers, start, end, "yahoo", [])
+        return _package(raw, tickers, start, end, "yahoo", [], types=types)
 
     saved = load_snapshot(start, end, snapshot_path)
     known = [t for t in tickers if t in saved.columns]
@@ -319,7 +345,7 @@ def _prices_for(
         if last < start:
             notes.append(Note(WARNING, TEXT_SAVED_ENDS.format(last=last)))
     unsaved = tuple(t for t in tickers if t not in known)
-    return _package(saved, tickers, start, end, "snapshot", notes, unsaved)
+    return _package(saved, tickers, start, end, "snapshot", notes, unsaved, types)
 
 
 def _check_rate(rate: float) -> float:
