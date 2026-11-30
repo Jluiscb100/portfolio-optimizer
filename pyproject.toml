@@ -39,3 +39,6 @@ extend-exclude = ["docs", "context"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.uv]
+default-groups = []
