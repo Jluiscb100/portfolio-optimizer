@@ -352,3 +352,132 @@ Read as a whole, `clean` is still readable: two short loops (rule 1, then rule 2
 - Intraday bar when `end` is today during market hours, and a partial Yahoo failure (today is a Sunday; unchanged from the first review).
 - `scripts/refresh_snapshot.py` not run (unchanged in this round).
 - Yahoo reachable from Streamlit Community Cloud, and CI on GitHub with these files: only after the push.
+
+---
+
+# Change review · US-dollar-only rule · 2026-11-29
+
+Scope: the uncommitted change to `src/optimizer/data.py` and `tests/test_data.py` against commit `db4a66a`: `quote_currencies`, the rejection step in `get_prices`, the split into `_prices_for`, and 7 new tests. Requirement: `docs/PLAN.md` state matrix (US-dollar assets only in v1, USD-quoted crypto included, other currencies rejected with the owner's message). Method as before: real Yahoo (yfinance 1.8.0, reachable), a copy of the project outside the repo, broken copies of `data.py` outside the repo.
+
+## Verdict
+
+**PASS. Safe to commit and push.** Accept and reject decisions are right for every asset type I tried, the decision uses the currency Yahoo reports, rejected tickers are not downloaded and do not vote on the calendar, and the tests are offline.
+
+**One item to fix before the ticker input goes live in Part 6 (U1):** when the currency lookup fails and the download works, a non-USD asset enters the results with no trace. It needs a note. Everything else is low.
+
+## Checks rerun
+
+- Preset, Yahoo versus simulated download outage, window ending 2026-11-29: 3 years (752, 10), 5 years (1255, 10), 10 years (2513, 10) on both paths; `assert_frame_equal(rtol=1e-4)` passes for all three; notes unchanged.
+- `ruff check`: All checks passed. `ruff format --check`: 15 files already formatted. `pytest tests/test_data.py tests/test_package.py tests/test_app_smoke.py`: 42 passed. No quant test files were present in the tree when I ran, so there is nothing to list separately.
+- Offline proof: same guards as before, now also counting real `yfinance.Ticker` constructions. 42 passed, 0 socket attempts, 0 real `yfinance.download` or `yfinance.Ticker` calls. The autouse fixture `usd_everywhere` replaces `quote_currencies` in every test; the one test of the real function replaces `yf.Ticker`.
+- Real outage under the same guards (lookup and download both blocked): the lookup returns `None` for every ticker in 0.1 s; the preset comes from the snapshot, (19, 10), with the saved-data note; `["AAPL", "7203.T", "KO"]` gives the two preset tickers from the snapshot and `7203.T removed: the saved data only covers the example portfolio.`
+
+## 1. Accept and reject decisions (real lookup)
+
+| Ticker | Currency reported | Outcome |
+|---|---|---|
+| AAPL, BRK-B (US stocks), SPY (ETF) | `USD` | accepted |
+| BTC-USD, ETH-USD | `USD` | accepted, with the calendar note when mixed with stocks |
+| TM, TSM, SAP (USD-quoted ADRs) | `USD` | accepted |
+| WALMEX.MX, AAPL.MX | `MXN` | rejected |
+| 7203.T | `JPY` | rejected |
+| SAP.DE | `EUR` | rejected |
+| HSBA.L, VOD.L | `GBp` (pence) | rejected |
+| CSPX.L, VUSD.L (USD share classes on London) | `USD` | accepted |
+| RY.TO | `CAD` | rejected |
+| DLR-U.TO, XUS-U.TO (USD units on Toronto) | `USD` | accepted |
+| NESN.SW, 0700.HK | `CHF`, `HKD` | rejected |
+| ^GSPC (index), GC=F (gold future), VFIAX (mutual fund) | `USD` | accepted |
+| ^MXX | `MXN` | rejected |
+| EURUSD=X | `USD` | accepted |
+| MXN=X, USDMXN=X | `MXN` | rejected |
+| ZZZZQQ (typo) | lookup raises `KeyError('currency')`, so `None` | not rejected here; then `ZZZZQQ removed: no prices returned.` |
+
+All outcomes follow the rule as written, and the suffix plays no part: London and Toronto listings are split correctly by currency. Two consequences worth knowing, not defects: an index, a future and a currency pair quoted in dollars are accepted (they are US-dollar series, though not assets one can simply buy), and the rule says nothing about them.
+
+Currency codes came back clean and upper case for all 28 real tickers. The comparison is exact (`data.py:156`), so a value such as `usd`, ` USD` or an empty string would be rejected with the currency message; I forced those values to confirm. That errs on the strict side and I saw no such value from Yahoo.
+
+## 2. The fail-open choice
+
+Forced by replacing `quote_currencies` with one that returns `None` for every ticker, download real:
+- `["AAPL", "MSFT", "KO", "7203.T", "WALMEX.MX"]`: result (1218, 4) with WALMEX.MX in it, priced in pesos. Notes mention only calendars and gaps.
+- `["AAPL", "MSFT", "SAP.DE"]`: result (1238, 3) with SAP.DE in euros.
+
+So yes, there is a path where a non-USD asset reaches the results silently: the lookup fails for that ticker and the price download succeeds. I could not provoke it with real traffic. The two calls go to the same host, so a full outage takes both down and nothing leaks (verified above). The realistic cases are a rate limit that hits some of the lookups (the lookups are 10 parallel requests fired just before the download, from an address shared with other apps on the Cloud), and a change in yfinance that makes `fast_info["currency"]` fail for every ticker, which would switch the rule off with no symptom because a typo already produces the same `KeyError`. See U1.
+
+## 3. Notes, order, empty result
+
+- Text: `7203.T removed: only US-dollar assets in this version; other currencies are coming.` The owner's sentence with a lower-case first word after the ticker prefix.
+- Order: rejection notes first, then everything else. Example with Yahoo up, `["AAPL", "walmex.mx", "MSFT", "7203.T", "BTC-USD", "TM"]`: (1255, 4), the two rejection notes, then the 571 dates calendar note.
+- All rejected, `["7203.T", "SAP.DE", "HSBA.L"]`: (0, 0), `source="yahoo"`, requested `start` and `end`, `dropped` lists all three, notes are the three rejections then `No ticker has usable prices for these dates.` Matches `docs/CONTRACTS.md`. Nothing is downloaded.
+- Download outage with the lookup working, `["TSLA", "AAPL", "7203.T", "KO"]`: `source="snapshot"`, (1255, 2), notes in this order: 7203.T rejected, the saved-data note, `TSLA removed: the saved data only covers the example portfolio.`
+- Typo plus non-USD only, `["ZZZZQQ", "7203.T"]`: empty, 7203.T rejected, then the "Check the symbols or try again later." note and `ZZZZQQ removed: no prices returned.`
+
+## 4. Cost and the thread pool
+
+| Call | Time here |
+|---|---|
+| Lookup, preset (10 tickers) | 0.41 s |
+| Lookup, 1 ticker | 0.23 s |
+| Lookup, preset plus a typo | 0.66 s |
+| Lookup, 29 mixed tickers | 2.0 s |
+| Download alone, preset, 5 years | 0.80 s |
+| `get_prices`, preset, 3, 5 and 10 years | 1.2 s each |
+| `get_prices`, preset plus a typo | 1.1 s |
+
+The rule adds about half again to the preset load. Acceptable, given that the app caches the result.
+
+Thread pool (`data.py:126-127`): no shared state of ours; each task builds its own `yf.Ticker` and returns one value; `pool.map` keeps the order and `zip(..., strict=True)` guards the pairing. `one` catches `Exception`, so nothing escapes the pool. One ticker works (0.23 s); an empty list never reaches the pool (`data.py:153-154`). More than 10 tickers queue.
+
+## 5. The new broad `except`
+
+`data.py:121-124` wraps a single expression that is entirely yfinance (`yf.Ticker(ticker).fast_info["currency"]`). None of our own logic runs inside it, so it cannot hide a programming error of ours the way F3 did. What it can hide is a yfinance failure or interface change, which is the U1 case.
+
+## 6. Tests against broken copies
+
+| Rule broken | Tests that fail |
+|---|---|
+| Never reject | `test_currency_non_usd_is_rejected_and_never_downloaded`, `test_currency_rejected_ticker_does_not_change_the_others`, `test_currency_all_rejected_gives_the_empty_result`, `test_currency_rejection_notes_come_before_snapshot_notes` |
+| Reject when the lookup returns `None` | `test_currency_lookup_failure_does_not_reject` |
+| Rejected ticker still downloaded, then removed | `test_currency_non_usd_is_rejected_and_never_downloaded` |
+| Rejection notes after the others | `test_currency_rejection_notes_come_before_snapshot_notes` |
+| Lookup exception not caught | `test_quote_currencies_reads_currency_and_failure_gives_none` |
+| Wrong `fast_info` key | `test_quote_currencies_reads_currency_and_failure_gives_none` |
+| All rejected does not return early | `test_currency_all_rejected_gives_the_empty_result` |
+
+Seven of seven caught.
+
+## 7. Readability
+
+`get_prices` now reads as normalize, check currencies, delegate, prepend the rejections; `_prices_for` is the previous body unchanged. Clear, and I am not asking for a change. `_prices_for` is defined after its caller and repeats a default for `snapshot_path` that is never used; neither is worth an edit.
+
+## Findings
+
+### Medium
+
+**U1 · A non-USD asset can enter the results silently when its currency lookup fails.** Owner: data-engineer. Fix before the ticker input goes live in Part 6; does not block this commit.
+- Where: `src/optimizer/data.py:120-124` (failure becomes `None`) and `:156` (`None` is accepted, no note).
+- Evidence: section 2 above. With the lookup failing, WALMEX.MX and SAP.DE are returned next to US stocks with no mention of currency.
+- Why it matters: this is the exact outcome the owner's rule exists to prevent (returns and covariances mixing currencies), and nobody would know it happened. Failing open is the right choice for the preset and for outages; the missing piece is saying so.
+- What I would ask for: for each ticker that is kept and whose currency is `None`, one note, for example "Could not confirm that X is quoted in US dollars." It costs nothing when the lookup works, it does not appear for typos (they are dropped anyway), and it would also expose a yfinance change that disables the rule.
+
+### Low
+
+**U2 · Rejected tickers come first in `dropped`, whatever the request order.** Owner: data-engineer.
+- `data.py:163`. `["ZZZZQQ", "7203.T", "AAPL"]` gives `dropped=['7203.T', 'ZZZZQQ']`. The notes are grouped the same way, which reads well; only the list order differs from the request order restored in N6. Cosmetic.
+
+**U3 · The comparison with `"USD"` is exact.** Owner: data-engineer.
+- `data.py:156`. An empty string from Yahoo would be rejected with the currency message instead of being treated as unknown. Not observed in 28 real lookups. Treating a falsy value as `None` would be enough.
+
+**U4 · `docs/CONTRACTS.md` still describes `dropped` as "tickers removed for missing data".** Owner: orchestrator.
+- It now also holds tickers rejected for currency. One word.
+
+**U5 · The all-rejected result ends with `No ticker has usable prices for these dates.`** Owner: data-engineer, app-builder for presentation.
+- `data.py:160`. True, but the cause is the currency, not the dates. Wording only.
+
+## Unverifiable
+
+- A real partial rate limit (some lookups failing while the download works): reasoned and forced in process, not observed.
+- Lookup time when Yahoo hangs instead of refusing: my blocked runs fail in 0.1 s; a slow timeout could add a wait before the fallback. Only observable in a real incident or from the Cloud.
+- Lookup and download from Streamlit Community Cloud addresses, and CI on GitHub: after the push.
+- Carried over: intraday bar on a trading day; `scripts/refresh_snapshot.py` not run.

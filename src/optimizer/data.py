@@ -11,6 +11,7 @@ Data quality rules (applied identically to Yahoo and snapshot data):
    has no price are removed (nothing is filled); the notes give the counts and the tickers.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -21,6 +22,7 @@ import yfinance as yf
 DEFAULT_PRESET = ["AAPL", "MSFT", "JNJ", "JPM", "XOM", "PG", "KO", "WMT", "UNH", "HD"]
 MAX_MISSING_FRACTION = 0.05
 START_TOLERANCE_DAYS = 7  # covers weekends and holidays at the start of the window
+REJECT_REASON = "only US-dollar assets in this version; other currencies are coming."
 SNAPSHOT_PATH = Path(__file__).resolve().parents[2] / "data" / "snapshots" / "preset_prices.csv"
 
 
@@ -112,6 +114,19 @@ def download_yahoo(tickers: list[str], start: date, end: date) -> pd.DataFrame:
     return raw["Close"]
 
 
+def quote_currencies(tickers: list[str]) -> dict[str, str | None]:
+    """Quote currency of each ticker as reported by Yahoo; None when the lookup fails."""
+
+    def one(ticker: str) -> str | None:
+        try:
+            return yf.Ticker(ticker).fast_info["currency"]
+        except Exception:  # a typo or a network failure: the download rules will report it
+            return None
+
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        return dict(zip(tickers, pool.map(one, tickers), strict=True))
+
+
 def load_snapshot(start: date, end: date, path: Path = SNAPSHOT_PATH) -> pd.DataFrame:
     raw = pd.read_csv(path, index_col=0, parse_dates=True)
     return raw.loc[pd.Timestamp(start) : pd.Timestamp(end)]
@@ -127,12 +142,39 @@ def get_prices(
     only if at least one requested ticker is in the saved data; otherwise the result is empty
     with `source` "yahoo".
 
+    Only US-dollar assets are accepted: a ticker whose Yahoo quote currency is known and is not
+    USD is dropped with a note and never downloaded. If the currency lookup fails for a ticker,
+    it is not rejected on that basis.
+
     When no ticker survives, `prices` is an empty frame of shape (0, 0), `start` and `end` are
     the requested dates, and `dropped` and `notes` say why. Test `prices.empty`.
     """
     tickers = list(dict.fromkeys(t.strip().upper() for t in tickers if t.strip()))
     if not tickers:
         return PriceData(pd.DataFrame(), "yahoo", start, end, [], ["No tickers were given."])
+    requested = tickers
+    currencies = {t: (c or "").strip().upper() for t, c in quote_currencies(tickers).items()}
+    rejected = [t for t in tickers if currencies.get(t) not in (None, "", "USD")]
+    reject_notes = [f"{t} removed: {REJECT_REASON}" for t in rejected]
+    tickers = [t for t in tickers if t not in rejected]
+    if not tickers:
+        return PriceData(pd.DataFrame(), "yahoo", start, end, rejected, reject_notes)
+    result = _prices_for(tickers, start, end, snapshot_path)
+    removed = set(rejected + result.dropped)
+    result.dropped = [t for t in requested if t in removed]
+    result.notes = reject_notes + result.notes
+    if result.source == "yahoo":  # the saved data is all USD, so no doubt arises on that path
+        result.notes += [
+            f"Could not confirm that {t} is quoted in US dollars."
+            for t in result.prices.columns
+            if not currencies.get(t)
+        ]
+    return result
+
+
+def _prices_for(
+    tickers: list[str], start: date, end: date, snapshot_path: Path = SNAPSHOT_PATH
+) -> PriceData:
     try:
         raw = download_yahoo(tickers, start, end)
     except Exception:  # any download failure means "use the snapshot"

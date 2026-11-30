@@ -46,7 +46,7 @@ class PriceData:
     source: str                 # "yahoo" or "snapshot"
     start: date                 # first date actually in prices (the requested start if prices is empty)
     end: date                   # last date actually in prices (the requested end if prices is empty)
-    dropped: list[str]          # tickers removed for missing data, with reason in notes
+    dropped: list[str]          # tickers removed (missing data, no full history, not US-dollar), reason in notes
     notes: list[str]            # plain-English messages the app can show
 
 # When no ticker survives, prices is an empty frame of shape (0, 0): test prices.empty.

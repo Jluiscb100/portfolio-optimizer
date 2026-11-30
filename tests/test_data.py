@@ -9,8 +9,15 @@ import pytest
 from optimizer import data
 from optimizer.data import MAX_MISSING_FRACTION, clean, get_prices
 
+REAL_QUOTE_CURRENCIES = data.quote_currencies
 FIXTURE = Path(__file__).parent / "resources" / "prices_fixture.csv"
 START, END = date(2020, 1, 2), date(2020, 3, 31)
+
+
+@pytest.fixture(autouse=True)
+def usd_everywhere(monkeypatch):
+    """No network in tests: every ticker is quoted in US dollars unless a test says otherwise."""
+    monkeypatch.setattr(data, "quote_currencies", lambda tickers: dict.fromkeys(tickers, "USD"))
 
 
 @pytest.fixture
@@ -336,3 +343,123 @@ def test_r4_window_after_the_saved_data_says_so(monkeypatch):
     result = get_prices(["AAPL"], date(2021, 1, 1), date(2021, 6, 30), snapshot_path=FIXTURE)
     assert result.prices.shape == (0, 0)
     assert "The saved data ends on 2020-03-31, before the requested start." in result.notes
+
+
+NOT_USD = "removed: only US-dollar assets in this version; other currencies are coming."
+
+
+def set_currencies(monkeypatch, table):
+    monkeypatch.setattr(
+        data, "quote_currencies", lambda tickers: {t: table.get(t, "USD") for t in tickers}
+    )
+
+
+def test_currency_non_usd_is_rejected_and_never_downloaded(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"KO": "MXN"})
+    asked = []
+
+    def fake(tickers, *a):
+        asked.append(tickers)
+        return fixture_prices[tickers]
+
+    monkeypatch.setattr(data, "download_yahoo", fake)
+    result = get_prices(["aapl", "ko", "msft"], START, END)
+    assert asked == [["AAPL", "MSFT"]]  # normalized first, rejected one not downloaded
+    assert result.dropped == ["KO"]
+    assert result.notes == [f"KO {NOT_USD}"]
+    assert list(result.prices.columns) == ["AAPL", "MSFT"]
+
+
+def test_currency_usd_crypto_and_adr_are_kept(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"BTC-USD": "USD", "TM": "USD"})
+    monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[["AAPL"]])
+    result = get_prices(["AAPL"], START, END)
+    assert result.dropped == []
+    assert data.REJECT_REASON not in " ".join(result.notes)
+
+
+def test_currency_lookup_failure_does_not_reject(monkeypatch, fixture_prices):
+    monkeypatch.setattr(data, "quote_currencies", lambda tickers: dict.fromkeys(tickers))
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices)
+    result = get_prices(list(fixture_prices.columns), START, END)
+    assert result.dropped == [] and result.prices.shape == fixture_prices.shape
+
+
+def test_currency_rejected_ticker_does_not_change_the_others(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"JNJ": "JPY"})
+    monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[tickers])
+    result = get_prices(["AAPL", "MSFT", "KO", "JNJ"], START, END)
+    expected = pd.read_csv(FIXTURE, index_col=0, parse_dates=True)
+    assert len(result.prices) == len(expected)  # the rejected asset did not vote on dates
+    assert result.dropped == ["JNJ"] and len(result.notes) == 1
+
+
+def test_currency_all_rejected_gives_the_empty_result(monkeypatch):
+    set_currencies(monkeypatch, {"7203.T": "JPY", "SAP.DE": "EUR"})
+
+    def no_download(*a):
+        raise AssertionError("nothing should be downloaded")
+
+    monkeypatch.setattr(data, "download_yahoo", no_download)
+    result = get_prices(["7203.t", "SAP.DE"], START, END)
+    assert result.prices.shape == (0, 0)
+    assert (result.start, result.end) == (START, END)
+    assert result.dropped == ["7203.T", "SAP.DE"]
+    assert result.notes == [f"7203.T {NOT_USD}", f"SAP.DE {NOT_USD}"]  # no extra summary
+
+
+def test_currency_rejection_notes_come_before_snapshot_notes(monkeypatch):
+    set_currencies(monkeypatch, {"7203.T": "JPY"})
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL", "7203.T"], START, END, snapshot_path=FIXTURE)
+    assert result.source == "snapshot" and result.dropped == ["7203.T"]
+    assert result.notes[0] == f"7203.T {NOT_USD}"
+
+
+def test_quote_currencies_reads_currency_and_failure_gives_none(monkeypatch):
+    class FakeTicker:
+        def __init__(self, ticker):
+            if ticker == "BAD":
+                raise ConnectionError("down")
+            self.fast_info = {"currency": "JPY" if ticker == "7203.T" else "USD"}
+
+    monkeypatch.setattr(data.yf, "Ticker", FakeTicker)
+    result = REAL_QUOTE_CURRENCIES(["AAPL", "7203.T", "BAD"])
+    assert result == {"AAPL": "USD", "7203.T": "JPY", "BAD": None}
+
+
+def test_u1_unconfirmed_currency_note_only_for_kept_tickers(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"AAPL": None, "ZZZZ": None})
+    monkeypatch.setattr(
+        data, "download_yahoo", lambda tickers, *a: fixture_prices[["AAPL", "MSFT"]]
+    )
+    result = get_prices(["AAPL", "MSFT", "ZZZZ"], START, END)
+    assert result.dropped == ["ZZZZ"]
+    assert result.notes == [
+        "ZZZZ removed: no prices returned.",
+        "Could not confirm that AAPL is quoted in US dollars.",
+    ]
+
+
+def test_u1_no_note_when_lookup_works_or_on_snapshot_path(monkeypatch, fixture_prices):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices)
+    assert get_prices(["AAPL"], START, END).notes == []
+    set_currencies(monkeypatch, {"AAPL": None})
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL"], START, END, snapshot_path=FIXTURE)
+    assert result.source == "snapshot" and not any("confirm" in n for n in result.notes)
+
+
+def test_u3_blank_and_lowercase_currency(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"AAPL": "", "MSFT": " usd ", "KO": " jpy "})
+    monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[tickers])
+    result = get_prices(["AAPL", "MSFT", "KO"], START, END)
+    assert result.dropped == ["KO"]
+    assert result.notes == [f"KO {NOT_USD}", "Could not confirm that AAPL is quoted in US dollars."]
+
+
+def test_u2_dropped_is_in_request_order(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"KO": "EUR"})
+    monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[["AAPL"]])
+    result = get_prices(["ZZZZ", "KO", "AAPL", "YYYY"], START, END)
+    assert result.dropped == ["ZZZZ", "KO", "YYYY"]
