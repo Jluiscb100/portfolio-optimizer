@@ -301,3 +301,68 @@ Also true of the tests as they are: the app's crypto test compares the page with
 - The footer's link target on `main` (it does not exist until the merge).
 - The statement about Yahoo's crypto closing time in UTC (`docs/methodology.md:110`).
 - The refresh script against real Yahoo (it was not run; the saved files must stay as they are until the owner's monthly refresh).
+
+---
+
+# Follow-up change review · 30 Nov 2026 · `675daa6`
+
+Level: change review. Scope: `git diff f8d6974 675daa6` on `wip/parts-5-6` (HEAD and `origin/wip/parts-5-6` are both `675daa6`; GitHub shows the same commit with its check green). It answers M1, G1, M2 and V1 of the review above. Files this review changed: this section and one entry in `docs/STATUS.md`. Code was only changed in a copy in my own scratch folder. Git: read-only commands only (`status`, `diff`, `log`, `show`, `ls-files`, `ls-tree`, `check-ignore`, `rev-parse`, `hash-object`, and `archive` to a folder outside the repo).
+
+## Verdict: PASS for merging `675daa6` to `main`
+
+Nothing to do before the merge. One low item for the owner's eye (P1) and two notes.
+
+## A. `docs/methodology.md`
+
+**On GitHub** (Chromium, the branch page at `675daa6`, read top to bottom). 85 formulas in the source (21 display, 64 inline) and 85 rendered on the page (21 as display formulas), 0 render errors. Outside the formulas the page text holds no dollar sign and no backslash, so nothing shows as raw text. No italics anywhere (0 emphasis elements); 32 bold spans against 32 in the source, all intended lead-ins; 35 headings against 35; lists of 4, 4, 2, 3, 6 and 8 items against 15 bullets and 12 numbered lines in the source; no heading or list marker left as text. The six stars (source lines 234, 236, 262, 264 twice, 270) all show as a raised star: the frontier formula and its sentence, "your target", the "Below" bullet (both formulas, upright text between them, which is where M1 was) and the fully invested formula. **M1 is fixed.**
+
+**Bytes.** 27,816 bytes, every one of them a line feed or printable ASCII (32 to 126): no bell character, no other control character, no carriage return in the committed file. Each star is a real backslash followed by `ast`. No asterisk inside any formula. No backslash followed by anything but a letter. The working file equals the committed one (same SHA-256).
+
+**In Streamlit's KaTeX.** The file through `st.markdown` in a scratch page on the installed Streamlit (port 8742, stopped): 85 formulas, 0 KaTeX errors, no dollar sign or backslash left in the text, six formulas show the star.
+
+**The new sentence.** Line 3, exact: "Some sections describe charts and tabs that arrive in the next version of the app." It is the first paragraph under the title, on GitHub and in Streamlit. It reads naturally; it comes one paragraph before the page says what it is, which is fine for a notice. **M2 is answered as the owner decided.**
+
+## B. The phone rule in the browser
+
+Chromium, a fresh copy of the app from the tree at `675daa6` on port 8741 (stopped; no listener on 8730 to 8750 afterwards). Real viewport widths. Computed alignment and hyphenation read from every paragraph of the main column, with screenshots at 1400, 800 and 390 px (top, bottom, empty state, cap warning, an open info bubble).
+
+| Width | Answer | Method note | Footer (both paragraphs) | Notice (cap warning) | Data line, educational line |
+|---|---|---|---|---|---|
+| 1400 px, sidebar open | justified, 800 px | justified | justified | | left |
+| 1200 px, sidebar open | justified, 681 px | justified | justified | justified (48.7 em) | left |
+| 800 px, sidebar open (main column 458 px) | **left**, about 36 per line | justified, about 48 | justified, 54 to 66 | | left |
+| 641 px | justified, about 43 per line | justified | justified | | left |
+| 640 px | **left** | **left** | **left** | | left |
+| 390 px | left, about 31 per line | left | left | left | left |
+
+- **At 390 px** every paragraph is left-aligned with hyphenation off (`hyphens: manual`, as the owner confirmed): header subtitle, data line, educational line, answer, highlight note, method note, both footer paragraphs including the disclosures sentence, and the cap warning with its detail line. No wide gaps anywhere (seen in the screenshots). The page does not scroll sideways (page width equals the viewport at every width); the table scrolls inside its frame.
+- **Across 640 px** the footer, the method note and the answer flip: justified with hyphenation on at 641, left with hyphenation off at 640.
+- **The sidebar** is left-aligned at every width, including its own cap notice; the phone rule does not reach it.
+- **Hyphenation.** Forcing `hyphens: auto` at 390 px changes no line break in this Chromium (it did not hyphenate in the earlier review either), so the visible effect of `manual` on a real phone browser is not something I could see; the computed value is what the rule says.
+- **The rest of the page** is as the last review saw it: the violet to blue band, Space Grotesk and Inter loaded, page language `en`, the five dots in the fixed colors, right-aligned figures, the light-fill highlights, the selector, an info bubble opening on a click at 390 px, no console error or warning. One thing moved, P1.
+
+## C. The stylesheet and its tests
+
+- No less-than sign in `app/assets/style.css`.
+- The phone rule (`style.css:648-652`) has the same selector as the justified default (`:15-19`) and comes after it and after the container rule, inside the existing 640 px block, so it wins at equal specificity; measured, not only read (table above). Its selector starts at `.stMainBlockContainer`, so the sidebar is outside it. Inside the main column it also reaches the widget labels ("Methods to compare", the checkbox labels), which the default rule already reached; they are single lines, so nothing shows.
+- In a copy, each of these makes a test fail: the phone rule removed, the phone rule set to justify, its `hyphens: manual` removed, the block's threshold changed to 480 px, a justifying rule added after the block, a more specific justifying rule for the footer added (all `test_body_paragraphs_are_justified_on_desktop_only`); the container rule removed (`test_narrow_text_aligns_left_by_its_own_width_not_the_screens`). 7 of 7 caught.
+
+## D. Checks
+
+`uv run ruff check`: all checks passed. `uv run ruff format --check`: 46 files already formatted. `uv run pytest`: 1112 passed. `git ls-files context`: empty. `git ls-files .playwright-mcp`: empty, and the folder is ignored (`.gitignore:12`): **G1 is fixed.** No private path and no email address in the eight changed files. `data/snapshots/preset_prices.csv` and `risk_free.csv` are the same blobs at `78cc898`, at `675daa6` and in the working tree (`git diff --stat 78cc898 675daa6 -- data` is empty). The working tree is clean apart from this review's two files; my browser by-products were moved out of `.playwright-mcp/` to my scratch folder (the one older local file there is not mine and is ignored).
+
+## E. Merge readiness
+
+`git diff 78cc898 675daa6 --stat`: 58 files, all under `.claude/agents/`, `.streamlit/`, `app/`, `docs/`, `scripts/`, `src/optimizer/`, `tests/`, plus `.gitignore` and `CLAUDE.md`. The only binaries are the 13 screenshots in `docs/screenshots/` (3.1 MB together, kebab-case names). No scratch file, no log, no browser by-product, nothing under `context/` or any private path. **Nothing on the branch should be held back from `main`.**
+
+## Findings
+
+| | Where | What | Owner |
+|---|---|---|---|
+| P1 (low; the owner's eye, not a blocker) | `app/assets/style.css:648-652` over `:587-592` | On a phone the empty state ("Pick at least one asset") now has its heading centered and its sentence left-aligned; before this change both were centered. The phone rule has the same specificity as `.stMainBlockContainer .po-empty p` and comes later. It follows "everything aligns left" for the paragraph, but the heading above it stays centered. Reproduce: clear all assets, 390 px. Either left-align the heading there too, or keep the sentence centered on phones | app-builder, after the owner's word |
+| P2 (note) | `tests/test_app_smoke.py:1268-1269` | The order check finds the phone rule by its body text, which is the same text as the container rule's body (`style.css:47-49`), so it compares against line 47, not line 649. The effect is a stricter check than its comment says (any justifying rule after the container rule fails), and all seven breakages were caught | app-builder, when next in the file |
+| P3 (note; not from this change) | the comparison table, desktop | At 1400 px with the sidebar open the table is 945 px in a 929 px frame, so the fifth column is cut at the right edge and the table scrolls 16 px inside its frame. The stylesheet outside the 640 px block is unchanged, so this was already so | app-builder, a look |
+
+## Not verified
+
+A real phone and any browser other than Chromium (Safari and Android Chrome hyphenate and justify differently); the deployed page; the footer's link target on `main` (it exists only after the merge). The items the review above lists as open for Part 7 were not looked at again.
