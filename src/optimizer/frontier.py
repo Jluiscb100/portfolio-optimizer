@@ -45,6 +45,8 @@ class Frontier:
     weights: pd.DataFrame  # same rows as `points`; one column per asset, each row sums to 1
     methods: pd.DataFrame  # index = method key, in the fixed order, only the methods that
     #                        solved: columns name, volatility, expected_return, sharpe
+    unchecked_segments: int = 0  # segments of the line not confirmed within FRONTIER_TOLERANCE
+    #                              of the true curve; above 0 the line is approximate
 
 
 def min_volatility_weights(
@@ -90,14 +92,17 @@ def min_volatility_weights(
     return w
 
 
-def refined(inputs: Inputs, rows: list[np.ndarray]) -> list[np.ndarray]:
+def refined(inputs: Inputs, rows: list[np.ndarray]) -> tuple[list[np.ndarray], int]:
     """Frontier portfolios `rows` (ordered by expected return) with points added until every
-    straight segment is within FRONTIER_TOLERANCE of the true curve.
+    straight segment is within FRONTIER_TOLERANCE of the true curve, and the number of
+    segments for which that could not be confirmed (normally 0).
 
     Each segment is checked where a chord of a convex curve is typically furthest from it, in
     the middle: the lowest-volatility portfolio for the middle return is solved and added to
     the line, and if the segment was further from it than allowed its two halves are checked
-    in turn. A middle the solver cannot find leaves its segment as it is.
+    in turn. A middle the solver cannot find leaves its segment as it is, and that segment is
+    counted as unchecked; so are the segments not reached when the splitting stops at
+    FRONTIER_MAX_POINTS.
     """
     mu = inputs.mu.to_numpy()
     cov = inputs.cov.to_numpy()
@@ -108,19 +113,21 @@ def refined(inputs: Inputs, rows: list[np.ndarray]) -> list[np.ndarray]:
     width = volatility(rows[-1]) - volatility(rows[0])
     allowed = max(FRONTIER_TOLERANCE / 2 * width, SAME_VOLATILITY)
     rows = list(rows)
+    unchecked = 0
     i = 0
     while i < len(rows) - 1 and len(rows) < FRONTIER_MAX_POINTS:
         left, right = rows[i], rows[i + 1]
         try:
             middle = min_volatility_weights(inputs, (left @ mu + right @ mu) / 2, start=left)
         except OptimizationError:
+            unchecked += 1
             i += 1
             continue
         gap = (volatility(left) + volatility(right)) / 2 - volatility(middle)
         rows.insert(i + 1, middle)
         if gap <= allowed:
             i += 2  # both halves are closer still
-    return rows
+    return rows, unchecked + len(rows) - 1 - i  # plus the segments the stop left unvisited
 
 
 def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = FRONTIER_POINTS) -> Frontier:
@@ -142,8 +149,12 @@ def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = FRONTIER_
 
     When only one portfolio is possible (a cap of exactly 1/N) or all expected returns are
     equal, the frontier is a single point. A point the solver cannot find is left out; the
-    two ends are always there. Raises OptimizationError if the minimum-variance portfolio
-    itself cannot be found.
+    two ends are always there, so the line is still drawn. `unchecked_segments` tells the
+    caller when that cost the guarantee above: it counts the segments that could not be
+    checked against the true curve (see `refined`). It is 0 on every input tried; above 0 the
+    line is approximate and the caller should say so. A first-pass point left out is not
+    counted by itself, because the stretch it leaves is checked like any other segment.
+    Raises OptimizationError if the minimum-variance portfolio itself cannot be found.
     """
     if n_points < 2:
         raise ValueError("n_points must be at least 2: the two ends of the frontier.")
@@ -154,6 +165,7 @@ def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = FRONTIER_
     low, high = lowest @ mu, highest @ mu
 
     rows = [lowest]
+    unchecked = 0
     if high - low > RETURN_TOLERANCE:
         targets = list(np.linspace(low, high, n_points)[1:-1])
         # Maximum Sharpe takes the place of the first-pass point nearest to it.
@@ -172,7 +184,7 @@ def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = FRONTIER_
                 rows.append(min_volatility_weights(inputs, target, start=rows[-1]))
             except OptimizationError:
                 continue
-        rows = refined(inputs, [*rows, highest])
+        rows, unchecked = refined(inputs, [*rows, highest])
     weights = np.array(rows)
 
     expected_return = weights @ mu
@@ -194,7 +206,7 @@ def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = FRONTIER_
         },
         index=pd.Index([r.key for r in run.results], name="key"),
     )
-    return Frontier(points, pd.DataFrame(weights, columns=inputs.mu.index), methods)
+    return Frontier(points, pd.DataFrame(weights, columns=inputs.mu.index), methods, unchecked)
 
 
 # The random-portfolio cloud ------------------------------------------------------------------
@@ -361,7 +373,7 @@ class TargetRiskRange:
 
 @dataclass
 class TargetRisk:
-    target: float  # the volatility asked for
+    target: float  # the volatility asked for (held at the end of the range if a hair outside)
     points: pd.DataFrame  # index: with_cash and fully_invested, only the rows that exist;
     #                       columns volatility, expected_return, sharpe, cash
     weights: pd.DataFrame  # same rows; one column per asset, as shares of the whole
@@ -374,7 +386,8 @@ def target_risk_range(frontier: Frontier) -> TargetRiskRange:
     Without borrowing, no portfolio is both efficient and more volatile than the
     highest-return portfolio (the right end of the frontier), so that is the top. With a
     maximum-Sharpe portfolio any volatility down to 0 can be reached by keeping part in cash;
-    without one, cash never helps and the range starts at the minimum-variance volatility.
+    without one there is no mix with cash to show, so the range covers the fully invested
+    portfolios only and starts at the minimum-variance volatility.
     `lowest` and `highest` are equal when there is no maximum-Sharpe portfolio and only one
     point on the frontier.
     """
@@ -468,7 +481,10 @@ def target_risk_portfolio(
     within TARGET_TOLERANCE. `sharpe` is NaN for the one point with zero volatility (all cash).
 
     `target` must be within `target_risk_range(frontier)` (`lowest` to `highest`), else
-    ValueError. `run` and `frontier` must come from the same `inputs`. Raises
+    ValueError. A target outside it by no more than TARGET_TOLERANCE (a float that drifted)
+    is held at that end of the range, at both ends alike, and the `target` returned is the
+    one held; so weights and cash are never negative.
+    `run` and `frontier` must come from the same `inputs`. Raises
     OptimizationError if the solver cannot find the fully invested portfolio, or, with the
     plain message TOO_LONG, if finding it would take more than a fixed amount of work
     (TARGET_RISK_MAX_SOLVES search steps, TARGET_RISK_MAX_EVALUATIONS evaluations).
@@ -478,6 +494,7 @@ def target_risk_portfolio(
         raise ValueError(
             f"The target volatility {target!r} is outside {limits.lowest!r} to {limits.highest!r}."
         )
+    target = min(max(target, limits.lowest), limits.highest)
     rows = {}  # label -> (weights as shares of the whole portfolio, cash)
 
     if target >= limits.fully_invested_from - TARGET_TOLERANCE:

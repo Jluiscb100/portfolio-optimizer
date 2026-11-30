@@ -202,9 +202,15 @@ def test_max_sharpe_cap_can_force_an_asset_below_the_risk_free_rate():
 
 def test_max_sharpe_refuses_when_every_expected_return_is_below_the_risk_free_rate():
     inputs = make_inputs(n=5, seed=7, rf=0.20)
-    with pytest.raises(OptimizationError, match="risk-free rate of 20.00%"):
+    with pytest.raises(OptimizationError, match="risk-free rate of 20.00%") as caught:
         MaxSharpe().weights(inputs)
+    # The message is shown on screen, where the term is "average return", never "expected".
+    assert str(caught.value) == (
+        "No portfolio within the cap has an average return above the risk-free rate of 20.00%, "
+        "so the Sharpe ratio cannot be maximized."
+    )
     run = run_all(inputs)
+    assert run.failures["max_sharpe"] == str(caught.value)
     assert [r.key for r in run.results] == [k for k in KEYS if k != "max_sharpe"]
     assert list(run.failures) == ["max_sharpe"]
 

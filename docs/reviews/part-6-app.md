@@ -322,7 +322,7 @@ Markup as designed: a `type="button"` with `popovertarget`, an empty `popover="a
 `tests/test_note_presentation.py` was rewritten (it is in the tree at `ff8a46b`; 25 tests, about 20 s, offline, clean under `ruff check` and `ruff format --check`, no import from another test file). What it proves:
 
 1. **Every note, both paths, through the real app.** Twelve scenarios drive the real data layer and render the result with `app/Home.py` under `AppTest`: eleven through `get_prices` as after "Use the latest prices" (results from Yahoo, the empty result, the fallback to saved data, rejections by type and currency, the three "Could not confirm" notes, late listing, gaps, data ending early, dates left out in the singular and the plural, stocks with crypto, crypto only) and one through `saved_prices` as on the example's first view, on a damaged copy of the saved prices in a temporary folder. For each note it reads from the page whether it sits in the quiet notice or in the alert. A scenario fails if the app did not call the path under test exactly once.
-2. **Coverage is enforced.** Every wording template in `optimizer.data` (`REMOVED`, `REASON_*`, `REJECT_*`, `TEXT_*`; 22 today) must be produced by a scenario; a new template fails the test until a scenario covers it.
+2. **Coverage is enforced.** Every wording template in `optimizer.data` (`REMOVED`, `REASON_*`, `REJECT_*`, `TEXT_*`; 21 today) must be produced by a scenario; a new template fails the test until a scenario covers it.
 3. **Rewording changes nothing.** Every template is replaced three times (a bare tag with its values; every phrase an old or a likely classifier would match, in every note; those phrases placed only in notes of the opposite kind) and the presentation of every note must be the same as with today's wording.
 4. **The owner's table.** Date notes and the crypto line are quiet; every other note is an alert, per template.
 5. **The source of `app/`.** An AST scan fails if a file imports a pattern module, imports or reads a wording constant of the package, applies a string test to something named like a message, or compares or searches a message.
@@ -376,7 +376,7 @@ The educational line is present in every state: results, cap warning, empty sele
 
 ## 9. Tests
 
-74 app tests, offline (proved above). Order: see the mutation table appended below for what the tests catch and miss, and for the order check.
+74 app tests, offline (proved above). What they catch and miss, and the order check, are in the last section, "Mutations and test order".
 
 ## Findings
 
@@ -413,3 +413,20 @@ No Streamlit import under `src/optimizer/`. `git ls-files context` is empty and 
 - A real phone (tap to open and close a definition), a browser without the popover API, the deployed page from a clean browser, Yahoo from the Cloud, the saving from turning the file watcher off on the Cloud.
 - A period under one year and exact dates in the browser (run through `AppTest` only).
 - A4 by hand.
+
+## Mutations and test order (app)
+
+Each change was made in a copy outside the repo and `tests/test_app_smoke.py` plus `tests/test_note_presentation.py` were run against it (99 tests).
+
+Caught (the number of failing tests in brackets): highlight direction flipped for volatility (2), largest weight (2) and CVaR (2); Effective N highlighted (3); tie rule removed (1); a failed method highlighted (1); a failed method showing a figure instead of the dash (1); selection not applied to the highlights (1) or to the sentence (1); the last method can be unticked (1); default cap ignored (2); chosen cap reset when the selection changes (9); educational line missing in the cap-warning state (1) and with no assets (1); the example calling Yahoo on its first view (18, and 6 more in the note test); the saved rate replaced by a live call (8); the cap line rounded to the nearest instead of up (4) and without the floating-point guard (2); a metric definition (1) or a method definition (1) changed outside `labels.py`; escaping removed from the note list (1) and from method notes (1); a less-than sign in the CSS (1); `popovertarget` removed (1); `aria-describedby` removed (3); the name dropped from `aria-label` (4); notes shown by their text (3, and 5 in the note test); the data line saying "Yahoo Finance" for the saved example (9); the footer link changed (1); the highlight note reworded (2); the subtitle reworded (1); the VaR row dropped (8); each of the three config values changed (1 each); a failed download kept for an hour (1); `InputError` not caught (1); the cap check skipped (7); the rate left out of the results (4).
+
+Not caught by any test:
+
+| Change | Why it matters | Owner |
+|---|---|---|
+| Educational line missing when the start date is after the end date | the owner asked for the line in every state without results; the parametrized test covers the cap warning and the empty selection only | app-builder |
+| Escaping removed from a single-line notice (`<p>{line}</p>` in `page.notice`) | caught only by the reviewer's note test (4 errors), by accident of a scenario with one note; no app test shows one note containing markup | app-builder |
+| Escaping removed from the sentence, from a definition, from the empty state | these hold package text and constants today, so the risk is low; a ticker name inside the sentence is the one place where visitor input could arrive | app-builder |
+| The selection surviving a state without results (A1), zero methods selected (A4) | no test | app-builder |
+
+Order: the whole suite with the test files in reverse order gives 1033 passed, the same as in the normal order; no order dependence, including the test that hides the editable install and imports the package again.

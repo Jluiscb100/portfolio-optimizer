@@ -702,3 +702,18 @@ Both scripts and both data files are byte-identical to `main`. Tests cannot writ
 - Yahoo's lookup and download from Streamlit Community Cloud (D1 matters more if the lookup is often refused there).
 - Warrants, units and ETNs (already logged as not verified).
 - A real partial failure of the lookup: forced in process, not observed.
+
+## 9. Mutations (data)
+
+Each change was made in a copy outside the repo and `tests/test_data.py`, `tests/test_note_presentation.py` and `tests/test_app_smoke.py` were run against it.
+
+Caught: a rejection downgraded to info (6 in the data tests, 1 in the note test); the type checked after the currency (1); an unknown type rejected (6, and 26 in the other two files); crypto voting on the calendar (5); the crypto line shown for a crypto-only selection (3) or when the crypto asset was dropped (1); `saved_prices` calling the lookup (1, and 7 app tests); the fallback warning attached to `saved_prices` (3, and 4 app tests); an unknown type counted as crypto (1); "Data ends on" downgraded to info (1, and 1); the crypto line made a warning (2, and 1); a "Could not confirm" note downgraded to info (2, and 1); saved data typed "unknown" (1); the crypto-only wording never used (1, and 2); mutual funds accepted (1); ETFs rejected (5); the `saved_prices` window off by a year (4, and 9 app tests); a partial result for a ticker that is not saved (1); `yfinance` imported at the top of the module (1); another symbol for the risk-free rate (2); the singular form dropped (2).
+
+Two gaps:
+
+| Change | Result | Owner |
+|---|---|---|
+| The kind of the "left out" note taken from its text (`Note(INFO if "left out" in text else WARNING, text)`) | `tests/test_data.py` passes; only `tests/test_note_presentation.py` fails (2 tests). The data tests' own rewording check keeps the phrase or does not reach this note | data-engineer |
+| `asset_types` also listing dropped tickers | no test fails; `docs/CONTRACTS.md` says kept tickers only | data-engineer |
+
+Also not covered by a test: D1 and D2 above (a mix of known crypto and unknown types).
