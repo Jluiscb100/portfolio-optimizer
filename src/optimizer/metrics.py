@@ -1,0 +1,139 @@
+"""Portfolio metrics, and the entry point that runs the five methods."""
+
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from optimizer.constraints import require_feasible
+from optimizer.estimators import Inputs
+from optimizer.methods import METHODS, OptimizationError
+
+VALIDITY_TOLERANCE = 1e-8  # on the sum of the weights and on the bounds
+UNDEFINED_RESULT = (
+    "This method has no valid result for these assets: one of its numbers came out undefined "
+    "(for example, a division by a volatility of zero)."
+)
+
+
+@dataclass
+class PortfolioResult:
+    key: str
+    weights: pd.Series
+    expected_return: float
+    volatility: float
+    sharpe: float
+    effective_n: float
+    max_weight: float
+    top3_weight: float
+    risk_contribution: pd.Series  # shares that sum to 1
+    note: str | None  # e.g., ERC deviation when a cap binds
+
+
+@dataclass
+class RunResult:
+    results: list[PortfolioResult]  # in the order of METHODS; only the methods that solved
+    failures: dict[str, str]  # method key -> plain-English reason it has no result
+
+
+def aligned(weights: pd.Series, index: pd.Index) -> pd.Series:
+    """The weights in the order of `index`, matched by label; the labels must be the same."""
+    if len(weights) != len(index) or set(weights.index) != set(index):
+        raise ValueError("The weights and the inputs must cover the same assets.")
+    return weights.reindex(index)
+
+
+def risk_contribution(weights: pd.Series, cov: pd.DataFrame) -> pd.Series:
+    """Share of portfolio variance from each asset, w_i (Sigma w)_i / w' Sigma w. Sums to 1.
+
+    The weights are matched to the covariance by label; the result is in the covariance order.
+    """
+    w = aligned(weights, cov.index).to_numpy()
+    contribution = w * (cov.to_numpy() @ w)
+    return pd.Series(contribution / contribution.sum(), index=cov.index)
+
+
+def correlation(cov: pd.DataFrame) -> pd.DataFrame:
+    """Correlation matrix from the covariance: Sigma_ij / (sigma_i sigma_j)."""
+    vol = np.sqrt(np.diag(cov.to_numpy()))
+    return cov / np.outer(vol, vol)
+
+
+def portfolio_result(
+    key: str, weights: pd.Series, inputs: Inputs, note: str | None = None
+) -> PortfolioResult:
+    """Every metric for one set of weights, from the same mu and cov.
+
+    The weights are matched to the inputs by label (ValueError if the assets differ) and are
+    returned in the order of inputs.mu.
+    """
+    weights = aligned(weights, inputs.mu.index)
+    w = weights.to_numpy()
+    expected_return = w @ inputs.mu.to_numpy()
+    volatility = np.sqrt(w @ inputs.cov.to_numpy() @ w)
+    with np.errstate(divide="ignore", invalid="ignore"):  # zero volatility: not finite
+        sharpe = (expected_return - inputs.rf) / volatility
+    return PortfolioResult(
+        key=key,
+        weights=weights,
+        expected_return=float(expected_return),
+        volatility=float(volatility),
+        sharpe=float(sharpe),
+        effective_n=float(1 / np.sum(w**2)),
+        max_weight=float(w.max()),
+        top3_weight=float(np.sort(w)[-3:].sum()),
+        risk_contribution=risk_contribution(weights, inputs.cov),
+        note=note,
+    )
+
+
+def is_valid(result: PortfolioResult, max_weight: float) -> bool:
+    """Every number is finite and the weights sum to 1 within 0 and the cap."""
+    w = result.weights.to_numpy()
+    numbers = [result.expected_return, result.volatility, result.sharpe, result.effective_n]
+    return bool(
+        np.isfinite(numbers).all()
+        and np.isfinite(w).all()
+        and np.isfinite(result.risk_contribution.to_numpy()).all()
+        and abs(w.sum() - 1) <= VALIDITY_TOLERANCE
+        and w.min() >= -VALIDITY_TOLERANCE
+        and w.max() <= min(max_weight, 1.0) + VALIDITY_TOLERANCE
+    )
+
+
+def run_all(inputs: Inputs) -> RunResult:
+    """Run the five methods in the fixed order.
+
+    Raises InfeasibleCapError when the cap is below 1/N (check it first with
+    constraints.check_cap). A method that cannot be solved, or whose result is not a valid
+    portfolio of finite numbers, is left out of `results` and its plain-English reason is in
+    `failures`; the other methods are still returned.
+    """
+    require_feasible(len(inputs.mu), inputs.max_weight)
+    results = []
+    failures = {}
+    for method in METHODS:
+        try:
+            result = portfolio_result(method.key, method.weights(inputs), inputs)
+            if not is_valid(result, inputs.max_weight):
+                raise OptimizationError(UNDEFINED_RESULT)
+            result.note = method.note(result.weights, inputs)
+        except OptimizationError as error:
+            failures[method.key] = str(error)
+            continue
+        results.append(result)
+    return RunResult(results, failures)
+
+
+def historical_var_cvar(
+    returns: pd.DataFrame, weights: pd.Series, level: float = 0.95
+) -> tuple[float, float]:
+    """One-day historical VaR and CVaR of the portfolio, as positive losses.
+
+    The portfolio's daily return is the weighted sum of the assets' simple returns (weights
+    held constant every day). VaR is minus the (1 - level) quantile of that series; CVaR is
+    minus the mean of the days at or below that quantile.
+    """
+    portfolio = returns[weights.index].to_numpy() @ weights.to_numpy()
+    cutoff = np.quantile(portfolio, 1 - level)
+    return float(-cutoff), float(-portfolio[portfolio <= cutoff].mean())

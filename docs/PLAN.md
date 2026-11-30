@@ -60,7 +60,7 @@ All long-only and fully invested (weights at least 0, sum 1), with the per-asset
 | Equal weight | 1/N; the baseline |
 | Minimum variance | Minimize w'Σw |
 | Maximum Sharpe | Maximize (w'μ − rf) / sqrt(w'Σw). Show a note: it depends on historical expected returns, the least reliable input |
-| Risk parity (ERC) | Equal risk contribution w_i(Σw)_i. With an active cap it cannot be exact: solve with bounds and report the deviation from equal contributions |
+| Risk parity (ERC) | Equal risk contribution w_i(Σw)_i. With an active cap it cannot be exact: solve with bounds and report the deviation from equal contributions. As built: assets held at the cap contribute less, and the assets the cap leaves free contribute equally among themselves |
 | Inverse volatility | w_i proportional to 1/σ_i, then capped and renormalized |
 
 Also computed: the efficient frontier under the same caps, the Monte Carlo cloud (random long-only portfolios), the target-risk portfolio and the CML.
@@ -154,10 +154,10 @@ Tests: offline tests on the fixture; no network in tests.
 Success: the preset loads from Yahoo and from the snapshot with identical shape.
 
 ## Part 4 · Methods and metrics
-- [ ] `estimators.py`: simple daily returns, annualized mean, sample covariance with n−1 (Ledoit-Wolf if time), per-asset statistics for the Data tab
-- [ ] `methods/`: base class and the five methods
-- [ ] `constraints.py`: caps and the 1/N feasibility check
-- [ ] `metrics.py`: all metrics in section 6, plus historical VaR and CVaR at 95% if time
+- [x] `estimators.py`: simple daily returns, annualized mean, sample covariance with n−1 (Ledoit-Wolf if time), per-asset statistics for the Data tab
+- [x] `methods/`: base class and the five methods
+- [x] `constraints.py`: caps and the 1/N feasibility check
+- [x] `metrics.py`: all metrics in section 6, plus historical VaR and CVaR at 95% if time
 Tests: weights sum to 1 and respect caps; min variance has the lowest volatility among methods; ERC contributions equal when no cap binds; inverse-volatility formula; cross-check min variance and max Sharpe against PyPortfolioOpt within tolerance.
 Success: all tests pass; results printed for the preset.
 

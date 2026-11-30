@@ -1,0 +1,316 @@
+"""Estimators and metrics, on the fixture and on numbers worked out by hand."""
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from sklearn.covariance import LedoitWolf
+
+from optimizer.data import SNAPSHOT_PATH
+from optimizer.estimators import (
+    MIN_RETURNS,
+    MIN_RETURNS_PER_ASSET,
+    InputError,
+    Inputs,
+    asset_statistics,
+    build_inputs,
+    daily_returns,
+    expected_returns,
+    ledoit_wolf_covariance,
+    sample_covariance,
+)
+from optimizer.metrics import (
+    correlation,
+    historical_var_cvar,
+    portfolio_result,
+    risk_contribution,
+    run_all,
+)
+
+FIXTURE = Path(__file__).parent / "resources" / "prices_fixture.csv"
+KEYS = ["equal_weight", "min_variance", "max_sharpe", "risk_parity", "inverse_volatility"]
+
+
+@pytest.fixture
+def prices():
+    return pd.read_csv(FIXTURE, index_col=0, parse_dates=True)
+
+
+@pytest.fixture
+def hand():
+    """Two assets: vols 20% and 30%, correlation 0.25, weights 60/40."""
+    names = ["A", "B"]
+    cov = pd.DataFrame([[0.04, 0.015], [0.015, 0.09]], index=names, columns=names)
+    inputs = Inputs(mu=pd.Series([0.08, 0.12], index=names), cov=cov, rf=0.02, max_weight=1.0)
+    return inputs, pd.Series([0.6, 0.4], index=names)
+
+
+# --- estimators -----------------------------------------------------------------------------
+
+
+def test_daily_returns_are_simple_returns(prices):
+    returns = daily_returns(prices)
+    assert returns.shape == (len(prices) - 1, prices.shape[1])
+    assert returns.index[0] == prices.index[1]
+    assert not returns.isna().any().any()
+    expected = prices.iloc[1, 0] / prices.iloc[0, 0] - 1
+    assert returns.iloc[0, 0] == pytest.approx(expected)
+    # Simple returns compound back to the price path (log returns would not).
+    growth = (1 + returns).prod()
+    assert np.allclose(growth, prices.iloc[-1] / prices.iloc[0])
+
+
+def test_expected_returns_and_sample_covariance(prices):
+    returns = daily_returns(prices)
+    values = returns.to_numpy()
+    n = len(values)
+    assert np.allclose(expected_returns(returns), values.sum(axis=0) / n * 252)
+    centered = values - values.mean(axis=0)
+    by_hand = centered.T @ centered / (n - 1) * 252
+    assert np.allclose(sample_covariance(returns), by_hand)
+    assert not np.allclose(sample_covariance(returns), centered.T @ centered / n * 252)
+
+
+def test_build_inputs(prices):
+    inputs = build_inputs(prices, rf=0.03, max_weight=0.5)
+    returns = daily_returns(prices)
+    pd.testing.assert_series_equal(inputs.mu, expected_returns(returns))
+    pd.testing.assert_frame_equal(inputs.cov, sample_covariance(returns))
+    assert inputs.rf == 0.03 and inputs.max_weight == 0.5
+    assert list(inputs.mu.index) == list(prices.columns) == list(inputs.cov.columns)
+    shrunk = build_inputs(prices, rf=0.03, max_weight=0.5, covariance="ledoit_wolf")
+    pd.testing.assert_frame_equal(shrunk.cov, ledoit_wolf_covariance(returns))
+    with pytest.raises(KeyError):
+        build_inputs(prices, rf=0.03, max_weight=0.5, covariance="other")
+
+
+def test_ledoit_wolf_covariance(prices):
+    returns = daily_returns(prices)
+    cov = ledoit_wolf_covariance(returns)
+    assert np.allclose(cov, LedoitWolf().fit(returns.to_numpy()).covariance_ * 252)
+    assert list(cov.index) == list(cov.columns) == list(prices.columns)
+    assert np.allclose(cov, cov.T)
+    assert np.linalg.eigvalsh(cov.to_numpy()).min() > 0
+    # Shrinking towards a scaled identity pulls the off-diagonal terms towards zero.
+    sample = sample_covariance(returns).to_numpy()
+    off = ~np.eye(len(cov), dtype=bool)
+    assert np.abs(cov.to_numpy()[off]).sum() < np.abs(sample[off]).sum()
+
+
+def test_asset_statistics(prices):
+    returns = daily_returns(prices)
+    stats = asset_statistics(returns, rf=0.02)
+    assert list(stats.columns) == ["mean", "std", "min", "max", "cv", "sharpe"]
+    assert list(stats.index) == list(prices.columns)
+    one = returns["KO"].to_numpy()
+    mean, std = one.mean() * 252, one.std(ddof=1) * np.sqrt(252)
+    row = stats.loc["KO"]
+    assert row["mean"] == pytest.approx(mean) and row["std"] == pytest.approx(std)
+    assert row["min"] == one.min() and row["max"] == one.max()
+    assert row["cv"] == pytest.approx(std / mean)
+    assert row["sharpe"] == pytest.approx((mean - 0.02) / std)
+    # The same numbers the methods use.
+    inputs = build_inputs(prices, rf=0.02, max_weight=1.0)
+    assert np.allclose(stats["mean"], inputs.mu)
+    assert np.allclose(stats["std"] ** 2, np.diag(inputs.cov))
+
+
+# --- metrics --------------------------------------------------------------------------------
+
+
+def test_portfolio_result_by_hand(hand):
+    inputs, weights = hand
+    result = portfolio_result("equal_weight", weights, inputs, note="a note")
+    variance = 0.36 * 0.04 + 0.16 * 0.09 + 2 * 0.6 * 0.4 * 0.015  # 0.036
+    assert result.key == "equal_weight" and result.note == "a note"
+    pd.testing.assert_series_equal(result.weights, weights)
+    assert result.expected_return == pytest.approx(0.6 * 0.08 + 0.4 * 0.12)
+    assert result.volatility == pytest.approx(np.sqrt(variance))
+    assert result.sharpe == pytest.approx((0.096 - 0.02) / np.sqrt(0.036))
+    assert result.effective_n == pytest.approx(1 / (0.36 + 0.16))
+    assert result.max_weight == pytest.approx(0.6)
+    assert result.top3_weight == pytest.approx(1.0)
+    share_a = 0.6 * (0.6 * 0.04 + 0.4 * 0.015) / variance
+    assert np.allclose(result.risk_contribution, [share_a, 1 - share_a])
+    assert result.risk_contribution.sum() == pytest.approx(1.0)
+
+
+def test_concentration_metrics():
+    names = list("ABCDE")
+    cov = pd.DataFrame(np.eye(5) * 0.04, index=names, columns=names)
+    inputs = Inputs(mu=pd.Series(0.05, index=names), cov=cov, rf=0.0, max_weight=1.0)
+    equal = portfolio_result("x", pd.Series(0.2, index=names), inputs)
+    assert equal.effective_n == pytest.approx(5.0)
+    assert equal.top3_weight == pytest.approx(0.6)
+    tilted = portfolio_result("x", pd.Series([0.05, 0.4, 0.1, 0.3, 0.15], index=names), inputs)
+    assert tilted.max_weight == pytest.approx(0.4)
+    assert tilted.top3_weight == pytest.approx(0.85)
+    single = portfolio_result("x", pd.Series([1.0, 0, 0, 0, 0], index=names), inputs)
+    assert single.effective_n == pytest.approx(1.0)
+    assert np.allclose(single.risk_contribution, [1, 0, 0, 0, 0])
+
+
+def test_correlation(hand):
+    inputs, _ = hand
+    corr = correlation(inputs.cov)
+    assert np.allclose(np.diag(corr), 1.0)
+    assert corr.loc["A", "B"] == pytest.approx(0.015 / (0.2 * 0.3))
+    assert list(corr.index) == list(corr.columns) == ["A", "B"]
+
+
+def test_risk_contribution_sums_to_one(prices):
+    inputs = build_inputs(prices, rf=0.0, max_weight=1.0)
+    weights = pd.Series([0.1, 0.2, 0.3, 0.4], index=prices.columns)
+    shares = risk_contribution(weights, inputs.cov)
+    assert shares.sum() == pytest.approx(1.0)
+    assert list(shares.index) == list(prices.columns)
+
+
+def test_run_all_on_the_fixture(prices):
+    # Q1 2020: only MSFT gained, and at 40% each the best portfolio still loses to the
+    # risk-free rate, so maximum Sharpe has no answer and says so.
+    inputs = build_inputs(prices, rf=0.01, max_weight=0.4)
+    assert (inputs.mu > inputs.rf).sum() == 1
+    run = run_all(inputs)
+    assert [r.key for r in run.results] == [k for k in KEYS if k != "max_sharpe"]
+    assert "risk-free rate of 1.00%" in run.failures["max_sharpe"]
+    for result in run.results:
+        assert abs(result.weights.sum() - 1) < 1e-8
+        assert result.weights.max() <= 0.4 + 1e-8
+        assert result.risk_contribution.sum() == pytest.approx(1.0)
+        assert result.max_weight == pytest.approx(result.weights.max())
+    # Without the cap all five come back, in the fixed order.
+    inputs.max_weight = 1.0
+    run = run_all(inputs)
+    assert [r.key for r in run.results] == KEYS and run.failures == {}
+    by_key = {r.key: r for r in run.results}
+    assert "historical average returns" in by_key["max_sharpe"].note
+    assert by_key["equal_weight"].note is None
+
+
+def test_historical_var_cvar_by_hand():
+    # 101 days: losses of 6% down to 1% on the six worst days, +1% on the other 95. The 5%
+    # quantile of 101 values is exactly the sixth worst day, a loss of 1%.
+    daily = np.array([-0.06, -0.05, -0.04, -0.03, -0.02, -0.01] + [0.01] * 95)
+    returns = pd.DataFrame({"A": daily, "B": 0.0})
+    var, cvar = historical_var_cvar(returns, pd.Series([1.0, 0.0], index=["A", "B"]))
+    assert var == pytest.approx(0.01)
+    # The day that equals the quantile counts: mean of the six losses, not of the worst five.
+    assert cvar == pytest.approx(0.035)
+    # Half the weight, half the loss.
+    half_var, half_cvar = historical_var_cvar(returns, pd.Series([0.5, 0.5], index=["A", "B"]))
+    assert half_var == pytest.approx(0.005) and half_cvar == pytest.approx(0.0175)
+
+
+def test_historical_var_cvar_uses_the_weighted_daily_returns(prices):
+    returns = daily_returns(prices)
+    weights = pd.Series([0.4, 0.3, 0.2, 0.1], index=["KO", "JNJ", "MSFT", "AAPL"])
+    portfolio = sum(weights[t] * returns[t] for t in weights.index).to_numpy()
+    var, cvar = historical_var_cvar(returns, weights, level=0.95)
+    assert var == pytest.approx(-np.quantile(portfolio, 0.05))
+    assert cvar == pytest.approx(-portfolio[portfolio <= np.quantile(portfolio, 0.05)].mean())
+    assert cvar >= var > 0
+
+
+# --- inputs that must be refused (review Q2, Q3, Q4) -----------------------------------------
+
+
+@pytest.fixture
+def snapshot_prices():
+    return pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True).iloc[-1255:]
+
+
+def test_build_inputs_refuses_an_asset_with_zero_volatility(snapshot_prices):
+    prices = snapshot_prices[["AAPL", "MSFT", "KO"]].assign(CASH=1.0)
+    with pytest.raises(InputError) as caught:
+        build_inputs(prices, rf=0.04, max_weight=1.0)
+    assert str(caught.value) == (
+        "No day-to-day price variation for CASH in this period: an asset with zero volatility "
+        "cannot be used. Remove it or choose another period."
+    )
+    # Two of them, and a price that grows by exactly the same factor every day.
+    prices = prices.assign(FLAT=5.0, STEADY=1.0001 ** np.arange(len(prices)))
+    with pytest.raises(InputError, match="for CASH, FLAT, STEADY in this period"):
+        build_inputs(prices, rf=0.04, max_weight=1.0)
+    # A nearly constant asset is fine: only zero volatility is undefined.
+    calm = snapshot_prices[["AAPL", "MSFT"]].assign(
+        CALM=(1 + 1e-4 * np.sin(np.arange(len(prices)))).cumprod()
+    )
+    run = run_all(build_inputs(calm, rf=0.04, max_weight=1.0))
+    assert "inverse_volatility" not in run.failures
+
+
+@pytest.mark.filterwarnings("ignore::RuntimeWarning")
+def test_run_all_never_returns_a_result_that_is_not_finite(snapshot_prices):
+    # Inputs built by hand, so the refusal in build_inputs is not in the way.
+    returns = daily_returns(snapshot_prices[["AAPL", "MSFT", "KO"]]).assign(CASH=0.0)
+    for cap in (1.0, 0.4):
+        inputs = Inputs(
+            mu=expected_returns(returns), cov=sample_covariance(returns), rf=0.04, max_weight=cap
+        )
+        run = run_all(inputs)
+        assert len(run.results) + len(run.failures) == 5
+        for result in run.results:
+            numbers = [result.expected_return, result.volatility, result.sharpe]
+            numbers += [result.effective_n, result.max_weight, result.top3_weight]
+            assert np.isfinite(numbers).all(), result.key
+            assert np.isfinite(result.weights).all(), result.key
+            assert np.isfinite(result.risk_contribution).all(), result.key
+            assert abs(result.weights.sum() - 1) < 1e-8
+        assert "inverse_volatility" in run.failures and "equal_weight" not in run.failures
+        for reason in run.failures.values():
+            assert "nan" not in reason.lower() and reason.endswith(".")
+
+
+def test_portfolio_result_aligns_weights_by_label(hand):
+    inputs, weights = hand
+    straight = portfolio_result("x", weights, inputs)
+    reversed_order = portfolio_result("x", weights[["B", "A"]], inputs)
+    assert reversed_order.expected_return == pytest.approx(straight.expected_return)
+    assert reversed_order.volatility == pytest.approx(straight.volatility)
+    assert reversed_order.sharpe == pytest.approx(straight.sharpe)
+    assert list(reversed_order.weights.index) == ["A", "B"]
+    pd.testing.assert_series_equal(reversed_order.risk_contribution, straight.risk_contribution)
+    pd.testing.assert_series_equal(
+        risk_contribution(weights[["B", "A"]], inputs.cov), straight.risk_contribution
+    )
+
+
+def test_portfolio_result_refuses_weights_for_other_assets(hand):
+    inputs, _ = hand
+    with pytest.raises(ValueError, match="same assets"):
+        portfolio_result("x", pd.Series([0.6, 0.4], index=["A", "C"]), inputs)
+    with pytest.raises(ValueError, match="same assets"):
+        risk_contribution(pd.Series([1.0], index=["A"]), inputs.cov)
+
+
+def test_build_inputs_refuses_too_few_observations(snapshot_prices):
+    for rows in (1, 2, 4, 6, 60):
+        with pytest.raises(InputError, match="at least 60 daily returns are needed"):
+            build_inputs(snapshot_prices.iloc[-rows:], rf=0.04, max_weight=1.0)
+    with pytest.raises(InputError) as caught:
+        build_inputs(snapshot_prices.iloc[-2:], rf=0.04, max_weight=1.0)
+    assert str(caught.value) == (
+        "This period has 1 daily return, and at least 60 daily returns are needed for "
+        "10 assets. Choose a longer period."
+    )
+    inputs = build_inputs(snapshot_prices.iloc[-61:], rf=0.04, max_weight=1.0)  # 60 returns
+    assert np.isfinite(inputs.cov.to_numpy()).all()
+    assert MIN_RETURNS == 60 and MIN_RETURNS_PER_ASSET == 2
+
+
+def test_build_inputs_needs_twice_as_many_returns_as_assets(snapshot_prices):
+    # 40 assets (the ten stocks four times, each copy with its own small noise): 80 returns.
+    rng = np.random.default_rng(0)
+    wide = pd.concat(
+        [
+            snapshot_prices.mul(1 + 0.01 * rng.normal(size=snapshot_prices.shape)).add_suffix(k)
+            for k in "abcd"
+        ],
+        axis=1,
+    )
+    with pytest.raises(InputError, match="at least 80 daily returns are needed for 40 assets"):
+        build_inputs(wide.iloc[-80:], rf=0.04, max_weight=1.0)
+    inputs = build_inputs(wide.iloc[-81:], rf=0.04, max_weight=1.0)
+    assert np.linalg.eigvalsh(inputs.cov.to_numpy()).min() > 0

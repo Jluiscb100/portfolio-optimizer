@@ -4,7 +4,7 @@
 
 Read this first. Everything below it is detail.
 
-**Status: Parts 1 to 3 are done (29 Nov 2026).** The repo is public on GitHub with CI, the placeholder app is live at https://luiscruz-portfolio-optimizer.streamlit.app/, and the data layer passes review (`docs/reviews/part-3-data.md`). Next: Part 4 (Methods and metrics). The plan is `docs/PLAN.md`. Target: a working, deployed v1 by **30 Nov 2026**. If time runs short, ship the minimum cut defined in `docs/PLAN.md` section 9 rather than a broken full scope.
+**Status: Parts 1 to 4 are done (29 Nov 2026).** The repo is public on GitHub with CI, the placeholder app is live at https://luiscruz-portfolio-optimizer.streamlit.app/, and the data layer and the five methods with their metrics pass review (`docs/reviews/`). Open items that must be fixed before Part 6 are listed in `docs/STATUS.md`. Next: Part 5 (Frontier, cloud, target risk, narrative). The plan is `docs/PLAN.md`. Target: a working, deployed v1 by **30 Nov 2026**. If time runs short, ship the minimum cut defined in `docs/PLAN.md` section 9 rather than a broken full scope.
 
 ## What this is
 
