@@ -229,9 +229,9 @@ The efficient frontier is the line of best possible trade-offs: for each level o
 
 It runs from the minimum-variance portfolio up to the portfolio with the highest average return the cap allows (the best assets filled to the cap). Each point of the line is the solution of
 
-$$\min_{w} \quad w^\top \Sigma w \quad \text{subject to} \quad w^\top \mu = \mu^{st}, \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
+$$\min_{w} \quad w^\top \Sigma w \quad \text{subject to} \quad w^\top \mu = \mu^{\ast}, \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
 
-for one level of average return $\mu^{st}$, and the points are joined with straight segments. The app starts with 11 levels equally spaced in average return and then adds a point in the middle of every segment, again and again where the line bends, until no straight segment is further from the true curve than 0.5% of the line's width in volatility. The number of points therefore changes from one selection to the next: usually between 20 and 70, and a single point when only one portfolio is possible. If the solver cannot find one of the points, it is left out and the calculation reports that this part of the line could not be checked. When maximum Sharpe has an answer, that portfolio is itself one of the points, so its marker sits exactly on the line.
+for one level of average return $\mu^{\ast}$, and the points are joined with straight segments. The app starts with 11 levels equally spaced in average return and then adds a point in the middle of every segment, again and again where the line bends, until no straight segment is further from the true curve than 0.5% of the line's width in volatility. The number of points therefore changes from one selection to the next: usually between 20 and 70, and a single point when only one portfolio is possible. If the solver cannot find one of the points, it is left out and the calculation reports that this part of the line could not be checked. When maximum Sharpe has an answer, that portfolio is itself one of the points, so its marker sits exactly on the line.
 
 The frontier uses the same cap as the methods, so a tighter cap gives a shorter, lower line. The methods are marked on the same chart with the same numbers as in the comparison table.
 
@@ -257,15 +257,15 @@ When maximum Sharpe has no answer, because nothing within the cap beats the risk
 
 The slider in the Comparison tab lets you choose a volatility and shows the portfolio that had the highest average return at that volatility over the period you chose, long-only and without borrowing. Two answers are shown when both exist.
 
-**With cash.** Call the volatility of the maximum-Sharpe portfolio $\sigma_T$ and your target $\sigma^{st}$.
+**With cash.** Call the volatility of the maximum-Sharpe portfolio $\sigma_T$ and your target $\sigma^{\ast}$.
 
-- Below $\sigma_T$: hold a share $y = \sigma^{st} / \sigma_T$ in the maximum-Sharpe portfolio and $1 - y$ in cash. This is the point of the capital market line at your target, with average return $r_f + S_{\max} \times \sigma^{st}$.
+- Below $\sigma_T$: hold a share $y = \sigma^{\ast} / \sigma_T$ in the maximum-Sharpe portfolio and $1 - y$ in cash. This is the point of the capital market line at your target, with average return $r_f + S_{\max} \times \sigma^{\ast}$.
 - At $\sigma_T$: the maximum-Sharpe portfolio itself, with no cash.
 - Above $\sigma_T$: going further along the line would need borrowing, so the answer is the fully invested portfolio described next, with no cash.
 
 **Fully invested.** The point of the efficient frontier with that volatility, which is the highest average return any fully invested portfolio can have without being more volatile than the target:
 
-$$\max_{w} \quad w^\top \mu \quad \text{subject to} \quad \sqrt{w^\top \Sigma w} \le \sigma^{st}, \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
+$$\max_{w} \quad w^\top \mu \quad \text{subject to} \quad \sqrt{w^\top \Sigma w} \le \sigma^{\ast}, \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
 
 The code finds it by searching along the frontier for the average return whose lowest-volatility portfolio has exactly the target volatility. This portfolio exists only from the minimum-variance volatility upwards, since no fully invested mix of these assets is steadier than that.
 
