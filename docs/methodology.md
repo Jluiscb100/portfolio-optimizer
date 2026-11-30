@@ -1,5 +1,7 @@
 # Methodology
 
+Some sections describe charts and tabs that arrive in the next version of the app.
+
 This page explains how every number in the app is built. It starts with the five methods, one section each, and then covers the data, each metric, the charts, the limits and the disclosures. Each part begins in plain words; the formulas come after, for readers who want them.
 
 You pick a set of assets and a period. The app gets their daily prices from Yahoo Finance (the ready-made example opens on a saved copy of them, see Data), measures how each asset behaved over that period (its average return, how much it moved, and how the assets moved together) and builds five portfolios from those measurements, each with a different rule. It does not forecast, it does not simulate possible futures, and it does not tell you what to buy. Everything on the screen describes the period you chose.

@@ -642,6 +642,14 @@
   .po-table thead th {
     font-size: 0.85rem;
   }
+
+  /* Owner's rule: on a phone every paragraph aligns left, whatever its block's width. Above
+     640px the justified default and the narrow-container exception apply. */
+  .stMainBlockContainer [data-testid="stMarkdownContainer"] p {
+    text-align: left;
+    hyphens: manual;
+    -webkit-hyphens: manual;
+  }
 }
 
 @supports not (animation-timeline: scroll()) {

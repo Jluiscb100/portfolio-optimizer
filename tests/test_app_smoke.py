@@ -1247,9 +1247,26 @@ def test_narrow_text_aligns_left_by_its_own_width_not_the_screens():
     for paragraph in ["p.po-answer__text", ".po-notice p", "p.po-method-note", ".po-footer p"]:
         assert paragraph in query
     assert "text-align: left;" in query and "hyphens: manual;" in query
-    # No screen-width switch for body text is left.
-    for block in re.findall(r"@media[^{]*\{(.*?)\n\}", css, flags=re.S):
-        assert "text-align" not in block
+
+
+def test_body_paragraphs_are_justified_on_desktop_only():
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+    body = '.stMainBlockContainer [data-testid="stMarkdownContainer"] p'
+
+    # Desktop default, outside any media query: justified with hyphenation.
+    outside = re.sub(r"@media[^{]*\{.*?\n\}", "", css, flags=re.S)
+    default = re.search(re.escape(body) + r" \{(.*?)\}", outside, flags=re.S).group(1)
+    assert "text-align: justify;" in default and "hyphens: auto;" in default
+
+    # Phone: below 640px the same paragraphs align left, whatever their block's width.
+    phone = re.search(r"@media \(max-width: 640px\) \{(.*)\n\}\n", css, flags=re.S).group(1)
+    rule = re.search(re.escape(body) + r" \{(.*?)\}", phone, flags=re.S).group(1)
+    assert "text-align: left;" in rule and "hyphens: manual;" in rule
+    assert "justify" not in phone
+
+    # The phone rule comes after every justifying rule, so it wins at equal specificity.
+    assert css.index(default) < css.index(rule)
+    assert css.rindex("text-align: justify;") < css.index(rule)
 
 
 def fake_yahoo(monkeypatch) -> None:
