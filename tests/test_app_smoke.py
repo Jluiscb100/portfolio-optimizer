@@ -223,9 +223,12 @@ def test_infeasible_cap_shows_the_warning_and_no_table():
 
 
 def exact_dates(at: AppTest, days_back: int) -> AppTest:
+    """Exact dates: the `days_back` days up to the saved prices' own last date. Nothing here
+    goes by today's date, so the saved file's age (a late monthly refresh) cannot change how
+    many prices a test gets."""
     at.button_group[0].set_value("Exact dates").run()
-    end = at.date_input(key="end").value
-    return at.date_input(key="start").set_value(end - timedelta(days=days_back)).run()
+    at.date_input(key="end").set_value(SAVED)
+    return at.date_input(key="start").set_value(SAVED - timedelta(days=days_back)).run()
 
 
 def test_start_after_end_is_explained():

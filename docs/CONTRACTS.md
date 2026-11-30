@@ -229,6 +229,6 @@ Adding a method in v2 means adding one file in `methods/` and registering its ke
 | Minimum variance | `#3A8DF2` (blue) |
 | Maximum Sharpe | `#820AD1` (violet) |
 | Risk parity | `#0BA376` (aqua) |
-| Inverse volatility | `#1F6FD4` (deep blue) |
+| Inverse volatility | `#B57F12` (amber; changed from deep blue because it was too close to the minimum variance blue) |
 
 If two colors are too close on a chart, the app-builder proposes an adjustment within the palette and logs it.
