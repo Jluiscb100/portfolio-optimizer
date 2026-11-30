@@ -40,8 +40,13 @@ REJECT_TYPE_REASON = (
 )
 ACCEPTED_TYPES = ("EQUITY", "ETF", "CRYPTOCURRENCY")  # Yahoo's quote types
 TEXT_LEFT_OUT = (
-    "{dates} left out because at least half of the assets that set the trading days did not "
-    "trade on {them} (prices existed for: {names})."
+    "{dates} left out: half or more of your stocks and ETFs had no price on {them} "
+    "(prices existed for: {names})."
+)
+# Same note when every voter is crypto (a crypto-only selection has no stocks to name)
+TEXT_LEFT_OUT_CRYPTO = (
+    "{dates} left out: half or more of your assets had no price on {them} "
+    "(prices existed for: {names})."
 )
 TEXT_CRYPTO = (
     "Crypto is measured on stock trading days; weekend moves are included in the next "
@@ -140,7 +145,8 @@ def clean(
     if len(outside):
         names = ", ".join(outside.columns[outside.notna().any()])
         them = "it" if len(outside) == 1 else "them"
-        text = TEXT_LEFT_OUT.format(dates=_dates(len(outside)), them=them, names=names)
+        template = TEXT_LEFT_OUT_CRYPTO if all(t in crypto for t in voters) else TEXT_LEFT_OUT
+        text = template.format(dates=_dates(len(outside)), them=them, names=names)
         notes.append(Note(INFO, text))
     kept = kept.loc[calendar]
     complete = kept.dropna()

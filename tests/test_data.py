@@ -310,8 +310,8 @@ def test_n3_dates_outside_the_calendar_are_counted_and_named():
     assert dropped == []
     assert len(prices) == 30
     assert texts(notes) == [
-        "20 dates left out because at least half of the assets that set the trading days did "
-        "not trade on them (prices existed for: US, JP)."
+        "20 dates left out: half or more of your stocks and ETFs had no price on them "
+        "(prices existed for: US, JP)."
     ]
 
 
@@ -610,8 +610,8 @@ def test_singular_and_plural_in_date_counts():
     raw.iloc[3, 0] = np.nan
     _, _, notes = clean(raw, ["A", "B"], date(2020, 1, 1))
     assert texts(notes) == [
-        "1 date left out because at least half of the assets that set the trading days did "
-        "not trade on it (prices existed for: B)."
+        "1 date left out: half or more of your stocks and ETFs had no price on it "
+        "(prices existed for: B)."
     ]
 
 
@@ -985,3 +985,15 @@ def test_stocks_only_frames_do_not_depend_on_the_crypto_rule(fixture_prices):
     with_empty = clean(raw, list(raw.columns), START, crypto=())
     pd.testing.assert_frame_equal(plain[0], with_empty[0], check_exact=True)
     assert texts(plain[2]) == texts(with_empty[2])
+
+
+def test_left_out_note_in_a_crypto_only_selection_does_not_say_stocks():
+    idx = pd.date_range("2020-01-01", periods=50)
+    raw = pd.DataFrame(100.0, index=idx, columns=["BTC-USD", "ETH-USD"])
+    raw.loc[idx[20], "ETH-USD"] = np.nan  # two voters: one gap puts the date outside
+    _, _, notes = clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)
+    assert texts(notes) == [
+        "1 date left out: half or more of your assets had no price on it "
+        "(prices existed for: BTC-USD)."
+    ]
+    assert notes[0].kind == data.INFO
