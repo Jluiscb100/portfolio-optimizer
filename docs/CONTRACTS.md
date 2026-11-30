@@ -1,0 +1,92 @@
+# Contracts · Portfolio Optimizer
+
+Change only with a logged reason (orchestrator) or the owner's approval (anything listed as a hard line in `CLAUDE.md`).
+
+## Package layout
+
+```
+portfolio-optimizer/
+├─ src/optimizer/            calculation package; never imports streamlit
+│  ├─ data.py                download, clean, snapshot fallback; returns PriceData
+│  ├─ estimators.py          expected returns, covariance (sample, Ledoit-Wolf)
+│  ├─ constraints.py         Bounds, cap feasibility check
+│  ├─ methods/
+│  │  ├─ base.py             Optimizer (abstract)
+│  │  ├─ equal_weight.py
+│  │  ├─ min_variance.py
+│  │  ├─ max_sharpe.py
+│  │  ├─ risk_parity.py
+│  │  └─ inverse_volatility.py
+│  ├─ metrics.py             PortfolioMetrics
+│  ├─ frontier.py            frontier, Monte Carlo cloud, target risk, CML
+│  └─ narrative.py           one-sentence answer from templates
+├─ app/
+│  ├─ Home.py                Streamlit entry point
+│  ├─ components/            sidebar, cards, tabs (one file each)
+│  └─ charts/                theme.py and one file per chart
+├─ data/snapshots/           CSV snapshot for the default preset
+├─ tests/
+│  ├─ resources/prices_fixture.csv
+│  └─ test_*.py
+├─ scripts/refresh_snapshot.py
+├─ docs/                     PLAN, CONTRACTS, STATUS, methodology, reviews/
+├─ .streamlit/config.toml    theme
+├─ .github/workflows/ci.yml
+├─ pyproject.toml, uv.lock, requirements.txt
+├─ LICENSE (MIT), README.md, CLAUDE.md
+└─ context/                  local only, gitignored
+```
+
+## Core shapes
+
+```python
+@dataclass
+class PriceData:
+    prices: pd.DataFrame        # adjusted close, index=date, columns=tickers
+    source: str                 # "yahoo" or "snapshot"
+    start: date
+    end: date
+    dropped: list[str]          # tickers removed for missing data, with reason in notes
+    notes: list[str]
+
+@dataclass
+class Inputs:
+    mu: pd.Series               # annualized expected returns
+    cov: pd.DataFrame           # annualized covariance
+    rf: float                   # risk-free rate
+    max_weight: float           # per-asset cap
+
+class Optimizer(ABC):
+    name: str                   # display name
+    key: str                    # one of: equal_weight, min_variance, max_sharpe, risk_parity, inverse_volatility
+    formula: str                # LaTeX shown in the app
+    @abstractmethod
+    def weights(self, inputs: Inputs) -> pd.Series: ...   # sums to 1, within bounds
+
+@dataclass
+class PortfolioResult:
+    key: str
+    weights: pd.Series
+    expected_return: float
+    volatility: float
+    sharpe: float
+    effective_n: float
+    max_weight: float
+    top3_weight: float
+    risk_contribution: pd.Series   # shares that sum to 1
+    note: str | None               # e.g., ERC deviation when a cap binds
+```
+
+Adding a method in v2 means adding one file in `methods/` and registering its key and color here.
+
+## Method colors (fixed across every chart)
+
+| Method | Color |
+|---|---|
+| Equal weight | `#6B6878` (secondary gray; the baseline) |
+| Minimum variance | `#3A8DF2` (blue) |
+| Maximum Sharpe | `#820AD1` (violet) |
+| Risk parity | `#0BA376` (aqua) |
+| Inverse volatility | `#1F6FD4` (deep blue) |
+
+If two colors are too close on a chart, the app-builder proposes an adjustment within the palette and logs it.

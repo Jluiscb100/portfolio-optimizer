@@ -1,0 +1,114 @@
+# Portfolio Optimizer · Luis Cruz, CFA
+
+## Where the project is
+
+Read this first. Everything below it is detail.
+
+**Status: Part 1 approved (29 Nov 2026). Part 2 (Scaffolding) is built and reviewed locally; it closes when the owner pushes to GitHub, CI is green and the placeholder app is live.** Next: Part 3 (Data). The plan is `docs/PLAN.md`. Target: a working, deployed v1 by **30 Nov 2026**. If time runs short, ship the minimum cut defined in `docs/PLAN.md` section 9 rather than a broken full scope.
+
+## What this is
+
+A free, educational web app where anyone picks a set of stocks and compares five ways to build a portfolio: equal weight, minimum variance, maximum Sharpe, risk parity and inverse volatility. It is the featured project on the owner's professional site, which links to it (the site and this app live apart).
+
+Two kinds of users, one screen:
+- Someone who knows finance and wants to tweak everything.
+- Someone who does not, who starts from a ready-made example and reads plain-language explanations.
+
+## How to work: a framework, not a straitjacket
+
+These documents are a guide. The orchestrator and the agents may adjust when the context calls for it: create a new agent for something not foreseen, merge agents, reassign files, split or reorder a part, swap a minor tool. Every such decision is logged in `docs/STATUS.md` (what changed and why). Changes of scope (adding or removing features, moving things between v1 and v2) are proposed to the owner. The reviewer validates everything, including the orchestrator's own decisions.
+
+**Hard lines (only the owner can change them):**
+1. Calculation is separate from the screen: `src/optimizer/` never imports Streamlit. The same package must serve a future FastAPI backend (v2).
+2. Numbers are always computed by code, never typed or estimated by a model. The one-sentence answer is built from templates filled with computed values.
+3. Data: Yahoo Finance via `yfinance` only. No other paid or licensed data sources. No data from any employer.
+4. `context/` stays in `.gitignore` and is never published or quoted. The reviewer checks this before every push.
+5. No secrets in the repo.
+6. The owner's visual identity (`context/brand-identity.md`); no new colors.
+7. The owner's sign-off gates (Part 1 and Part 6).
+8. The disclosures in `docs/PLAN.md` section 7 are visible in the app (short form in the footer, full text in Methodology): educational only, no liability for use, past performance does not guarantee future results, and the rest.
+
+## The agent team (starting point; the orchestrator may adapt it)
+
+The main session is the **orchestrator**: it assigns each part, runs the reviewer after every part, routes findings back, and asks the owner at the gates.
+
+| Agent | Owns | File |
+|---|---|---|
+| data-engineer | price download, cache, snapshot, data quality | `.claude/agents/data-engineer.md` |
+| quant | estimators, methods, constraints, metrics, frontier, narrative, and their tests | `.claude/agents/quant.md` |
+| app-builder | the Streamlit app, charts, theme, copy on screen | `.claude/agents/app-builder.md` |
+| devops | project setup, dependencies, CI, deploy to Streamlit Community Cloud, README | `.claude/agents/devops.md` |
+| reviewer | independent review; reports, never fixes | `.claude/agents/reviewer.md` |
+
+**The loop for each part:** assign, build, log evidence in `docs/STATUS.md`, reviewer checks against the part's success criteria and writes `docs/reviews/part-N-*.md`, findings go back to the owner of the file, repeat until PASS.
+
+**Model per task (dynamic).** The orchestrator chooses the model for each task it assigns, not per agent: the strongest available for deciding, planning, judging, deep reviews and ambiguous or high-risk work (the math, confidentiality); a mid-tier model for building what the plan and contracts already specify; the lightest for mechanical tasks (renaming, moving, searching, running commands). Log the choice in `docs/STATUS.md` when it is not the obvious one. Usage limits are real; spend the strongest model where judgment matters.
+
+**Two review levels.** A *change review* for small fixes: only the changed files and what they affect, plus lint, tests and the app starting; heavy checks once and only if relevant. A *full review* when closing a part, before release, or when the orchestrator judges it necessary.
+
+No backend and no database in v1: the app stores nothing per user. Accounts and saved portfolios are v2 (FastAPI plus Next.js, like the owner's Prelegal project).
+
+## Documentation map
+
+| File | What it is | When to read it |
+|---|---|---|
+| `docs/PLAN.md` | Spec (what), delivery plan by parts (how), state matrix, minimum cut | Always, first |
+| `docs/CONTRACTS.md` | Package layout, the `Optimizer` interface, data and result shapes, color map | Before changing any interface |
+| `docs/STATUS.md` | Log per agent, decisions log, pending owner input | To resume work |
+| `docs/methodology.md` | Formulas and assumptions shown in the app (written in Part 5) | Before touching any method |
+| `context/` | Local only. Owner's notes, comparables, reference notebook, brand and voice | Before design, copy or scope decisions |
+
+## Technical decisions
+
+- Python 3.12, managed with `uv`; `requirements.txt` exported for Streamlit Community Cloud.
+- Core: numpy, pandas, scipy (SLSQP). Ledoit-Wolf from scikit-learn. No optimization library at runtime; PyPortfolioOpt only as a dev dependency for cross-check tests (it has no risk parity).
+- Data: `yfinance`, cached with `st.cache_data` in the app, plus a versioned CSV snapshot in `data/snapshots/` as fallback when Yahoo fails.
+- UI: Streamlit, single page with a sidebar control panel and tabs. Charts in Plotly with a theme built from the brand palette.
+- Tests: pytest, offline with the fixture CSV and fixed seeds. Lint: ruff.
+- License: MIT.
+
+## Design system
+
+Summary of `context/brand-identity.md` (full rules there; it wins if they disagree). Light mode. Violet `#820AD1` brand and actions, blue `#3A8DF2` fill and `#1F6FD4` text, aqua `#0BA376` data and `#08805D` text, ink `#1A1A24`, secondary `#6B6878`, background `#FBFAFC`, surface `#FFFFFF`, lines `#E4E1EC` / `#F0EEF5`, alert `#B45309` on `#FDF3E7`. Fonts: Space Grotesk for headings and key figures, Inter for text, tabular figures. Each method has one fixed color across every chart (`docs/CONTRACTS.md`). Modern and visual: rounded cards, clean axes, hover details. Never a default-looking chart or a static form. **Body paragraphs are justified** (the owner's preference: it reads as more orderly), with hyphenation on (`hyphens: auto`, page language declared) to avoid gaps; headings and short labels align left, center or right as the layout needs. In Streamlit, apply it through the app's CSS for markdown paragraphs.
+
+## Coding standards
+
+1. Simplicity first: the most basic solution that solves the problem. No over-engineering, no unnecessary defensive code.
+2. Functions and objects: a clear entity becomes a class (e.g., each optimization method), each in its own file. Easy to read beats clever.
+3. Let errors surface; handle exceptions only where needed (the data layer is the main place).
+4. Root cause before any fix; prove it with evidence.
+5. Concise. Minimal README. No emojis. No em dashes in on-screen copy.
+
+## Placeholders: never block on missing information
+
+If something is missing (copy, a link, an image), use a marked placeholder (lorem ipsum, `#placeholder`), log it under "Pending owner input" in `docs/STATUS.md`, and keep going. Never invent facts.
+
+## Content rules
+
+- On-screen copy in English, warm, plain and natural, following `context/voice-en.md` and `context/style.md`. Explanations for non-experts in one or two sentences, behind a "?" help icon.
+- Never cross `context/red-lines.md`.
+
+## Commands
+
+```
+uv sync                                                  # install (Python 3.12, locked)
+uv run streamlit run app/Home.py                         # run the app
+uv run pytest                                            # tests
+uv run ruff check                                        # lint
+uv run ruff format                                       # format (CI uses --check)
+uv export --no-dev --no-emit-project --no-hashes -o requirements.txt   # after changing dependencies
+```
+
+## Public repo hygiene
+
+Check this **before the first push**: rewriting history later is costly. This repo is public. Planning docs and agent files are part of the showcase, so keep them clean: no private paths, no personal notes, no commercial or pricing plans, no third-party names beyond public tools. Anything private lives in `context/`.
+Images: one folder per type (for example `docs/screenshots/`, `app/assets/`), lowercase kebab-case names that say what the image is, and no metadata in any image.
+
+## Working with the owner
+
+- Close each part with a short report and a numbered "Decisions for you" list; flag anything you did beyond the owner's words for his yes.
+- Destructive operations (deleting runs, rewriting git history, deleting files) are approved or run by the owner.
+- Tests an agent cannot do (a real phone, opening the deployed URL from a clean browser) go into a hand-check list for the owner.
+- Heavy installs (browsers, large toolchains) need an explicit go-ahead.
+- If a task is interrupted by usage limits, resume it on the same model.
+- **When pausing,** update the status line at the top of this file and write a "Resume here" section at the top of `docs/STATUS.md`: state, whose turn it is, next steps in order, known items, and how to restart.

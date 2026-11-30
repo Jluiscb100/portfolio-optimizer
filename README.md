@@ -1,0 +1,22 @@
+# Portfolio Optimizer
+
+A free, educational web app to pick a set of stocks and compare five ways to build a portfolio: equal weight, minimum variance, maximum Sharpe, risk parity and inverse volatility. Educational only, not investment advice.
+
+Live app: #placeholder
+
+## Run locally
+
+```
+uv sync
+uv run streamlit run app/Home.py
+```
+
+## Develop
+
+```
+uv run pytest
+uv run ruff check
+uv run ruff format --check
+```
+
+License: MIT.
