@@ -1,0 +1,354 @@
+# Review · Part 3 (Data) · full review · 2026-11-29
+
+Scope: the uncommitted Part 3 work by the data-engineer: `src/optimizer/data.py`, `scripts/refresh_snapshot.py`, `data/snapshots/preset_prices.csv`, `tests/resources/prices_fixture.csv`, `tests/test_data.py`, and its `docs/STATUS.md` entry. File name follows the orchestrator's request.
+
+## Verdict
+
+**PASS against the Part 3 success criterion.** The preset loads from Yahoo and from the snapshot with identical shape, index and column order for the 3, 5 and 10 year windows; the four checklist items exist and work for the preset; tests are offline; no hard line is crossed.
+
+The pass is for the preset. With tickers the user types, the module gives wrong or misleading results in several reproducible cases (F1 to F4). These do not block Part 4 or Part 5, which run on the preset. **F1, F2, F3 and F4 must be fixed before the sidebar ticker input is built on this module (Part 6).** F5 to F11 can wait.
+
+## Part 3 checklist
+
+| Item | Result | Evidence |
+|---|---|---|
+| Download adjusted prices for exact dates; clean; report source and range; remove assets without full history and say why | Met | Runs below; `ARM` in a 5 year window: `ARM removed: no full history: first price on 2023-09-14, window starts 2021-11-29.` |
+| Drop tickers with too much missing data and say so | Met, but the denominator is wrong for mixed calendars (F1) | `7203.T removed: 6.1% of prices missing (limit 5%).` |
+| Snapshot CSV, fixture, refresh script | Met | 2513 x 10, 242,960 bytes; 62 x 4, 2,837 bytes |
+| Fallback to the snapshot with a visible note | Met for the preset; misleading for other tickers (F3) | Runs below |
+| Tests offline | Met | Proof below |
+| Success: preset from Yahoo and snapshot with identical shape | Met | Runs below |
+
+The boxes in `docs/PLAN.md` Part 3 are still unchecked (orchestrator).
+
+## Verified by running
+
+Environment: yfinance 1.8.0, pandas 3.1.1, Yahoo reachable from this machine. The outage was simulated in process by replacing `data.download_yahoo` with a function that raises `ConnectionError`; no file was changed.
+
+**Both paths, preset, window ending 2026-11-29:**
+
+| Window | Yahoo | Snapshot | Same shape, index, columns | Max relative price difference |
+|---|---|---|---|---|
+| 3 years | (752, 10), 2023-11-29 to 2026-11-27 | (752, 10), same dates | yes | 1.0e-06 |
+| 5 years | (1255, 10), 2021-11-29 to 2026-11-27 | (1255, 10), same dates | yes | 1.5e-06 |
+| 10 years | (2513, 10), 2016-11-29 to 2026-11-27 | (2513, 10), same dates | yes | 2.7e-06 |
+
+Both: `dropped=[]`, float64, index named `Date`, no timezone. Yahoo notes `[]`; snapshot notes `['Yahoo Finance could not be reached (ConnectionError); using the saved snapshot.']`. Two cosmetic differences remain (F9).
+
+**Lint and tests:** `uv run ruff check`: All checks passed. `uv run ruff format --check`: 15 files already formatted. `uv run pytest`: 14 passed.
+
+**Tests are offline, and how I proved it.** Patching Python sockets is not enough: yfinance 1.8.0 downloads through curl_cffi (native libcurl), and a real download succeeded with `socket.socket.connect` patched to raise. So I ran pytest with three guards at once, through a pytest plugin kept outside the repo: (a) `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` pointed at a dead local port, (b) `socket.connect` and `getaddrinfo` raising for any non-loopback address, (c) a counter wrapped around `yfinance.download`. Control: with the same guards, a direct `download_yahoo(['AAPL'], ...)` returned an empty frame (`Cookie/crumb fetch failed (ConnectionError)`), so the guard does block yfinance. Result under the guards: 14 passed, 0 socket attempts, 0 calls to `yfinance.download`. Every test replaces `data.download_yahoo` or calls `clean` and `load_snapshot` directly.
+
+Side observation from the control: when the network is down, yfinance 1.8.0 does not raise; it returns an empty frame. The real outage path is therefore the `ValueError("Yahoo returned no prices")` branch at `data.py:106`, and the note on screen will read `(ValueError)`, not `(ConnectionError)`.
+
+**`end` is inclusive:** request 2026-11-02 to 2026-11-20 returned 15 rows, first 2026-11-02, last 2026-11-20. **Column order** follows the request: `['XOM', 'AAPL', 'KO']` in, same out. **Timezone:** index is tz-naive from both sources.
+
+**Adjusted prices (PLAN 6b item 1), in the pinned yfinance 1.8.0:**
+- KO on 2016-11-29: `auto_adjust=True` `Close` = 30.436705; `auto_adjust=False` gives `Close` = 41.150002 and `Adj Close` = 30.436705. The column used is the dividend-adjusted one.
+- AAPL across the 4 for 1 split of 2020-08-31: 120.864 on 08-28, 124.963 on 08-31. No jump, so splits are adjusted.
+
+**Hygiene and hard lines:**
+- No `streamlit` import under `src/optimizer/` (grep, plus the two existing guard tests).
+- `data.py` imports only dataclasses, datetime, pathlib, pandas, yfinance. No other data source.
+- No email, private path, secret or `context/` reference in the new code files.
+- `git check-ignore context/` matches `.gitignore:10`; `git ls-files` has 0 paths under `context/`; `git add --dry-run -A` lists exactly the 6 Part 3 paths.
+- Both CSVs: header `Date,<tickers>`, every data row matches `date,number,...`, 0 missing values, no duplicate dates, sorted.
+- Snapshot size 243 KB: fine for a public repo.
+- `refresh_snapshot.py` format: reproduced in memory without writing. Same 2514 lines, same header, same dates and column order. Values differ in the fourth decimal on most rows (554 of 2514 lines identical), which is Yahoo's own float noise between two calls, so every refresh will produce a diff of nearly the whole file.
+
+**App starts:** the AppTest smoke test passed in the same run. No headless server start this time; Part 3 does not touch `app/`.
+
+## Findings, by severity
+
+### Medium
+
+**F1 · The missing fraction is measured against the union of all tickers' dates, so one ticker on another calendar removes the others.** Owner: data-engineer. Fix before Part 6.
+- Where: `src/optimizer/data.py:47-48` (`col.isna().mean()` over the rows of the raw frame) and `:54` (`dropna`).
+- Evidence (real Yahoo, 2021-11-29 to 2026-11-29):
+  - `["AAPL", "MSFT", "BTC-USD"]`: result has 1 column (BTC-USD), 1826 rows. `AAPL removed: 31.3% of prices missing (limit 5%).` Same for MSFT. The two stocks have no data problem; the raw frame simply has weekend rows because of the crypto ticker.
+  - `["AAPL", "MSFT", "7203.T"]`: `7203.T removed: 6.1% of prices missing`, and then `45 dates removed because at least one asset had no price.` although the ticker that caused those 45 empty rows is already gone. Those are not lost prices; they are rows where nothing left in the table traded.
+  - `["AAPL", "MSFT", "SAP.DE"]`: nothing dropped, 54 dates removed for all three.
+- Second effect, same rule (synthetic, on the snapshot): one ticker with 100 trailing missing prices out of 2513 (4%) is kept, and the window for all ten assets ends 2026-07-08 instead of 2026-11-27. The note says `100 dates removed because at least one asset had no price.` and does not name the ticker. A scattered 4% gap removes 101 dates the same way. So yes: one ticker under the limit can remove up to 5% of the dates for everyone, reported only as a count.
+- Why it matters: the result depends on which other tickers were typed and in what company, and the message blames the wrong asset. The ticker input is free text.
+- What I would ask for: measure each ticker against its own span or against the dates where most tickers traded, drop all-empty rows after removing tickers, and name the ticker behind removed dates. The owner may also prefer to reject non-US tickers in v1 (PLAN section 8 puts `.MX` in v2); that is a scope decision.
+
+**F2 · Lower-case or duplicated tickers break the call.** Owner: data-engineer (or a logged decision that the app normalizes). Fix before Part 6.
+- Where: `data.py:38` (`reindex(columns=tickers)` with the strings as typed), `:47`.
+- Evidence: `get_prices(["aapl", "msft"], ...)` with Yahoo up returns shape (1255, 0), `dropped=['aapl', 'msft']`, `aapl removed: no prices returned.` Yahoo did return both, under upper-case names. `get_prices(["AAPL", "AAPL", "MSFT"], ...)` raises `ValueError: The truth value of a Series is ambiguous`.
+- Why it matters: a user who types `aapl` is told Yahoo has no prices for it. Someone must own normalization (upper case, strip, dedupe); today nobody does, and no contract says who.
+
+**F3 · The fallback reports things that did not happen.** Owner: data-engineer. Fix before Part 6.
+- Where: `data.py:104-114`. The `try` covers the download, the empty check and `_package`; every exception becomes "Yahoo Finance could not be reached".
+- Evidence:
+  1. Typo with Yahoo up, `["ZZZZQQ"]`: `source="snapshot"`, notes `Yahoo Finance could not be reached (ValueError); using the saved snapshot.` and `ZZZZQQ removed: no prices returned.` Yahoo was reached; the ticker does not exist.
+  2. Programming error: I made `clean` raise `KeyError` on its first call only. Result: `source="snapshot"`, note `Yahoo Finance could not be reached (KeyError); using the saved snapshot.`, no error anywhere. A bug that depends on the downloaded data would be served to users as an outage.
+  3. Outage with tickers outside the preset, `["TSLA", "NVDA"]`: `TSLA removed: no prices returned.` The true reason is that the snapshot only holds the preset.
+  4. Outage with a start before the snapshot, 2015-01-01: all ten preset tickers `removed: no full history: first price on 2016-11-29, window starts 2015-01-01.` Ten notes, none saying the saved data only starts on 2016-11-29.
+- Also: the exception class name (`ValueError`, `ConnectionError`) is in a note meant for the screen. That is not plain English for the non-expert user (CLAUDE.md content rules).
+- What I would ask for: keep only the download and the empty check inside the `try`, so `_package` errors surface (coding standard 3); when on the snapshot, give snapshot-specific reasons ("not in the saved data", "saved data starts on ..."); when Yahoo answers but has nothing for these tickers, do not claim an outage.
+
+**F4 · The empty result has no single shape, and nothing tells the app that no asset survived.** Owner: data-engineer; app-builder needs it for the empty state in Part 6.
+- Where: `data.py:53-54`, `:75-76`.
+- Evidence: all tickers dropped gives `prices.shape` (1255, 0) or (2513, 0) when the window overlaps the snapshot, and (0, 0) when it does not; `len(prices)` is 1255 in the first case. `start` and `end` then silently switch meaning to the requested dates (elsewhere they are the actual data dates), and `end` can be a day with no trading.
+- Why it matters: `len(prices) == 0` is not a safe test for "nothing loaded"; `prices.empty` is. The app must show a message here, never an empty chart. Smallest fix: return a (0, 0) frame in that case and state the rule in `docs/CONTRACTS.md`.
+
+### Low
+
+**F5 · `PriceData.start` and `end` are the actual first and last data dates, and the contract does not say so.** Owner: orchestrator (`docs/CONTRACTS.md`), data-engineer.
+- `docs/CONTRACTS.md:47-48` only says `start: date`, `end: date`. Fields and order in `data.py:24-31` match the contract exactly.
+- My judgment: actual dates are the right choice. Methodology must show the exact dates used (PLAN section 3), and the app already knows what it asked for. Add one comment to the contract ("first and last date in `prices`; the requested dates if empty") so Part 6 does not guess.
+
+**F6 · Snapshot staleness: works, with one case to know.** Owner: data-engineer; app-builder for the message.
+- Worked out by running the snapshot path with later "today" dates (snapshot covers 2016-11-29 to 2026-11-27):
+
+| Yahoo down, app opened on | 3 years | 5 years | 10 years |
+|---|---|---|---|
+| 2026-12-06 (9 days stale) | (747, 10) | (1250, 10) | (2508, 10) |
+| 2027-01-15 | (721, 10) | (1221, 10) | (2481, 10) |
+| 2027-06-01 | (625, 10) | (1128, 10) | (2387, 10) |
+| 2029-12-01 | (0, 0), all dropped | (499, 10) | (1757, 10) |
+
+- For the quick buttons no ticker is lost while the snapshot is younger than the window. The window start moves forward with today, so it never falls before the snapshot start. Every row above carries `Data ends on 2026-11-27, before the requested end ...`. The window is shorter than its label (the "10 years" button gives 9.5 years after six months) and the note does not say that.
+- All tickers are lost only when: (a) the snapshot is older than the whole window (3 years or more, message `no prices returned` for each ticker), or (b) the user picks an exact start more than 7 days before 2016-11-29, see F3 item 4. Start 2016-11-22 keeps everything; 2016-11-21 drops all ten.
+- The end note only appears when the gap exceeds 7 days (`data.py:68`). A snapshot 1 to 7 days stale shows only the outage note; the dates in `start` and `end` are still right.
+- Nothing to fix now beyond the F3 wording. A refresh before each release keeps it comfortable; consider a scheduled refresh later.
+
+**F7 · `refresh_snapshot.py` overwrites the snapshot without checking what it downloaded.** Owner: data-engineer.
+- Where: `scripts/refresh_snapshot.py:12-15`.
+- Scenario: Yahoo answers for 8 of 10 tickers, or with a short history (rate limit). The script writes it over the good file; only whole empty rows are removed. The app's safety net is then degraded, and the error shows up only during the next outage. A check that the frame has all preset columns, no missing values and about ten years, before writing, would close it.
+- `end.replace(year=end.year - 10)` at line 11 raises `ValueError` on 29 February. The app will need the same "N years back" arithmetic in Part 6; worth one shared, tested helper.
+- Line endings: the file was written on Windows with CRLF and there is no `.gitattributes`; a refresh on Linux writes LF. With `core.autocrlf=true` here this is harmless.
+
+**F8 · Test gaps.** Owner: data-engineer.
+What the 11 tests exercise: `clean` (complete data, late start, over the limit, single gap, unknown ticker), `load_snapshot` date slicing, and `get_prices` routing with `download_yahoo` replaced. Rules and code with no test:
+- `download_yahoo` itself (`data.py:82-91`): the `end + 1 day`, `auto_adjust=True` and `["Close"]` are never executed by any test. A test that replaces `yf.download` and checks its arguments would cover the inclusive end offline.
+- The `Data ends on ...` note (`data.py:68-71`).
+- Index normalization and timezone removal (`data.py:66`): no test feeds a tz-aware or non-midnight index.
+- The empty result and the `start`/`end` fallback (`data.py:75-76`).
+- Column order: `test_fallback_to_snapshot_when_download_fails` asks for `["AAPL", "MSFT"]`, which is already the file order, so the reorder is not tested.
+- Boundaries: exactly 7 days of tolerance, exactly 5% missing.
+- The cases in F1 and F2 (mixed calendars, case, duplicates).
+- The success criterion itself: no single test loads both paths and compares them.
+- `test_yahoo_path_uses_download_result` calls `get_prices` without `snapshot_path`; if it ever failed into the fallback it would read the real 10 year snapshot. Harmless and still offline.
+
+**F9 · Small differences between the two sources.** Owner: data-engineer.
+- `prices.columns.name` is `'Ticker'` from Yahoo and `None` from the snapshot; index dtype is `datetime64[s]` from Yahoo and `datetime64[us]` from the snapshot. Values, shape and labels are equal, so the success criterion holds, but `pd.testing.assert_frame_equal` between the two fails on defaults and the name can leak into chart legends or CSV headers.
+
+**F10 · Unused parameter.** Owner: data-engineer.
+- `load_snapshot(tickers, ...)` at `data.py:94` never uses `tickers` and has no return annotation. I found no other over-engineering: the module is 115 lines, and the only `try` is in the fallback, where the standards allow it.
+
+**F11 · `SNAPSHOT_PATH` depends on the source layout.** Owner: data-engineer, for v2.
+- `data.py:21` walks up from `__file__` to the repo root. It works with the editable install and with the `sys.path` insert used for Streamlit Cloud. It would not work if the package were installed as a wheel (the FastAPI backend in v2). No action for v1.
+
+## Read only, not run
+
+- Every drop goes to both `dropped` and `notes`: `data.py:51-52` appends to both in the same branch; there is no other place that drops a ticker.
+- Nothing is ever filled: no `ffill`, `bfill`, `fillna` or `interpolate` in the module.
+- Rule order: the no-full-history test comes before the missing-fraction test, so a late starter is reported as "no full history" even when it also exceeds 5%.
+- If the snapshot file is missing during an outage, `FileNotFoundError` surfaces from the fallback. Correct under coding standard 3.
+
+## Could not verify
+
+- **Intraday bar.** With `end` = today while the US market is open, Yahoo may return today's row with the live price as `Close`, which is not "the latest close" of PLAN section 3, and `st.cache_data` would hold it. Today is a Sunday, so I could not observe it. Owner of the check: data-engineer, on a trading day, before Part 6.
+- **Partial Yahoo failure** (rate limit that returns some tickers and not others): by reading, the missing tickers are dropped as `no prices returned` with `source="yahoo"` and no fallback. I could not provoke it.
+- Yahoo from Streamlit Community Cloud (shared addresses are often rate limited): only checkable after deploy. Hand-check for Part 8.
+- That the fixture values are an unedited Yahoo extract: format and plausibility checked only.
+
+## Orchestrator decisions
+
+No new decision was logged for Part 3. The preset tickers are correctly listed under Pending owner input. Not logged: which model built Part 3 (only needed if not the obvious one).
+
+## Routing
+
+| Finding | Owner | When |
+|---|---|---|
+| F1, F2, F3, F4 | data-engineer | Before Part 6 builds on the module; change review after |
+| F5 | orchestrator, data-engineer | With F4 |
+| F6, F7, F8, F9, F10 | data-engineer | Can wait; F8 tests best added with the F1 to F4 fixes |
+| F11 | data-engineer | v2 |
+| Intraday bar check | data-engineer | A trading day, before Part 6 |
+
+---
+
+# Change review · data-engineer fixes · 2026-11-29
+
+Scope: the uncommitted changes to `src/optimizer/data.py`, `tests/test_data.py` and `scripts/refresh_snapshot.py` made in answer to F1 to F10 above. Method: reread the code, reran my original failing scenarios against real Yahoo (yfinance 1.8.0, reachable), reran the tests in a copy of the project outside the repo, and ran the tests against deliberately broken copies of `data.py` kept outside the repo.
+
+## Verdict
+
+**Part 3 can be closed and this change set is safe to commit and push.** The preset criterion still holds, every original failing scenario now behaves correctly or honestly, lint and the 25 tests pass, and the tests are still offline.
+
+One new defect came in with the F1 rule (N1) and one case of F1 remains (N2). Both concern tickers the user types, so they do not affect the preset or Parts 4 and 5. **N1 must be fixed before the ticker input is built in Part 6**; N2 to N5 should go with it.
+
+## Checks rerun
+
+- Preset, Yahoo versus simulated outage, window ending 2026-11-29: 3 years (752, 10), 5 years (1255, 10), 10 years (2513, 10) on both paths, same dates as before. `pd.testing.assert_frame_equal(yahoo, snapshot, rtol=1e-4)` now passes for all three (index `datetime64[ns]` and `columns.name` `None` on both).
+- `ruff check`: All checks passed. `ruff format --check`: 15 files already formatted. `pytest`: 25 passed.
+- Offline proof, same method as before (dead proxy in the three proxy variables, non-loopback sockets blocked, counter on `yfinance.download`): 25 passed, 0 socket attempts, 0 `yfinance.download` calls. Control under the same guards: `download_yahoo` returned an empty frame and `get_prices(["AAPL"], ...)` came back with `source="snapshot"` and the saved-data note, so the real outage path works end to end.
+- Hygiene: no email, private path or secret in the three files; still no streamlit import.
+
+## Status of each finding
+
+| Finding | Status | Evidence |
+|---|---|---|
+| F1 calendar denominator | **PARTLY** | See the table below, N1 and N2 |
+| F2 normalization | FIXED | `["aapl", " msft "]` and `["AAPL", "AAPL", "MSFT"]` both give (1255, 2), nothing dropped. `[]` and `["  "]` give an empty result with `No tickers were given.` |
+| F3 fallback | FIXED, wording note N4 | Forced `KeyError` in `clean` with Yahoo up now raises `KeyError`. `["AAPL", "ZZZZQQ"]`: `source="yahoo"`, `ZZZZQQ removed: no prices returned.` Outage with `["TSLA", "NVDA"]`: `TSLA removed: the saved data only covers the example portfolio.` Outage with start 2015-01-01: `The saved data starts on 2016-11-29, after the requested start.` No exception class name in any note |
+| F4 empty shape | FIXED | Every all-dropped case now returns shape (0, 0) with the requested `start` and `end` and the note `No ticker has usable prices for these dates.`; documented in the `get_prices` docstring. Test gap, see N5 |
+| F5 contract wording | NOT DONE (orchestrator) | `docs/CONTRACTS.md` is unchanged; the rule is only in the `get_prices` docstring |
+| F7 refresh script | FIXED (read only) | `scripts/refresh_snapshot.py:14-16` refuses to write when a preset ticker is missing, any price is missing or there are fewer than 2400 rows; the start is now a day count, so 29 February no longer raises. I did not run the script because it writes the snapshot |
+| F8 tests | PARTLY | 11 new tests; two of them do not test what their name says (N5); boundaries and a tz-aware index are still untested |
+| F9 source differences | FIXED | `assert_frame_equal` passes on the real preset, see above |
+| F10 unused parameter | FIXED | `load_snapshot(start, end, path)` |
+| F6, F11 | Unchanged, as agreed | Staleness table still holds; 2016-11-22 keeps everything, 2016-11-21 drops all, now with the saved-data note |
+
+**F1 in detail (real Yahoo, 2021-11-29 to 2026-11-29):**
+
+| Input | Result | Judgment |
+|---|---|---|
+| AAPL, MSFT, BTC-USD | (1255, 3), nothing dropped, no notes | Fixed |
+| AAPL, MSFT, 7203.T | (1255, 2), `7203.T removed: 6.3% of prices missing (limit 5%).`, no dates removed | Fixed. The reason is a calendar mismatch, not missing data, but the outcome is right |
+| AAPL, MSFT, SAP.DE | (1238, 3), `17 dates removed because a price was missing for: SAP.DE (17).` | Fixed; ticker named |
+| AAPL alone, BTC-USD alone, 7203.T alone | 1255, 1826 and 1221 rows, no notes | Correct: a single ticker is its own calendar |
+| AAPL, BTC-USD (two calendars) | (1255, 2), no notes | Correct: with two tickers the calendar is the dates both have |
+| AAPL, 7203.T | (1176, 2), no notes | Works, but 79 US trading days disappear with no note (N3) |
+| AAPL, MSFT, 7203.T, 6758.T (even split) | (1176, 4), no notes | Same as above (N3) |
+| AAPL, MSFT, KO, 7203.T, 6758.T | (1255, 3), both Japanese tickers removed at 6.3% | Consistent with the rule: the majority calendar wins |
+| AAPL, MSFT, BTC-USD, ETH-USD | (1255, 4), no notes | Correct |
+| AAPL, BTC-USD, ETH-USD | (1826, 2), `AAPL removed: 31.3% of prices missing (limit 5%).` | Not fixed (N2) |
+| AAPL, ARM, RDDT | (805, 1), starts 2023-09-14 | New defect (N1) |
+
+## Would the new tests fail on the old behaviour?
+
+I broke each fix in a copy of `data.py` outside the repo and ran `tests/test_data.py` against it (22 tests; I confirmed the broken copy was the module loaded).
+
+| Fix broken | Tests that fail |
+|---|---|
+| F1: calendar = all dates | `test_f1_other_calendar_does_not_remove_good_tickers`, `test_f1_dropped_ticker_does_not_remove_dates` |
+| F1: note without ticker names | `test_clean_removes_dates_with_small_gaps_and_reports_them`, `test_f1_removed_dates_name_the_ticker` |
+| F2: no normalization | `test_f2_tickers_are_normalized` |
+| F3: `_package` back inside the `try` | **none** (N5) |
+| F3: old snapshot wording, no saved-data start note | `test_snapshot_ticker_missing_is_dropped_with_note`, `test_f3_snapshot_start_note` |
+| F3: exception name in the note | `test_fallback_to_snapshot_when_download_fails` |
+| F4: empty result keeps the cleaned frame | **none** (N5) |
+| F9: no unit or column-name normalization | `test_f9_f8_yahoo_and_snapshot_paths_match` |
+| Inclusive end: `end` passed unchanged | `test_download_yahoo_passes_inclusive_end` |
+
+## New findings
+
+### Medium
+
+**N1 · Tickers that are about to be dropped still vote on the reference calendar, and can cut the window of the tickers that are kept, with no note.** Owner: data-engineer. Fix before Part 6.
+- Where: `src/optimizer/data.py:42-43` (`returned` includes every ticker with any price) and `:59` (`raw.loc[calendar]`).
+- Evidence (real Yahoo, 5 year window from 2021-11-29): `["AAPL", "ARM", "RDDT"]` returns AAPL with 805 rows starting 2023-09-14. `["AAPL", "MSFT", "ARM", "RDDT"]` does the same for both stocks. The notes only say that ARM and RDDT were removed for no full history; nothing says the window of the survivors lost 22 months. With three good tickers and the same two (`AAPL, MSFT, KO, ARM, RDDT`) the result is correct, 1255 rows.
+- Cause: before the first listing date only 1 of 3 (or 2 of 4) returned tickers has a price, which is not more than half, so those dates are not on the calendar.
+- Why it matters: this is a regression (the first version returned 1255 rows for AAPL here) and a common input: a few recent listings next to older names in a 5 or 10 year window. The figures would be computed on a shorter period than the one chosen. `PriceData.start` does report the real first date, but there is no "data starts later" note to match the "Data ends on" one.
+- What I would ask for: build the calendar only from tickers that pass rule 1, and add a test with a majority of late starters.
+
+### Low
+
+**N2 · One stock among a majority of crypto tickers is still removed for "missing prices".** Owner: data-engineer.
+- Evidence: `["AAPL", "BTC-USD", "ETH-USD"]` gives `AAPL removed: 31.3% of prices missing (limit 5%).` AAPL has no missing prices; it does not trade at weekends. This is the original F1 case with the majority reversed, and the note does not tell the truth about the cause.
+- Smallest fix: when a ticker fails rule 2 because of the calendar, say so ("trades on a different calendar from most of the others"), here and for the 7203.T case. Keeping such a ticker by using the dates common to all is a design choice; excluding non-US tickers and crypto in v1 would be a scope decision for the owner.
+
+**N3 · Dates outside the reference calendar are removed without a note.** Owner: data-engineer.
+- Evidence: `["AAPL", "7203.T"]` returns 1176 rows and empty notes; AAPL alone has 1255. Rule 4 in the module docstring promises that removed dates are named and counted, which only holds for dates on the calendar.
+- A single count ("79 dates left out because not all assets trade on them") would close it.
+
+**N4 · Wording when Yahoo is up and every ticker is mistyped.** Owner: data-engineer for the text, app-builder for how it is shown.
+- Evidence: `["ZZZZQQ"]` with Yahoo up gives `source="snapshot"` and three notes in this order: `Yahoo Finance did not return prices, so these results come from the saved data.`, `No ticker has usable prices for these dates.`, `ZZZZQQ removed: the saved data only covers the example portfolio.`
+- Judgment: nothing here is false, and it no longer claims Yahoo was unreachable, so it does not block the commit. It is not good enough for the screen as it stands: there are no results, so "these results come from the saved data" reads oddly, and the last note suggests the ticker would work on another day. The data layer cannot tell a typo from an outage, so the text should cover both when nothing in the request is in the saved data, for example "Yahoo Finance returned no prices for these tickers. Check the symbols or try again later." Change it before the ticker input ships in Part 6. A single mistyped ticker next to valid ones is already handled well (`source="yahoo"`, `no prices returned`).
+
+**N5 · Two new tests cannot fail for the reason they are named after, and some rules are still untested.** Owner: data-engineer.
+- `test_f3_programming_error_is_not_an_outage` (`tests/test_data.py:159-167`): `clean` is patched to raise on every call, so with the old try/except the snapshot path calls it again and raises the same `KeyError`. Make it fail on the first call only, or assert that `load_snapshot` is never called.
+- `test_f4_empty_result_shape` (`tests/test_data.py:185-190`): a ticker absent from the snapshot gives (0, 0) even without the fix. The case that needed the fix is "every ticker dropped while dates exist"; `test_f3_snapshot_start_note` reaches it but only asserts `prices.empty`. Assert `shape == (0, 0)` there.
+- Still untested: the 7 day and 5% boundaries, a tz-aware or non-midnight index, the refresh script guard, and N1.
+
+**N6 · Order of `dropped` and of the notes on the snapshot path.** Owner: data-engineer.
+- `data.py:137-140`: tickers absent from the saved data are put first in `dropped` whatever their position in the request, and their notes come after `No ticker has usable prices for these dates.` Cosmetic; matters only if the app lists the notes as given.
+
+## Not verified
+
+- `scripts/refresh_snapshot.py` was read, not run (it overwrites the snapshot).
+- Intraday bar when `end` is today during market hours, and a partial Yahoo failure: unchanged from the first review (today is a Sunday).
+- Yahoo from Streamlit Community Cloud: only after this code is pushed and used by the app.
+
+---
+
+# Change review · fixes to N1 to N6 · 2026-11-29 (second round)
+
+Scope: the uncommitted changes to `src/optimizer/data.py` and `tests/test_data.py` answering N1 to N6 above. Method as before: code reread as a whole, scenarios rerun against real Yahoo (yfinance 1.8.0, reachable), tests run in a copy of the project outside the repo, and against broken copies of `data.py` kept outside the repo.
+
+## Verdict
+
+**PASS. Part 3 is safe to commit and push, and nothing remains that must be fixed before Part 6.** N1, N2, N3, N4 and N6 are fixed; N5 is fixed except for one test. What is left is four low items (R1 to R4), mostly wording, that can be handled when the app-builder decides how the notes are shown.
+
+## Checks rerun
+
+- Preset, Yahoo versus simulated outage, window ending 2026-11-29: 3 years (752, 10), 5 years (1255, 10), 10 years (2513, 10) on both paths; `assert_frame_equal(rtol=1e-4)` passes for all three.
+- `ruff check`: All checks passed. `ruff format --check`: 15 files already formatted. `pytest`: 33 passed.
+- Offline proof (dead proxy, non-loopback sockets blocked, counter on `yfinance.download`): 33 passed, 0 socket attempts, 0 download calls.
+- Real outage path under the same guards, not simulated: `["AAPL", "KO"]` gives `source="snapshot"`, (19, 2) and the saved-data note; `["TSLA", "AAPL"]` gives `source="snapshot"`, (19, 1), `TSLA removed: the saved data only covers the example portfolio.`; `["TSLA"]` gives an empty result with `source="yahoo"` and the "Check the symbols or try again later." note.
+- Original F1 to F4 scenarios: lower case and duplicates give (1255, 2); `["AAPL", "ZZZZQQ"]` stays on Yahoo with `ZZZZQQ removed: no prices returned.`; a `KeyError` raised by `clean` on its first call only now surfaces as `KeyError`; every all-dropped case returns (0, 0) with the requested dates.
+
+## Status of each finding
+
+| Finding | Status | Evidence (real Yahoo, 2021-11-29 to 2026-11-29 unless stated) |
+|---|---|---|
+| N1 dropped tickers vote on the calendar | FIXED | `["AAPL", "ARM", "RDDT"]`: (1255, 1) from 2021-11-29. `["AAPL", "MSFT", "ARM", "RDDT"]`: (1255, 2). Every ticker failing rule 1 (`["ARM", "RDDT"]`): (0, 0), both named, `No ticker has usable prices for these dates.` |
+| N2 wording for a calendar mismatch | FIXED, see R1 | `7203.T removed: no price on 6.3% of the dates when most of the selected assets trade (limit 5%).` Same form for AAPL among two crypto tickers (31.3%) |
+| N3 dates outside the calendar | FIXED, see R1 | `["AAPL", "7203.T"]`: `124 dates left out ... (prices existed for: AAPL, 7203.T).` The raw frame has 1300 dates, 1176 with both prices, 79 with only AAPL and 45 with only 7203.T: 79 + 45 = 124. `["AAPL", "MSFT", "BTC-USD"]`: `571 dates left out ... (prices existed for: BTC-USD).`; the raw frame has exactly 571 dates without an AAPL price |
+| N4 mistyped-only request | FIXED | `["ZZZZQQ"]` with Yahoo up: empty, `source="yahoo"`, notes `Yahoo Finance returned no prices for these tickers. Check the symbols or try again later.` and `ZZZZQQ removed: no prices returned.` Same result for tickers outside the saved data during an outage |
+| N5 tests that could not fail | PARTLY | The F3 test now fails when the fix is removed; the F4 test still does not (R3) |
+| N6 order on the snapshot path | FIXED | Outage with `["TSLA", "AAPL", "NVDA", "KO"]`: `dropped=['TSLA', 'NVDA']` in request order; notes are the saved-data note, then the two removals. When nothing survives, `No ticker has usable prices for these dates.` is now last |
+
+**N1, the late starter inside the 7 day tolerance** (ARM's first price is 2023-09-14):
+- Start 2023-09-08, `["AAPL", "ARM"]`: (805, 2) from 2023-09-14, note `4 dates left out because most of the selected assets did not trade on them (prices existed for: AAPL).`
+- Start 2023-09-08, `["AAPL", "MSFT", "ARM"]`: (805, 3), note `4 dates removed because a price was missing for: ARM (4).`
+- Start 2023-09-06 (8 days): ARM removed for no full history, AAPL keeps 811 rows.
+
+All three are correct and reported. I found no new way for the split to go wrong.
+
+**N4, `source="yahoo"` on an empty result.** Consistent with `docs/CONTRACTS.md` as updated: `source` is one of the two allowed values, `prices` is (0, 0), `start` and `end` are the requested dates. Nothing came from either source, so the field carries no information in this case and the app should branch on `prices.empty` first. It is the better of the two values, since `"snapshot"` would trigger a "saved data" message with nothing to show.
+
+## Would the tests fail without the fix?
+
+Broken copies of `data.py` outside the repo, `tests/test_data.py` run against each (30 tests).
+
+| Fix broken | Tests that fail |
+|---|---|
+| F3: `_package` back inside the `try` | `test_f3_programming_error_is_not_an_outage` |
+| F4: empty result keeps the cleaned frame | **none** (R3) |
+| N1: all returned tickers vote | `test_n1_late_starters_do_not_shorten_the_window` |
+| N2: old "prices missing" wording | `test_clean_drops_asset_with_too_much_missing_data`, `test_n2_one_stock_among_crypto_gets_a_truthful_note` |
+| N3: no left-out note | `test_f1_other_calendar_does_not_remove_good_tickers`, `test_f1_dropped_ticker_does_not_remove_dates`, `test_n3_dates_outside_the_calendar_are_counted_and_named` |
+| N4: no early return | `test_n4_nothing_requested_in_saved_data_is_not_presented_as_saved_results` |
+| 5% boundary: `>=` instead of `>` | `test_boundary_five_percent_missing` |
+| 7 day boundary: `>=` instead of `>`, and tolerance set to 6 | `test_boundary_seven_days_of_start_tolerance` (both) |
+| Index not normalized to midnight | `test_tz_aware_index_is_made_naive_midnight` |
+
+## Simplicity (coding standards 1 and 3)
+
+Read as a whole, `clean` is still readable: two short loops (rule 1, then rule 2 against the calendar), then the two date notes. It has no branch I would ask to remove, and the only `try` in the module is around the download. The one construction I looked at twice is the rewrite of note text in `get_prices` (`data.py:157-165`), which finds notes by their first word and replaces a phrase produced by `clean`. It is covered by `test_n6_snapshot_path_orders_dropped_and_notes` and I could not make it misfire, so I am not asking for a change; if the wording in `clean` is edited later, that test will catch it.
+
+## Remaining findings, all low
+
+**R1 · Two phrases are loose in some inputs.** Owner: data-engineer for the text, app-builder for presentation.
+- "most of the selected assets did not trade on them" (`data.py:69-70`). With an even split it is half, not most: `["AAPL", "7203.T"]` and two US plus two Japanese tickers both print it for 124 dates on which exactly half traded; the same for the 4 dates before ARM's listing. "at least half of the selected assets did not trade on them" is true in every case.
+- "when most of the selected assets trade" (`data.py:60-61`). The calendar is built from the tickers that passed rule 1, not from everything selected. `["AAPL", "BTC-USD", "ETH-USD", "ARM", "RDDT"]` removes AAPL with this sentence although three of the five selected are stocks. "most of the other assets" would hold.
+- The crypto note is accurate (571 is the real number of weekend and holiday dates). Whether to show it every time, shorten it or fold it into a detail view is a presentation choice for the app-builder.
+
+**R2 · The `get_prices` docstring no longer matches the code.** Owner: data-engineer.
+- `data.py:125-126` says that if Yahoo has nothing the snapshot is used and `source` is "snapshot". Since N4 that is only so when at least one requested ticker is in the saved data. One sentence.
+
+**R3 · `test_f4_empty_result_shape_when_all_dropped_but_dates_exist` still passes with the fix removed.** Owner: data-engineer.
+- `tests/test_data.py:194-200`. Since the N1 change, `clean` itself returns (0, 0) when every ticker fails rule 1, so the line in `_package` (`data.py:90`) is not what this test exercises. That line still matters when tickers are kept but share no date, for example two tickers with disjoint dates, where `clean` returns (0, 2). A test with that input would cover it.
+
+**R4 · A window entirely after the saved data, during an outage, is explained as "no prices returned".** Owner: data-engineer.
+- Evidence: outage, preset tickers, 2026-11-28 to 2026-12-15: `AAPL removed: no prices returned.` for each ticker after the saved-data note. There is a note when the saved data starts late (`data.py:152-155`) and none when it ends before the window. Rare: it needs custom dates later than the last snapshot refresh, or a snapshot older than the whole window (F6).
+
+## Not verified
+
+- Intraday bar when `end` is today during market hours, and a partial Yahoo failure (today is a Sunday; unchanged from the first review).
+- `scripts/refresh_snapshot.py` not run (unchanged in this round).
+- Yahoo reachable from Streamlit Community Cloud, and CI on GitHub with these files: only after the push.

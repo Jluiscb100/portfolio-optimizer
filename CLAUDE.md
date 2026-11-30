@@ -4,7 +4,7 @@
 
 Read this first. Everything below it is detail.
 
-**Status: Part 1 approved (29 Nov 2026). Part 2 (Scaffolding) is built and reviewed locally; it closes when the owner pushes to GitHub, CI is green and the placeholder app is live.** Next: Part 3 (Data). The plan is `docs/PLAN.md`. Target: a working, deployed v1 by **30 Nov 2026**. If time runs short, ship the minimum cut defined in `docs/PLAN.md` section 9 rather than a broken full scope.
+**Status: Parts 1 to 3 are done (29 Nov 2026).** The repo is public on GitHub with CI, the placeholder app is live at https://luiscruz-portfolio-optimizer.streamlit.app/, and the data layer passes review (`docs/reviews/part-3-data.md`). Next: Part 4 (Methods and metrics). The plan is `docs/PLAN.md`. Target: a working, deployed v1 by **30 Nov 2026**. If time runs short, ship the minimum cut defined in `docs/PLAN.md` section 9 rather than a broken full scope.
 
 ## What this is
 
@@ -60,7 +60,7 @@ No backend and no database in v1: the app stores nothing per user. Accounts and 
 
 ## Technical decisions
 
-- Python 3.12, managed with `uv`; `requirements.txt` exported for Streamlit Community Cloud.
+- Python 3.12, managed with `uv`. Streamlit Community Cloud installs from `uv.lock` (runtime dependencies only; the dev tools are an opt-in group). `requirements.txt` is exported as a plain runtime list for other hosts.
 - Core: numpy, pandas, scipy (SLSQP). Ledoit-Wolf from scikit-learn. No optimization library at runtime; PyPortfolioOpt only as a dev dependency for cross-check tests (it has no risk parity).
 - Data: `yfinance`, cached with `st.cache_data` in the app, plus a versioned CSV snapshot in `data/snapshots/` as fallback when Yahoo fails.
 - UI: Streamlit, single page with a sidebar control panel and tabs. Charts in Plotly with a theme built from the brand palette.
@@ -91,7 +91,7 @@ If something is missing (copy, a link, an image), use a marked placeholder (lore
 ## Commands
 
 ```
-uv sync                                                  # install (Python 3.12, locked)
+uv sync --group dev                                      # install with dev tools (plain `uv sync` = runtime only, as on the Cloud)
 uv run streamlit run app/Home.py                         # run the app
 uv run pytest                                            # tests
 uv run ruff check                                        # lint

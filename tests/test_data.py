@@ -1,0 +1,338 @@
+import ast
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from optimizer import data
+from optimizer.data import MAX_MISSING_FRACTION, clean, get_prices
+
+FIXTURE = Path(__file__).parent / "resources" / "prices_fixture.csv"
+START, END = date(2020, 1, 2), date(2020, 3, 31)
+
+
+@pytest.fixture
+def fixture_prices():
+    return pd.read_csv(FIXTURE, index_col=0, parse_dates=True)
+
+
+def test_data_module_does_not_import_streamlit():
+    tree = ast.parse(Path(data.__file__).read_text(encoding="utf-8"))
+    names = [
+        n.module if isinstance(n, ast.ImportFrom) else a.name
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Import | ast.ImportFrom)
+        for a in (n.names if isinstance(n, ast.Import) else [n])
+    ]
+    assert not any(str(x).split(".")[0] == "streamlit" for x in names)
+
+
+def test_clean_keeps_complete_data(fixture_prices):
+    prices, dropped, notes = clean(fixture_prices, list(fixture_prices.columns), START)
+    assert prices.shape == fixture_prices.shape
+    assert dropped == [] and notes == []
+
+
+def test_clean_drops_asset_without_full_history(fixture_prices):
+    raw = fixture_prices.copy()
+    raw.loc[raw.index[:20], "KO"] = np.nan  # starts a month late
+    prices, dropped, notes = clean(raw, list(raw.columns), START)
+    assert dropped == ["KO"]
+    assert "KO" not in prices.columns
+    assert "no full history" in notes[0] and "KO" in notes[0]
+    assert len(prices) == len(raw)
+
+
+def test_clean_drops_asset_with_too_much_missing_data(fixture_prices):
+    raw = fixture_prices.copy()
+    n_missing = int(len(raw) * (MAX_MISSING_FRACTION + 0.05))
+    raw.iloc[10 : 10 + n_missing, raw.columns.get_loc("JNJ")] = np.nan
+    prices, dropped, notes = clean(raw, list(raw.columns), START)
+    assert dropped == ["JNJ"]
+    assert "JNJ removed: no price on 9.7% of the dates when most of the other" in notes[0]
+
+
+def test_clean_removes_dates_with_small_gaps_and_reports_them(fixture_prices):
+    raw = fixture_prices.copy()
+    raw.iloc[30, 0] = np.nan
+    prices, dropped, notes = clean(raw, list(raw.columns), START)
+    assert dropped == []
+    assert len(prices) == len(raw) - 1
+    assert "1 dates removed" in notes[0] and "AAPL (1)" in notes[0]
+
+
+def test_clean_unknown_ticker_is_dropped(fixture_prices):
+    prices, dropped, notes = clean(fixture_prices, ["AAPL", "NOPE"], START)
+    assert dropped == ["NOPE"]
+    assert "no prices returned" in notes[0]
+
+
+def test_snapshot_load_respects_dates():
+    loaded = data.load_snapshot(date(2020, 2, 1), date(2020, 2, 28), FIXTURE)
+    assert loaded.index.min() >= pd.Timestamp("2020-02-01")
+    assert loaded.index.max() <= pd.Timestamp("2020-02-28")
+    assert len(loaded) > 15
+
+
+def test_fallback_to_snapshot_when_download_fails(monkeypatch):
+    def boom(*args, **kwargs):
+        raise ConnectionError("no network")
+
+    monkeypatch.setattr(data, "download_yahoo", boom)
+    result = get_prices(["AAPL", "MSFT"], START, END, snapshot_path=FIXTURE)
+    assert result.source == "snapshot"
+    assert list(result.prices.columns) == ["AAPL", "MSFT"]
+    assert result.start == date(2020, 1, 2) and result.end == date(2020, 3, 31)
+    assert result.dropped == []
+    assert "saved data" in result.notes[0] and "Error" not in result.notes[0]
+
+
+def test_fallback_when_yahoo_returns_nothing(monkeypatch):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    assert get_prices(["AAPL"], START, END, snapshot_path=FIXTURE).source == "snapshot"
+
+
+def test_yahoo_path_uses_download_result(monkeypatch, fixture_prices):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices)
+    result = get_prices(list(fixture_prices.columns), START, END)
+    assert result.source == "yahoo"
+    assert result.prices.shape == fixture_prices.shape
+    assert result.notes == []
+
+
+def test_snapshot_ticker_missing_is_dropped_with_note(monkeypatch):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL", "TSLA"], START, END, snapshot_path=FIXTURE)
+    assert result.dropped == ["TSLA"]
+    assert "TSLA removed: the saved data only covers the example portfolio." in result.notes
+
+
+def mixed_calendar_frame():
+    """Two weekday stocks and a crypto-like ticker that trades every day."""
+    idx = pd.date_range("2020-01-01", "2020-03-31")
+    df = pd.DataFrame(100.0, index=idx, columns=["AAPL", "MSFT", "BTC-USD"])
+    df.loc[idx.day_of_week >= 5, ["AAPL", "MSFT"]] = np.nan
+    return df
+
+
+def test_f1_other_calendar_does_not_remove_good_tickers():
+    raw = mixed_calendar_frame()
+    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1))
+    assert dropped == []
+    assert list(prices.columns) == ["AAPL", "MSFT", "BTC-USD"]
+    assert (prices.index.day_of_week < 5).all()
+    weekend = int((raw.index.day_of_week >= 5).sum())
+    assert notes == [
+        f"{weekend} dates left out because at least half of the selected assets did not "
+        "trade on them (prices existed for: BTC-USD)."
+    ]
+
+
+def test_f1_dropped_ticker_does_not_remove_dates():
+    raw = mixed_calendar_frame()
+    raw["JP"] = raw["AAPL"]
+    raw.iloc[::4, raw.columns.get_loc("JP")] = np.nan  # 25% missing, dropped
+    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1))
+    assert dropped == ["JP"]
+    assert "JP removed" in notes[0] and "JP" not in notes[1] and len(notes) == 2
+    assert len(prices) == int((raw.index.day_of_week < 5).sum())
+
+
+def test_f1_removed_dates_name_the_ticker(fixture_prices):
+    raw = fixture_prices.copy()
+    raw.iloc[[5, 6, 7], raw.columns.get_loc("KO")] = np.nan  # under the limit
+    prices, dropped, notes = clean(raw, list(raw.columns), START)
+    assert dropped == [] and len(prices) == len(raw) - 3
+    assert notes == ["3 dates removed because a price was missing for: KO (3)."]
+
+
+def test_f2_tickers_are_normalized(monkeypatch, fixture_prices):
+    seen = []
+
+    def fake(tickers, *a):
+        seen.append(tickers)
+        return fixture_prices
+
+    monkeypatch.setattr(data, "download_yahoo", fake)
+    result = get_prices([" aapl", "AAPL", "msft "], START, END)
+    assert seen == [["AAPL", "MSFT"]]
+    assert list(result.prices.columns) == ["AAPL", "MSFT"]
+
+
+def test_f3_programming_error_is_not_an_outage(monkeypatch, fixture_prices):
+    yahoo_frame = fixture_prices.copy()
+    real_clean = data.clean
+
+    def bug_on_yahoo_data(raw, *a):
+        if raw is yahoo_frame:
+            raise KeyError("bug")
+        return real_clean(raw, *a)
+
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: yahoo_frame)
+    monkeypatch.setattr(data, "clean", bug_on_yahoo_data)
+    with pytest.raises(KeyError):
+        get_prices(["AAPL"], START, END, snapshot_path=FIXTURE)
+
+
+def test_f3_partial_answer_is_not_an_outage(monkeypatch, fixture_prices):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices[["AAPL"]])
+    result = get_prices(["AAPL", "ZZZZ"], START, END, snapshot_path=FIXTURE)
+    assert result.source == "yahoo"
+    assert result.dropped == ["ZZZZ"]
+    assert result.notes == ["ZZZZ removed: no prices returned."]
+
+
+def test_f3_snapshot_start_note(monkeypatch):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL"], date(2019, 1, 1), END, snapshot_path=FIXTURE)
+    assert result.source == "snapshot" and result.prices.shape == (0, 0)
+    assert "The saved data starts on 2020-01-02, after the requested start." in result.notes
+
+
+def test_f4_empty_result_shape_when_all_dropped_but_dates_exist(monkeypatch):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL", "MSFT"], date(2019, 1, 1), END, snapshot_path=FIXTURE)
+    assert result.prices.shape == (0, 0)
+    assert (result.start, result.end) == (date(2019, 1, 1), END)
+    assert result.dropped == ["AAPL", "MSFT"]
+    assert "No ticker has usable prices for these dates." in result.notes
+
+
+def test_f9_f8_yahoo_and_snapshot_paths_match(monkeypatch, fixture_prices):
+    tickers = ["KO", "AAPL", "JNJ"]  # not the file order
+    yahoo_frame = fixture_prices.copy()
+    yahoo_frame.index = yahoo_frame.index.as_unit("s")
+    yahoo_frame.columns.name = "Ticker"
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: yahoo_frame)
+    y = get_prices(tickers, START, END, snapshot_path=FIXTURE)
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    s = get_prices(tickers, START, END, snapshot_path=FIXTURE)
+    assert (y.source, s.source) == ("yahoo", "snapshot")
+    assert list(y.prices.columns) == tickers
+    pd.testing.assert_frame_equal(y.prices, s.prices)
+    assert (y.start, y.end) == (s.start, s.end)
+
+
+def test_data_ends_note(monkeypatch, fixture_prices):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices)
+    result = get_prices(["AAPL"], START, date(2020, 4, 30))
+    assert result.notes == ["Data ends on 2020-03-31, before the requested end 2020-04-30."]
+
+
+def test_download_yahoo_passes_inclusive_end(monkeypatch):
+    calls = {}
+
+    def fake_download(tickers, **kwargs):
+        calls.update(kwargs)
+        return pd.DataFrame({("Close", "AAPL"): [1.0]})
+
+    monkeypatch.setattr(data.yf, "download", fake_download)
+    data.download_yahoo(["AAPL"], START, END)
+    assert calls["end"] == "2020-04-01" and calls["auto_adjust"] is True
+
+
+def test_n1_late_starters_do_not_shorten_the_window():
+    idx = pd.bdate_range("2020-01-01", periods=200)
+    raw = pd.DataFrame(100.0, index=idx, columns=["AAPL", "ARM", "RDDT"])
+    raw.loc[idx[:120], ["ARM", "RDDT"]] = np.nan  # two of three list late
+    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1))
+    assert dropped == ["ARM", "RDDT"]
+    assert list(prices.columns) == ["AAPL"] and len(prices) == 200
+
+
+def _three(n=100, missing=0):
+    idx = pd.bdate_range("2020-01-01", periods=n)
+    raw = pd.DataFrame(100.0, index=idx, columns=["A", "B", "C"])
+    raw.iloc[10 : 10 + missing, 0] = np.nan
+    return raw
+
+
+def test_boundary_five_percent_missing():
+    _, dropped, _ = clean(_three(missing=5), ["A", "B", "C"], date(2020, 1, 1))
+    assert dropped == []
+    _, dropped, notes = clean(_three(missing=6), ["A", "B", "C"], date(2020, 1, 1))
+    assert dropped == ["A"] and "6.0%" in notes[0]
+
+
+def test_boundary_seven_days_of_start_tolerance():
+    raw = pd.DataFrame(100.0, index=pd.date_range("2020-01-08", periods=30), columns=["A"])
+    assert clean(raw, ["A"], date(2020, 1, 1))[1] == []  # first price exactly 7 days later
+    assert clean(raw, ["A"], date(2019, 12, 31))[1] == ["A"]  # 8 days later
+
+
+def test_tz_aware_index_is_made_naive_midnight(monkeypatch, fixture_prices):
+    aware = fixture_prices.copy()
+    aware.index = aware.index.tz_localize("America/New_York") + pd.Timedelta(hours=5)
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: aware)
+    result = get_prices(["AAPL"], START, END)
+    assert result.prices.index.tz is None
+    assert (result.prices.index == result.prices.index.normalize()).all()
+    assert result.prices.index[0] == pd.Timestamp("2020-01-02")
+
+
+def test_n2_one_stock_among_crypto_gets_a_truthful_note():
+    raw = mixed_calendar_frame()
+    raw["ETH-USD"] = 100.0
+    prices, dropped, notes = clean(
+        raw[["AAPL", "BTC-USD", "ETH-USD"]], ["AAPL", "BTC-USD", "ETH-USD"], date(2020, 1, 1)
+    )
+    assert dropped == ["AAPL"]
+    assert "AAPL removed: no price on" in notes[0] and "when most of the other" in notes[0]
+    assert "prices missing" not in notes[0]
+
+
+def test_n3_dates_outside_the_calendar_are_counted_and_named():
+    idx = pd.bdate_range("2020-01-01", periods=50)
+    raw = pd.DataFrame(100.0, index=idx, columns=["US", "JP"])
+    raw.loc[idx[20:30], "JP"] = np.nan
+    raw.loc[idx[40:], "US"] = np.nan
+    prices, dropped, notes = clean(raw, ["US", "JP"], date(2020, 1, 1))
+    assert dropped == []
+    assert len(prices) == 30
+    assert notes == [
+        "20 dates left out because at least half of the selected assets did not trade on them "
+        "(prices existed for: US, JP)."
+    ]
+
+
+def test_n4_nothing_requested_in_saved_data_is_not_presented_as_saved_results(monkeypatch):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["ZZZZQQ"], START, END, snapshot_path=FIXTURE)
+    assert result.source == "yahoo" and result.prices.shape == (0, 0)
+    assert result.dropped == ["ZZZZQQ"]
+    assert result.notes == [
+        "Yahoo Finance returned no prices for these tickers. Check the symbols or try again later.",
+        "ZZZZQQ removed: no prices returned.",
+    ]
+
+
+def test_n6_snapshot_path_orders_dropped_and_notes(monkeypatch):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["ZZZ", "AAPL", "YYY"], START, END, snapshot_path=FIXTURE)
+    assert result.dropped == ["ZZZ", "YYY"]
+    assert result.notes == [
+        "Yahoo Finance did not return prices, so these results come from the saved data.",
+        "ZZZ removed: the saved data only covers the example portfolio.",
+        "YYY removed: the saved data only covers the example portfolio.",
+    ]
+
+
+def test_r3_kept_tickers_with_no_common_date_give_the_empty_result(monkeypatch):
+    idx = pd.bdate_range("2020-01-01", periods=40)
+    raw = pd.DataFrame(100.0, index=idx, columns=["A", "B"])
+    raw.iloc[::2, 0] = np.nan
+    raw.iloc[1::2, 1] = np.nan
+    assert clean(raw, ["A", "B"], date(2020, 1, 1))[0].shape == (0, 2)
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: raw)
+    result = get_prices(["A", "B"], date(2020, 1, 1), date(2020, 2, 25))
+    assert result.prices.shape == (0, 0)
+    assert (result.start, result.end) == (date(2020, 1, 1), date(2020, 2, 25))
+
+
+def test_r4_window_after_the_saved_data_says_so(monkeypatch):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL"], date(2021, 1, 1), date(2021, 6, 30), snapshot_path=FIXTURE)
+    assert result.prices.shape == (0, 0)
+    assert "The saved data ends on 2020-03-31, before the requested start." in result.notes

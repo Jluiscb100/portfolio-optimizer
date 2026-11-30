@@ -44,10 +44,12 @@ portfolio-optimizer/
 class PriceData:
     prices: pd.DataFrame        # adjusted close, index=date, columns=tickers
     source: str                 # "yahoo" or "snapshot"
-    start: date
-    end: date
+    start: date                 # first date actually in prices (the requested start if prices is empty)
+    end: date                   # last date actually in prices (the requested end if prices is empty)
     dropped: list[str]          # tickers removed for missing data, with reason in notes
-    notes: list[str]
+    notes: list[str]            # plain-English messages the app can show
+
+# When no ticker survives, prices is an empty frame of shape (0, 0): test prices.empty.
 
 @dataclass
 class Inputs:

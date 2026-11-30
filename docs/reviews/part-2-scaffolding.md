@@ -132,3 +132,51 @@ tests/test_app_smoke.py
 tests/test_package.py
 uv.lock
 ```
+
+---
+
+# Change review · dev tools off the deployed app · 2026-11-29
+
+Scope: the uncommitted devops change: `pyproject.toml` (`[tool.uv] default-groups = []`), `.github/workflows/ci.yml` (`uv sync --locked --group dev`, `actions/checkout@v6`, `astral-sh/setup-uv@v7`), the Commands section of `CLAUDE.md`, `README.md`. `requirements.txt` and `uv.lock` have no diff against the last commit. Taken as given from the orchestrator, who read the first Cloud build log: the Cloud installs from `uv.lock` with a plain uv sync, and that install included the project plus pytest, ruff and PyPortfolioOpt. That settles F1 of the review above: the dev group was installed.
+
+## Verdict
+
+**PASS. Safe to commit and push.** One stale sentence to correct (D1).
+
+## Verified by running
+
+All in a fresh copy of the project outside the repo (tracked and untracked files, no `.venv`, no `context/`), with its own new environment.
+
+| Check | Result |
+|---|---|
+| `uv lock --check` | `Resolved 67 packages`, no change needed: the lock is current with the edited `pyproject.toml` |
+| `uv.lock` versus the repo and the last commit | Byte-identical to the repo file; `git status` shows no change to `uv.lock` or `requirements.txt` |
+| Plain `uv sync --locked` | 53 packages. `streamlit 1.67.0`, `yfinance 1.8.0` and `optimizer 0.1.0` (the project) present. `import pytest` fails with `ModuleNotFoundError`; no `pytest` or `ruff` executable; PyPortfolioOpt absent |
+| `import streamlit, optimizer` in that environment | Works |
+| `uv run pytest` after the plain sync | `Failed to spawn: pytest ... program not found`. Expected; the README puts `uv sync --group dev` first under Develop |
+| `uv sync --locked --group dev`, then the documented commands | `ruff check`: All checks passed. `ruff format --check`: 15 files already formatted. `pytest`: 25 passed |
+| Dev tools survive `uv run` | `pytest.exe` and `ruff.exe` still present after three `uv run` calls, so the CI steps after the sync keep their tools |
+| App from clean | `uv run streamlit run app/Home.py --server.headless true`: `/_stcore/health` returned `ok`, `/` returned 200; process stopped afterwards |
+| `requirements.txt` | A fresh `uv export --no-dev --no-emit-project --no-hashes` differs only in the comment line that records the output path |
+| CI action tags | `git ls-remote --tags`: `actions/checkout` has `v6`, `astral-sh/setup-uv` has `v7` |
+
+README "Run locally" (`uv sync`, then `uv run streamlit run app/Home.py`) and "Develop" (`uv sync --group dev`, then pytest and ruff) are correct as written, and so is the Commands section of `CLAUDE.md`.
+
+## Findings
+
+### Low
+
+**D1 · `CLAUDE.md:63` still says `requirements.txt` is "exported for Streamlit Community Cloud".** Owner: orchestrator (the file), devops (the content).
+- The Cloud reads `uv.lock`, so `requirements.txt` is not what the deploy uses, and two dependency files remain where the Cloud documentation advises one. Either reword the line (the file is a fallback for other hosts) or drop the file and the export command at `CLAUDE.md:99`. Not urgent; the two files agree today.
+
+**D2 · The live URL in `README.md:5` contains the owner's name.** Owner: the repo owner, for information.
+- It is his own public app and probably intended. Noted only because the hygiene rule asks for a conscious choice before the push. I did not open the URL.
+
+**D3 · A later plain `uv sync` on a developer machine removes the dev tools.** Owner: devops, for information.
+- That is the design, and the `CLAUDE.md` comment says so. `uv run pytest` then fails with "program not found" rather than a hint. No change requested.
+
+## Unverifiable until the push
+
+- That the Cloud's uv version honors `default-groups = []` and the build log no longer lists pytest, ruff and PyPortfolioOpt. Read the next build log.
+- That CI passes on GitHub: the tags exist and the same commands pass locally on Windows, but the run is on `ubuntu-latest`.
+- That the live URL in the README answers after the redeploy.

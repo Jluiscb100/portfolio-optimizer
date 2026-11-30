@@ -113,7 +113,9 @@ Visible in a short form in the footer, in full in Methodology:
 | Tests, cross-checks, CI | v1 | Engineering signal |
 | Theme with brand palette and fonts | v1 | Identity |
 | Walk-forward backtest with costs | deferred (v1 only if time and done right) | Must avoid look-ahead |
-| Mexican tickers (.MX) and Spanish | v2 | Needs currency and calendar handling |
+| US-dollar assets only, including USD-quoted crypto (e.g., BTC-USD) with a calendar note | v1 | Mixing currencies without conversion gives wrong returns and covariances |
+| Assets quoted in other currencies are rejected with a clear reason | v1 | Owner decision; message: "Only US-dollar assets in this version; other currencies are coming." |
+| Mexican tickers (.MX), other currencies and Spanish | v2 | Needs currency and calendar handling |
 | Beta, Treynor, systematic vs unique risk, CAPM expected return | v2 | Needs a benchmark index (e.g., S&P 500) |
 | Audit report download in Excel and PDF | v2 | Owner request |
 | APT, investor risk profile | out of scope for now | Changes the product's focus |
@@ -138,16 +140,16 @@ Success: explicit approval.
 - [x] `uv` project, layout per `CONTRACTS.md`, ruff, pytest
 - [x] Minimal Streamlit app that imports the package and shows a placeholder
 - [x] `.streamlit/config.toml` theme with the brand palette
-- [ ] CI: ruff and pytest on push (workflow written; first run after the push)
-- [ ] GitHub repo created (owner logs in), app deployed on Streamlit Community Cloud
+- [x] CI: ruff and pytest on push
+- [x] GitHub repo created (owner logs in), app deployed on Streamlit Community Cloud
 - [x] Fill the Commands section of `CLAUDE.md`
 Success: the placeholder app is live at its public URL; CI green.
 
 ## Part 3 · Data
-- [ ] `data.py`: download adjusted prices for a ticker list and exact start and end dates; clean; report source and date range; remove assets without full history and say why
-- [ ] Data quality rules: drop tickers with too much missing data and say so
-- [ ] Snapshot CSV for the default preset and the test fixture; `scripts/refresh_snapshot.py`
-- [ ] Fallback to the snapshot when the download fails, with a visible note
+- [x] `data.py`: download adjusted prices for a ticker list and exact start and end dates; clean; report source and date range; remove assets without full history and say why
+- [x] Data quality rules: drop tickers with too much missing data and say so
+- [x] Snapshot CSV for the default preset and the test fixture; `scripts/refresh_snapshot.py`
+- [x] Fallback to the snapshot when the download fails, with a visible note
 Tests: offline tests on the fixture; no network in tests.
 Success: the preset loads from Yahoo and from the snapshot with identical shape.
 
