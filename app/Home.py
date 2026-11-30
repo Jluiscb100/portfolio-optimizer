@@ -11,7 +11,7 @@ for path in (str(APP_DIR), str(APP_DIR.parent / "src")):
         sys.path.insert(0, path)
 
 import cache  # noqa: E402
-from components import answer, page, selection, sidebar, table  # noqa: E402
+from components import answer, page, selection, sidebar, table, tabs  # noqa: E402
 from optimizer.estimators import (  # noqa: E402
     TRADING_DAYS,
     InputError,
@@ -76,7 +76,12 @@ def show_results(data_line_slot) -> None:
         data.prices, choice.rf, model.max_weight, model.covariance, types, tuple(selected)
     )
     answer.render(sentence, short_period)
+    # The table stays above the tabs: it is what the selector filters first, and both tabs
+    # are read against it.
     table.render(run, tail, selection.render())
+    tabs.render(
+        tabs.View(data.prices, choice.rf, model.max_weight, model.covariance, types, run, selected)
+    )
 
 
 # The frame is drawn before the results, so the short disclosure and the footer are on the page

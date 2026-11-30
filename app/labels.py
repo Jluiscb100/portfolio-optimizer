@@ -150,3 +150,42 @@ def method_line(name: str, key: str) -> str:
 def learn_more_href(section: str) -> str | None:
     """The "Learn more" address for a Methodology section, or None while there is no tab."""
     return f"{METHODOLOGY_URL}#{section}" if METHODOLOGY_URL else None
+
+
+# Tabs and charts (Part 7). Every word a chart or a tab puts on screen is here, next to the
+# table's, so the two cannot drift apart. Axis titles are the metric labels above
+# (`label("volatility")`, `label("expected_return")`); method names come from the package.
+TAB_COMPARISON = "Comparison"
+TAB_WEIGHTS = "Weights"
+
+FRONTIER_NAME = "Efficient frontier"  # the line's entry in the legend and its hover title
+# The owner's sentence, shown when there is a line. "Below it" is read at the point's own
+# volatility: the line is the most return there was at that volatility.
+FRONTIER_INTRO = (
+    "The line shows, looking back, the highest average return available for each level of "
+    "volatility, within the max weight per asset. Points below it earned less for the risk "
+    "they took."
+)
+# Shown instead of the sentence above when the frontier has one point.
+FRONTIER_SINGLE_POINT = (
+    "There is no line here: with these assets and this max weight per asset, the calmest "
+    "portfolio is also the one with the highest average return, so the line is a single point."
+)
+FRONTIER_IN_SAMPLE = (
+    "In-sample: the line and the points are measured on the same history, so this is not a "
+    "forecast."
+)
+FRONTIER_APPROXIMATE = (
+    "The line is approximate in places: some of its points could not be confirmed."
+)
+FRONTIER_ERROR_TITLE = "The chart could not be drawn"
+FRONTIER_ALT = (
+    "Chart of volatility against average return: the efficient frontier as a line and one "
+    "point for each selected method."
+)
+TOP_HOLDINGS = "Largest holdings"  # in the line's hover: the biggest weights at that point
+
+WEIGHTS_INTRO = "Each bar is the share of the portfolio that a method puts in one asset."
+WEIGHTS_AXIS = "Weight"
+WEIGHTS_NONE = "None of the selected methods has weights to show for these settings."
+WEIGHTS_ALT = "Bar chart of the weight each selected method gives to each asset."

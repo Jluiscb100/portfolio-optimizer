@@ -205,6 +205,9 @@ def target_risk_portfolio(inputs, run, frontier, target: float) -> TargetRisk: .
 # The cap applies to the invested portion; below the maximum-Sharpe volatility it is maximum Sharpe plus cash.
 
 def format_percent(value: float) -> str: ...   # narrative: one decimal, never "-0.0%"; the sentence's own formatting
+SHARPE_DECIMALS = 2
+def format_sharpe(value: float) -> str: ...    # narrative: the Sharpe ratio as the table shows it; ties in the sentence are
+                                             # decided on these strings, so the table and the sentence cannot disagree
 
 def one_sentence_answer(run: RunResult, inputs: Inputs, selected: Sequence[str] | None = None) -> str: ...
 # selected: the ticked method keys, any order; None means all five; empty gives "No method is selected.";

@@ -8,6 +8,7 @@ import streamlit as st
 
 from optimizer.data import PriceData, get_prices, saved_prices, saved_risk_free
 from optimizer.estimators import build_inputs, daily_returns, short_period_note
+from optimizer.frontier import Frontier, efficient_frontier
 from optimizer.metrics import historical_var_cvar, run_all
 from optimizer.narrative import one_sentence_answer
 
@@ -104,3 +105,14 @@ def answer(
     if ANSWER_FOLLOWS_SELECTION:
         return one_sentence_answer(run, inputs, selected=list(selected))
     return one_sentence_answer(run, inputs)
+
+
+@st.cache_data(show_spinner=False)
+def frontier(
+    price_frame: pd.DataFrame, rf: float, max_weight: float, covariance: str, types: TypesKey
+) -> Frontier:
+    """The efficient frontier and the method points, from the same run and inputs as the
+    table. Raises OptimizationError (never cached) when minimum variance has no answer."""
+    run = results(price_frame, rf, max_weight, covariance, types)[0]
+    inputs = inputs_for(price_frame, rf, max_weight, covariance, types)
+    return efficient_frontier(inputs, run)

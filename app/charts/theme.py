@@ -75,6 +75,7 @@ pio.templates[TEMPLATE_NAME] = go.layout.Template(
         hoverlabel=dict(
             bgcolor=SURFACE,
             bordercolor=LINE,
+            align="left",
             font=dict(family=BODY_FONT, size=13, color=INK),
         ),
         hovermode="closest",
@@ -87,3 +88,26 @@ def apply(fig: go.Figure) -> go.Figure:
     """Give a figure the brand template."""
     fig.update_layout(template=TEMPLATE_NAME)
     return fig
+
+
+# For st.plotly_chart(config=...): no mode bar, and with the fixed axes below nothing zooms or
+# pans, so a finger on the chart scrolls the page.
+CONFIG = {"displayModeBar": False, "scrollZoom": False, "doubleClick": False, "showTips": False}
+FIXED = dict(fixedrange=True)
+
+PERCENT_STEPS = (0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5)
+
+
+def percent_axis(low: float, high: float, ticks: int = 6) -> dict:
+    """Axis settings for fractions shown as percentages between low and high: round tick
+    steps, at most about `ticks` of them (few enough for a phone), whole percents when the
+    step allows."""
+    step = next((s for s in PERCENT_STEPS if (high - low) / s <= ticks), PERCENT_STEPS[-1])
+    return dict(
+        range=[low, high], tick0=0, dtick=step, tickformat=".1%" if step < 0.01 else ".0%", **FIXED
+    )
+
+
+def hover_row(name: str, value: str) -> str:
+    """One line of a hover box: the label in the secondary color, the value in bold ink."""
+    return f'<span style="color:{SECONDARY}">{name}</span>  <b>{value}</b>'
