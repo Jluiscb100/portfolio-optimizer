@@ -299,7 +299,12 @@ def test_inverse_volatility_cap_holds_after_renormalizing():
     assert w["A"] == pytest.approx(0.35) and w["B"] == pytest.approx(0.35)
     # The uncapped assets keep their 1/volatility proportions.
     assert w["C"] / w["D"] == pytest.approx(vol[3] / vol[2])
-    assert "The 35% cap binds on A, B:" in InverseVolatility().note(w, inputs)
+    assert "The 35% cap binds on A, B: they are held at the cap" in InverseVolatility().note(
+        w, inputs
+    )
+    inputs.max_weight = 0.40  # now only A is above the cap
+    w = InverseVolatility().weights(inputs)
+    assert "The 40% cap binds on A: it is held at the cap" in InverseVolatility().note(w, inputs)
 
 
 # --- hard cases -----------------------------------------------------------------------------
@@ -700,3 +705,10 @@ def test_risk_parity_with_a_cap_and_a_very_calm_asset(stocks, daily_volatility, 
     assert w["CALM"] == pytest.approx(cap, abs=1e-9)
     assert_capped_risk_parity(w, inputs.cov, cap)
     assert np.allclose(w, capped_by_coordinate_descent(inputs.cov, cap), atol=1e-6)
+
+
+def test_risk_parity_without_a_bracket_for_the_level_raises(monkeypatch):
+    monkeypatch.setattr(risk_parity, "MAX_BRACKET_STEPS", 0)
+    with pytest.raises(OptimizationError) as caught:
+        RiskParity().weights(make_inputs(cap=0.2))
+    assert caught.value.detail == "no bracket for the level lambda"

@@ -4,3 +4,22 @@ primaryColor = "#820AD1"
 backgroundColor = "#FBFAFC"
 secondaryBackgroundColor = "#F0EEF5"
 textColor = "#1A1A24"
+linkColor = "#1F6FD4"
+borderColor = "#E4E1EC"
+baseRadius = "medium"
+# Gap under the toolbar; Streamlit adds the toolbar height itself, so the header band clears it.
+paddingTop = "1.5rem"
+# Brand fonts from Google Fonts, in Streamlit's "<name>:<css url>" form.
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "'Space Grotesk':https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
+# Method colors in their fixed order (docs/CONTRACTS.md), for any native Streamlit chart.
+chartCategoricalColors = ["#6B6878", "#3A8DF2", "#820AD1", "#0BA376", "#1F6FD4"]
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F0EEF5"
+
+[client]
+# Visitors see a generic message instead of a traceback with server paths; the full error
+# still goes to the server log.
+showErrorDetails = "none"

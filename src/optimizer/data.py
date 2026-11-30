@@ -22,9 +22,52 @@ import yfinance as yf
 DEFAULT_PRESET = ["AAPL", "MSFT", "JNJ", "JPM", "XOM", "PG", "KO", "WMT", "UNH", "HD"]
 MAX_MISSING_FRACTION = 0.05
 START_TOLERANCE_DAYS = 7  # covers weekends and holidays at the start of the window
+INFO = "info"  # explains how the data was lined up; no action needed
+WARNING = "warning"  # changes what the user asked for, or how far to trust it
+
+# Wording of every note. The kind of a note comes from the reason it is created for, never from
+# these strings.
+REMOVED = "{ticker} removed: {reason}"
+REASON_NO_PRICES = "no prices returned."
+REASON_NO_HISTORY = "no full history: first price on {first}, window starts {start}."
+REASON_MISSING = (
+    "no price on {missing:.1%} of the dates when most of the other assets trade "
+    "(limit {limit:.0%})."
+)
+REASON_NOT_SAVED = "the saved data only covers the example portfolio."
 REJECT_REASON = "only US-dollar assets in this version; other currencies are coming."
+REJECT_TYPE_REASON = (
+    "only stocks, ETFs and crypto quoted in US dollars in this version; indices, futures, "
+    "currency pairs and mutual funds are not supported."
+)
+ACCEPTED_TYPES = ("EQUITY", "ETF", "CRYPTOCURRENCY")  # Yahoo's quote types
+TEXT_LEFT_OUT = (
+    "{dates} left out because at least half of the selected assets did not trade on {them} "
+    "(prices existed for: {names})."
+)
+TEXT_GAPS = "{dates} removed because a price was missing for: {causes}."
+TEXT_NO_USABLE = "No ticker has usable prices for these dates."
+TEXT_ENDS = "Data ends on {last}, before the requested end {end}."
+TEXT_UNCONFIRMED = "Could not confirm that {ticker} is quoted in US dollars."
+TEXT_UNCONFIRMED_TYPE = "Could not confirm that {ticker} is a stock, an ETF or crypto."
+TEXT_UNCONFIRMED_BOTH = (
+    "Could not confirm that {ticker} is a stock, an ETF or crypto quoted in US dollars."
+)
+TEXT_NO_TICKERS = "No tickers were given."
+TEXT_YAHOO_NONE = (
+    "Yahoo Finance returned no prices for these tickers. Check the symbols or try again later."
+)
+TEXT_FALLBACK = "Yahoo Finance did not return prices, so these results come from the saved data."
+TEXT_SAVED_STARTS = "The saved data starts on {first}, after the requested start."
+TEXT_SAVED_ENDS = "The saved data ends on {last}, before the requested start."
 RISK_FREE_PATH = Path(__file__).resolve().parents[2] / "data" / "snapshots" / "risk_free.csv"
 SNAPSHOT_PATH = Path(__file__).resolve().parents[2] / "data" / "snapshots" / "preset_prices.csv"
+
+
+@dataclass
+class Note:
+    kind: str  # INFO or WARNING; the app decides how to show a note by kind only
+    text: str  # the sentence shown on screen
 
 
 @dataclass
@@ -34,7 +77,7 @@ class PriceData:
     start: date
     end: date
     dropped: list[str]  # tickers removed for missing data, with reason in notes
-    notes: list[str]
+    notes: list[Note]
 
 
 @dataclass
@@ -44,65 +87,80 @@ class RiskFreeRate:
     source: str  # "yahoo" or "snapshot"
 
 
+def _dates(n: int) -> str:
+    return f"{n} date" if n == 1 else f"{n} dates"
+
+
+def _removed(ticker: str, reason: str) -> Note:
+    return Note(WARNING, REMOVED.format(ticker=ticker, reason=reason))
+
+
 def clean(
-    raw: pd.DataFrame, tickers: list[str], start: date
-) -> tuple[pd.DataFrame, list[str], list[str]]:
-    """Apply the data quality rules. Returns (prices, dropped, notes)."""
+    raw: pd.DataFrame, tickers: list[str], start: date, unsaved: tuple[str, ...] = ()
+) -> tuple[pd.DataFrame, list[str], list[Note]]:
+    """Apply the data quality rules. Returns (prices, dropped, notes).
+
+    `unsaved` lists tickers that are absent from the saved data, so their lack of prices has
+    that reason instead of "no prices returned".
+    """
     raw = raw.reindex(columns=tickers).sort_index()
     dropped, notes, eligible = [], [], []
     for t in tickers:  # rule 1, and tickers with no prices at all
         first = raw[t].first_valid_index()
         if first is None:
-            reason = "no prices returned"
+            reason = REASON_NOT_SAVED if t in unsaved else REASON_NO_PRICES
         elif first.date() > start + timedelta(days=START_TOLERANCE_DAYS):
-            reason = f"no full history: first price on {first.date()}, window starts {start}"
+            reason = REASON_NO_HISTORY.format(first=first.date(), start=start)
         else:
             eligible.append(t)
             continue
         dropped.append(t)
-        notes.append(f"{t} removed: {reason}.")
+        notes.append(_removed(t, reason))
     calendar = raw.index[raw[eligible].notna().sum(axis=1) * 2 > len(eligible)]
     for t in eligible:  # rule 2, against the reference calendar
         missing = raw[t].loc[calendar].isna().mean()
         if missing > MAX_MISSING_FRACTION:
             dropped.append(t)
-            notes.append(
-                f"{t} removed: no price on {missing:.1%} of the dates when most of the other "
-                f"assets trade (limit {MAX_MISSING_FRACTION:.0%})."
-            )
+            reason = REASON_MISSING.format(missing=missing, limit=MAX_MISSING_FRACTION)
+            notes.append(_removed(t, reason))
     kept = raw[[t for t in eligible if t not in dropped]]
     outside = kept.drop(index=calendar)
     outside = outside.loc[outside.notna().any(axis=1)]
     if len(outside):
         names = ", ".join(outside.columns[outside.notna().any()])
-        notes.append(
-            f"{len(outside)} dates left out because at least half of the selected "
-            f"assets did not trade on them (prices existed for: {names})."
-        )
+        them = "it" if len(outside) == 1 else "them"
+        text = TEXT_LEFT_OUT.format(dates=_dates(len(outside)), them=them, names=names)
+        notes.append(Note(INFO, text))
     kept = kept.loc[calendar]
     complete = kept.dropna()
     if len(complete) < len(kept):
         gaps = kept.isna().sum()
         causes = ", ".join(f"{t} ({n})" for t, n in gaps[gaps > 0].items())
-        notes.append(
-            f"{len(kept) - len(complete)} dates removed because a price was missing for: {causes}."
-        )
+        dates = _dates(len(kept) - len(complete))
+        notes.append(Note(INFO, TEXT_GAPS.format(dates=dates, causes=causes)))
     return complete, dropped, notes
 
 
 def _package(
-    raw: pd.DataFrame, tickers: list[str], start: date, end: date, source: str, notes: list[str]
+    raw: pd.DataFrame,
+    tickers: list[str],
+    start: date,
+    end: date,
+    source: str,
+    notes: list[Note],
+    unsaved: tuple[str, ...] = (),
 ) -> PriceData:
-    prices, dropped, clean_notes = clean(raw, tickers, start)
+    prices, dropped, clean_notes = clean(raw, tickers, start, unsaved)
     notes = notes + clean_notes
     if prices.empty:
-        notes.append("No ticker has usable prices for these dates.")
+        notes.append(Note(WARNING, TEXT_NO_USABLE))
         return PriceData(pd.DataFrame(), source, start, end, dropped, notes)
     prices.index = pd.DatetimeIndex(prices.index).tz_localize(None).normalize().as_unit("ns")
     prices.index.name = "Date"
     prices.columns.name = None
     if prices.index[-1].date() < end - timedelta(days=START_TOLERANCE_DAYS):
-        notes.append(f"Data ends on {prices.index[-1].date()}, before the requested end {end}.")
+        text = TEXT_ENDS.format(last=prices.index[-1].date(), end=end)
+        notes.append(Note(WARNING, text))
     return PriceData(
         prices, source, prices.index[0].date(), prices.index[-1].date(), dropped, notes
     )
@@ -122,14 +180,15 @@ def download_yahoo(tickers: list[str], start: date, end: date) -> pd.DataFrame:
     return raw["Close"]
 
 
-def quote_currencies(tickers: list[str]) -> dict[str, str | None]:
-    """Quote currency of each ticker as reported by Yahoo; None when the lookup fails."""
+def quote_info(tickers: list[str]) -> dict[str, tuple[str | None, str | None]]:
+    """(quote currency, quote type) of each ticker as reported by Yahoo; None when unknown."""
 
-    def one(ticker: str) -> str | None:
+    def one(ticker: str) -> tuple[str | None, str | None]:
         try:
-            return yf.Ticker(ticker).fast_info["currency"]
+            info = yf.Ticker(ticker).fast_info
+            return info["currency"], info["quoteType"]
         except Exception:  # a typo or a network failure: the download rules will report it
-            return None
+            return None, None
 
     with ThreadPoolExecutor(max_workers=10) as pool:
         return dict(zip(tickers, pool.map(one, tickers), strict=True))
@@ -150,20 +209,34 @@ def get_prices(
     only if at least one requested ticker is in the saved data; otherwise the result is empty
     with `source` "yahoo".
 
-    Only US-dollar assets are accepted: a ticker whose Yahoo quote currency is known and is not
-    USD is dropped with a note and never downloaded. If the currency lookup fails for a ticker,
-    it is not rejected on that basis.
+    Only stocks (including ADRs and REITs), ETFs and US-dollar crypto are accepted. A ticker
+    whose Yahoo quote type is known and is not equity, ETF or cryptocurrency (index, future,
+    currency pair, mutual fund and so on), or whose quote currency is known and is not USD, is
+    dropped with one note (the type reason wins if both apply) and never downloaded. If the
+    lookup fails for a ticker, it is not rejected on that basis and a warning says so.
 
     When no ticker survives, `prices` is an empty frame of shape (0, 0), `start` and `end` are
     the requested dates, and `dropped` and `notes` say why. Test `prices.empty`.
     """
     tickers = list(dict.fromkeys(t.strip().upper() for t in tickers if t.strip()))
     if not tickers:
-        return PriceData(pd.DataFrame(), "yahoo", start, end, [], ["No tickers were given."])
+        return PriceData(pd.DataFrame(), "yahoo", start, end, [], [Note(WARNING, TEXT_NO_TICKERS)])
     requested = tickers
-    currencies = {t: (c or "").strip().upper() for t, c in quote_currencies(tickers).items()}
-    rejected = [t for t in tickers if currencies.get(t) not in (None, "", "USD")]
-    reject_notes = [f"{t} removed: {REJECT_REASON}" for t in rejected]
+    clean_info = {
+        t: ((c or "").strip().upper(), (q or "").strip().upper())
+        for t, (c, q) in quote_info(tickers).items()
+    }
+    rejected, reject_notes = [], []
+    for t in tickers:
+        currency, quote_type = clean_info[t]
+        if quote_type and quote_type not in ACCEPTED_TYPES:  # the type is checked first
+            reason = REJECT_TYPE_REASON
+        elif currency and currency != "USD":
+            reason = REJECT_REASON
+        else:
+            continue
+        rejected.append(t)
+        reject_notes.append(_removed(t, reason))
     tickers = [t for t in tickers if t not in rejected]
     if not tickers:
         return PriceData(pd.DataFrame(), "yahoo", start, end, rejected, reject_notes)
@@ -171,12 +244,15 @@ def get_prices(
     removed = set(rejected + result.dropped)
     result.dropped = [t for t in requested if t in removed]
     result.notes = reject_notes + result.notes
-    if result.source == "yahoo":  # the saved data is all USD, so no doubt arises on that path
-        result.notes += [
-            f"Could not confirm that {t} is quoted in US dollars."
-            for t in result.prices.columns
-            if not currencies.get(t)
-        ]
+    if result.source == "yahoo":  # the saved data is all USD stocks, so no doubt arises there
+        for t in result.prices.columns:
+            currency, quote_type = clean_info[t]
+            if not currency and not quote_type:
+                result.notes.append(Note(WARNING, TEXT_UNCONFIRMED_BOTH.format(ticker=t)))
+            elif not currency:
+                result.notes.append(Note(WARNING, TEXT_UNCONFIRMED.format(ticker=t)))
+            elif not quote_type:
+                result.notes.append(Note(WARNING, TEXT_UNCONFIRMED_TYPE.format(ticker=t)))
     return result
 
 
@@ -193,43 +269,35 @@ def _prices_for(
     saved = load_snapshot(start, end, snapshot_path)
     known = [t for t in tickers if t in saved.columns]
     if not known:  # nothing to fall back on: a typo or a ticker outside the example portfolio
-        notes = [
-            "Yahoo Finance returned no prices for these tickers. "
-            "Check the symbols or try again later."
-        ]
-        notes += [f"{t} removed: no prices returned." for t in tickers]
+        notes = [Note(WARNING, TEXT_YAHOO_NONE)]
+        notes += [_removed(t, REASON_NO_PRICES) for t in tickers]
         return PriceData(pd.DataFrame(), "yahoo", start, end, tickers, notes)
 
-    notes = ["Yahoo Finance did not return prices, so these results come from the saved data."]
+    notes = [Note(WARNING, TEXT_FALLBACK)]
     if not saved.empty and saved.index[0].date() > start + timedelta(days=START_TOLERANCE_DAYS):
-        notes.append(
-            f"The saved data starts on {saved.index[0].date()}, after the requested start."
-        )
+        first = saved.index[0].date()
+        notes.append(Note(WARNING, TEXT_SAVED_STARTS.format(first=first)))
     if saved.empty:
         last = pd.read_csv(snapshot_path, index_col=0, parse_dates=True).index[-1].date()
         if last < start:
-            notes.append(f"The saved data ends on {last}, before the requested start.")
-    result = _package(saved, tickers, start, end, "snapshot", notes)
-    result.notes = [
-        n.replace(
-            "removed: no prices returned.",
-            "removed: the saved data only covers the example portfolio.",
-        )
-        if n.split(" ")[0] not in known
-        else n
-        for n in result.notes
-    ]
-    return result
+            notes.append(Note(WARNING, TEXT_SAVED_ENDS.format(last=last)))
+    unsaved = tuple(t for t in tickers if t not in known)
+    return _package(saved, tickers, start, end, "snapshot", notes, unsaved)
+
+
+def _check_rate(rate: float) -> float:
+    if not 0 <= rate < 0.25:
+        raise ValueError(f"implausible risk-free rate {rate}")
+    return rate
 
 
 def download_risk_free() -> RiskFreeRate:
     """Latest close of Yahoo's 13-week Treasury bill yield index (^IRX, quoted in percent)."""
     close = yf.download("^IRX", period="1mo", auto_adjust=True, progress=False)["Close"]["^IRX"]
     close = close.dropna()
-    rate = round(float(close.iloc[-1]) / 100, 5)
-    if not 0 <= rate < 0.25:
-        raise ValueError(f"implausible risk-free rate {rate}")
-    return RiskFreeRate(rate, close.index[-1].date(), "yahoo")
+    return RiskFreeRate(
+        _check_rate(round(float(close.iloc[-1]) / 100, 5)), close.index[-1].date(), "yahoo"
+    )
 
 
 def risk_free_default(path: Path = RISK_FREE_PATH) -> RiskFreeRate:
@@ -238,4 +306,6 @@ def risk_free_default(path: Path = RISK_FREE_PATH) -> RiskFreeRate:
         return download_risk_free()
     except Exception:  # any failure means "use the saved value"
         row = pd.read_csv(path).iloc[0]
-        return RiskFreeRate(float(row["rate"]), date.fromisoformat(row["date"]), "snapshot")
+        return RiskFreeRate(
+            _check_rate(float(row["rate"])), date.fromisoformat(row["date"]), "snapshot"
+        )

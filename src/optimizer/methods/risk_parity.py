@@ -51,8 +51,11 @@ def bounded_minimum(matrix: np.ndarray, cap: float, start: np.ndarray) -> np.nda
 
     Projected Newton: a Newton step on the assets that can still move (an asset at the cap
     whose gradient says "more" stays at the cap), anything that lands above the cap is put
-    back on it, and the step is halved until f goes down enough, which is what makes the
-    iteration converge from any start. At the minimum w_i (M w)_i = 1 for every asset under
+    back on it, and the step is halved until f goes down enough. Convergence from any start
+    is not proven for this version (the textbook proof moves assets within a small band of
+    the cap, this one only assets exactly at it); in practice it converged on every input
+    tried except covariances that are singular to within about one part in a million, where
+    it stops at the iteration limit and raises. At the minimum w_i (M w)_i = 1 for every asset under
     the cap and at most 1 for an asset at the cap.
     """
 

@@ -29,8 +29,9 @@ class InverseVolatility(Optimizer):
         at_cap = capped_tickers(weights, inputs.max_weight)
         if not at_cap or len(at_cap) == len(weights):
             return None
+        held = "it is held" if len(at_cap) == 1 else "they are held"
         return (
-            f"The {percent_down(inputs.max_weight)} cap binds on {', '.join(at_cap)}: they are "
-            "held at the cap and the rest is shared among the other assets in proportion to "
+            f"The {percent_down(inputs.max_weight)} cap binds on {', '.join(at_cap)}: {held} "
+            "at the cap and the rest is shared among the other assets in proportion to "
             "1/volatility."
         )

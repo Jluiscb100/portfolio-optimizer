@@ -9,9 +9,10 @@ from sklearn.covariance import LedoitWolf
 TRADING_DAYS = 252
 MIN_RETURNS = 60  # about three months of daily returns
 MIN_RETURNS_PER_ASSET = 2  # and at least twice as many returns as assets
-# A one-year selection has 249 to 254 daily returns and eleven months at most 234, so
-# 240 separates "a year" from "clearly less than a year" whatever the holidays.
-SHORT_PERIOD_RETURNS = 240
+# Days from the first to the last daily return. One year of dates gives 359 to 365 (stocks
+# lose a few days to weekends and holidays at each end, assets that trade every day give
+# 364 or 365); eleven months gives 336 at most. 350 sits between the two on any calendar.
+SHORT_PERIOD_DAYS = 350
 SHORT_PERIOD_NOTE = "Short period: results are less reliable."
 MIN_VOLATILITY = 1e-5  # annualized (0.001%); below it an asset or a portfolio has no risk
 
@@ -80,8 +81,13 @@ def check_returns(returns: pd.DataFrame) -> None:
 
 
 def short_period_note(returns: pd.DataFrame) -> str | None:
-    """The warning to show when the period is under one year, else None."""
-    return SHORT_PERIOD_NOTE if len(returns) < SHORT_PERIOD_RETURNS else None
+    """The warning to show when the period is under one year, else None.
+
+    The period is measured on the dates of the daily returns (first to last), not on how
+    many there are, so it means the same for stocks and for assets that trade every day.
+    """
+    days = (returns.index[-1] - returns.index[0]).days if len(returns) else 0
+    return SHORT_PERIOD_NOTE if days < SHORT_PERIOD_DAYS else None
 
 
 def build_inputs(

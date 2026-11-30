@@ -12,7 +12,7 @@ from optimizer.estimators import (
     MIN_RETURNS,
     MIN_RETURNS_PER_ASSET,
     MIN_VOLATILITY,
-    SHORT_PERIOD_RETURNS,
+    SHORT_PERIOD_DAYS,
     InputError,
     Inputs,
     asset_statistics,
@@ -366,22 +366,66 @@ def test_build_inputs_volatility_floor_is_the_same_one(snapshot_prices):
 # --- short period warning (owner decision) --------------------------------------------------
 
 
-def test_short_period_note_on_both_sides_of_the_threshold(snapshot_prices):
-    returns = daily_returns(snapshot_prices)
-    assert SHORT_PERIOD_RETURNS == 240
-    assert short_period_note(returns.iloc[-239:]) == "Short period: results are less reliable."
-    assert short_period_note(returns.iloc[-240:]) is None
-    assert short_period_note(returns) is None
-    assert short_period_note(returns.iloc[-60:]) == "Short period: results are less reliable."
+def dated(first, last, freq="B"):
+    """Daily returns (values do not matter) on business days or on every day."""
+    return pd.DataFrame({"A": 0.0}, index=pd.date_range(first, last, freq=freq))
 
 
-def test_short_period_note_one_year_is_not_short_and_eleven_months_is():
-    # Every one-year and every eleven-month window in ten years of trading dates.
+def test_short_period_note_measures_the_dates_not_the_count():
+    note = "Short period: results are less reliable."
+    assert SHORT_PERIOD_DAYS == 350
+    # Both sides of the threshold: 349 and 350 days from the first to the last return.
+    assert short_period_note(dated("2025-01-01", "2025-12-16", "D")) == note
+    assert short_period_note(dated("2025-01-01", "2025-12-17", "D")) is None
+    # An asset that trades every day: nine months is short although it has 273 returns...
+    nine_months = dated("2025-01-01", "2025-09-30", "D")
+    assert len(nine_months) == 273 and short_period_note(nine_months) == note
+    # ...and a full year of stocks that lost twenty dates in the data layer is not short.
+    year = dated("2025-01-02", "2025-12-31")
+    thinned = year.drop(year.index[20:220:10])
+    assert len(thinned) == 240 and short_period_note(thinned) is None
+    assert short_period_note(year.iloc[:0]) == note  # no returns at all
+
+
+@pytest.mark.parametrize("calendar", ["stocks", "every day"])
+def test_short_period_note_one_year_is_not_short_and_eleven_months_is(calendar):
+    # Every fifth calendar day of nine years as the end date; the returns start on the second
+    # price date of the window, as daily_returns gives them.
     dates = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True).index
-    for end in dates[dates >= dates[0] + pd.DateOffset(months=13)][::5]:
-        year = pd.DataFrame(index=dates[(dates >= end - pd.DateOffset(years=1)) & (dates <= end)])
-        months = pd.DataFrame(
-            index=dates[(dates >= end - pd.DateOffset(months=11)) & (dates <= end)]
-        )
-        assert short_period_note(year.iloc[1:]) is None, end  # the first price has no return
-        assert short_period_note(months.iloc[1:]) is not None, end
+    if calendar == "every day":
+        dates = pd.date_range(dates[0], dates[-1])
+    for end in pd.date_range(dates[0] + pd.DateOffset(months=13), dates[-1])[::5]:
+        for back in (pd.DateOffset(years=1), pd.Timedelta(days=364)):
+            window = dates[(dates >= end - back) & (dates <= end)]
+            assert short_period_note(pd.DataFrame(index=window[1:])) is None, end
+        window = dates[(dates >= end - pd.DateOffset(months=11)) & (dates <= end)]
+        assert short_period_note(pd.DataFrame(index=window[1:])) is not None, end
+
+
+def test_short_period_note_on_the_snapshot(snapshot_prices):
+    returns = daily_returns(snapshot_prices)
+    assert short_period_note(returns) is None
+    assert short_period_note(returns.iloc[-240:]) == "Short period: results are less reliable."
+
+
+# --- gaps listed in the review (S5) ----------------------------------------------------------
+
+
+def test_portfolio_result_refuses_a_negative_weight_under_the_cap(hand):
+    inputs, _ = hand
+    inputs.max_weight = 1.5  # so that only the lower bound is broken
+    with pytest.raises(OptimizationError, match="do not add up to 100%"):
+        portfolio_result("x", pd.Series([1.2, -0.2], index=["A", "B"]), inputs)
+
+
+@pytest.mark.parametrize("field", ["rf", "mu", "cov"])
+def test_portfolio_result_refuses_inputs_that_are_not_finite(hand, field):
+    inputs, weights = hand
+    if field == "rf":
+        inputs.rf = np.nan
+    elif field == "mu":
+        inputs.mu.iloc[0] = np.inf
+    else:
+        inputs.cov.iloc[0, 1] = inputs.cov.iloc[1, 0] = np.nan
+    with pytest.raises(OptimizationError, match="undefined"):
+        portfolio_result("x", weights, inputs)

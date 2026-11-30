@@ -27,6 +27,8 @@ These documents are a guide. The orchestrator and the agents may adjust when the
 6. The owner's visual identity (`context/brand-identity.md`); no new colors.
 7. The owner's sign-off gates (Part 1 and Part 6).
 8. The disclosures in `docs/PLAN.md` section 7 are visible in the app (short form in the footer, full text in Methodology): educational only, no liability for use, past performance does not guarantee future results, and the rest.
+9. Git belongs to the orchestrator. Agents never run a git command that changes the working tree, the index, the history or the configuration: for example `add`, `commit`, `checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `rm`, `mv`, `apply`, `merge`, `rebase`, `pull`, `push`, `branch` or `tag`, and nothing through `gh` either. If a file needs restoring or undoing, by any means, the agent stops and tells the orchestrator. Any command that only reads is fine (`status`, `diff`, `log`, `show`, `ls-files`, `check-ignore` and the like); the reviewer needs it for the `context/` check.
+10. Commits and pushes. The orchestrator decides when to commit and push. Conditions every time: the `context/` check passes (nothing under `context/` tracked or staged); lint and tests are green; nothing destructive without the owner's approval (no force push, no history rewrite, no deleting branches or runs). Work that has not passed review goes to a separate branch, never to `main`. `main` only receives reviewed work, because it deploys to the public app.
 
 ## The agent team (starting point; the orchestrator may adapt it)
 
@@ -40,13 +42,13 @@ The main session is the **orchestrator**: it assigns each part, runs the reviewe
 | devops | project setup, dependencies, CI, deploy to Streamlit Community Cloud, README | `.claude/agents/devops.md` |
 | reviewer | independent review; reports, never fixes | `.claude/agents/reviewer.md` |
 
-**Git belongs to the orchestrator.** Agents never run a git command that changes the working tree, the index, the history or the configuration: for example `add`, `commit`, `checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `rm`, `mv`, `apply`, `merge`, `rebase`, `pull`, `push`, `branch` or `tag`, and nothing through `gh` either. If a file needs restoring or undoing, by any means, the agent stops and tells the orchestrator. Any command that only reads is fine (`status`, `diff`, `log`, `show`, `ls-files`, `check-ignore` and the like); the reviewer needs it for the `context/` check.
+**Git belongs to the orchestrator** (hard lines 9 and 10): agents use read-only git only, and each agent file repeats the rule.
 
 **The loop for each part:** assign, build, log evidence in `docs/STATUS.md`, reviewer checks against the part's success criteria and writes `docs/reviews/part-N-*.md`, findings go back to the owner of the file, repeat until PASS.
 
 **Model per task (dynamic).** The orchestrator chooses the model for each task it assigns, not per agent: the strongest available for deciding, planning, judging, deep reviews and ambiguous or high-risk work (the math, confidentiality); a mid-tier model for building what the plan and contracts already specify; the lightest for mechanical tasks (renaming, moving, searching, running commands). Log the choice in `docs/STATUS.md` when it is not the obvious one. Usage limits are real; spend the strongest model where judgment matters.
 
-**Two review levels.** A *change review* for small fixes: only the changed files and what they affect, plus lint, tests and the app starting; heavy checks once and only if relevant. A *full review* when closing a part, before release, or when the orchestrator judges it necessary.
+**Two review levels.** A *change review* for small fixes: only the changed files and what they affect, plus lint, tests and the app starting; heavy checks once and only if relevant. A *full review* when closing a part, before release, or when the orchestrator judges it necessary. Any review of a change that touches what the screen shows includes a fixed step: start a fresh copy of the app and look at it in the browser, because the automated tests cannot see styling. If the reviewer has no browser, the orchestrator does this step before anything goes to `main`.
 
 No backend and no database in v1: the app stores nothing per user. Accounts and saved portfolios are v2 (FastAPI plus Next.js, like the owner's Prelegal project).
 

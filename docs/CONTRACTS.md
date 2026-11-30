@@ -49,7 +49,13 @@ class PriceData:
     start: date                 # first date actually in prices (the requested start if prices is empty)
     end: date                   # last date actually in prices (the requested end if prices is empty)
     dropped: list[str]          # tickers removed (missing data, no full history, not US-dollar), reason in notes
-    notes: list[str]            # plain-English messages the app can show
+    notes: list[Note]           # plain-English messages the app can show
+
+@dataclass
+class Note:
+    kind: str                   # "info" or "warning"; the app decides how to show a note by kind only,
+                                # never by matching its text, so rewording a note cannot change its presentation
+    text: str                   # the sentence shown on screen
 
 # When no ticker survives, prices is an empty frame of shape (0, 0): test prices.empty.
 
@@ -119,6 +125,58 @@ class RiskFreeRate:
     source: str                        # "yahoo" or "snapshot"
 
 def risk_free_default() -> RiskFreeRate: ...   # latest 13-week US Treasury bill yield from Yahoo; saved value if Yahoo fails
+
+@dataclass
+class Frontier:
+    points: pd.DataFrame       # one row per point, lowest volatility first; columns volatility, expected_return, sharpe
+    weights: pd.DataFrame      # same rows as points; one column per asset; rows sum to 1
+    methods: pd.DataFrame      # index = method key (fixed order, solved methods only); columns name, volatility,
+                               # expected_return, sharpe; copied from the RunResult so markers and cards agree
+
+def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = 40) -> Frontier: ...
+# long-only, fully invested, same cap as the methods; from minimum variance to the highest feasible return;
+# raises OptimizationError only if minimum variance itself has no answer
+
+def default_max_weight(n_assets: int) -> float: ...
+# the slider's default cap: the larger of 30% and 1/N plus 5 points, rounded to a whole percent, never above 100%
+
+@dataclass
+class Cloud:
+    points: pd.DataFrame       # one row per random portfolio: volatility, expected_return, sharpe
+    weights: pd.DataFrame      # same rows; one column per asset; rows sum to 1, within the cap
+
+def random_cloud(inputs: Inputs, n_portfolios: int = 5000, seed: int = 0) -> Cloud: ...
+# random long-only capped portfolios evaluated with the same mu and cov; NOT a simulation of returns
+
+@dataclass
+class CapitalMarketLine:
+    points: pd.DataFrame       # index risk_free, tangency, end; columns volatility, expected_return; empty if no line
+    slope: float | None        # the maximum Sharpe ratio
+    reason: str | None         # plain English when there is no line (maximum Sharpe has no answer)
+
+def capital_market_line(inputs, run, frontier, max_volatility=None) -> CapitalMarketLine: ...
+# the stretch from tangency to end would need borrowing: the app draws it as theory
+
+@dataclass
+class TargetRiskRange:
+    lowest: float              # slider minimum
+    fully_invested_from: float # minimum-variance volatility
+    tangency: float | None     # maximum-Sharpe volatility
+    highest: float             # slider maximum
+
+def target_risk_range(frontier: Frontier) -> TargetRiskRange: ...
+
+@dataclass
+class TargetRisk:
+    target: float
+    points: pd.DataFrame       # index with_cash and/or fully_invested; columns volatility, expected_return, sharpe, cash
+    weights: pd.DataFrame      # same rows; one column per asset, shares of the whole; row + cash = 1
+
+def target_risk_portfolio(inputs, run, frontier, target: float) -> TargetRisk: ...
+# long-only, no borrowing; ValueError if the target is outside target_risk_range
+
+def one_sentence_answer(run: RunResult, inputs: Inputs) -> str: ...
+# templates filled with computed values only; always returns one sentence, never raises on failed methods
 ```
 
 `Inputs` lives in `estimators.py`, `PortfolioResult` and `RunResult` in `metrics.py`.

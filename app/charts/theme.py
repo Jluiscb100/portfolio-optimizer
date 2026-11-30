@@ -1,0 +1,89 @@
+"""Brand palette, fonts, the fixed method colors and the Plotly template every chart uses.
+
+Charts call `apply(fig)` (or pass `template=TEMPLATE_NAME`) and draw each method with
+`METHOD_COLORS[key]`. With `st.plotly_chart`, pass `theme=None` so Streamlit does not
+replace this template with its own.
+"""
+
+import plotly.graph_objects as go
+import plotly.io as pio
+
+# Brand palette (context/brand-identity.md, summarized in CLAUDE.md). No other colors.
+VIOLET = "#820AD1"  # brand and actions
+BLUE = "#3A8DF2"  # fill
+BLUE_TEXT = "#1F6FD4"  # blue in text weight
+AQUA = "#0BA376"  # data series
+AQUA_TEXT = "#08805D"  # positive figures in text
+INK = "#1A1A24"
+SECONDARY = "#6B6878"
+BACKGROUND = "#FBFAFC"
+SURFACE = "#FFFFFF"
+LINE = "#E4E1EC"
+LINE_LIGHT = "#F0EEF5"
+ALERT = "#B45309"
+ALERT_BACKGROUND = "#FDF3E7"
+
+HEADING_FONT = "Space Grotesk, Inter, sans-serif"
+BODY_FONT = "Inter, sans-serif"
+
+# One fixed color per method across every chart (docs/CONTRACTS.md).
+METHOD_COLORS = {
+    "equal_weight": SECONDARY,
+    "min_variance": BLUE,
+    "max_sharpe": VIOLET,
+    "risk_parity": AQUA,
+    "inverse_volatility": BLUE_TEXT,
+}
+
+TEMPLATE_NAME = "portfolio"
+
+pio.templates[TEMPLATE_NAME] = go.layout.Template(
+    layout=go.Layout(
+        font=dict(family=BODY_FONT, size=13, color=INK),
+        title=dict(font=dict(family=HEADING_FONT, size=18, color=INK), x=0, xanchor="left"),
+        paper_bgcolor=SURFACE,
+        plot_bgcolor=SURFACE,
+        colorway=list(METHOD_COLORS.values()),
+        margin=dict(l=8, r=8, t=48, b=8),
+        xaxis=dict(
+            showgrid=False,
+            showline=True,
+            linecolor=LINE,
+            ticks="outside",
+            tickcolor=LINE,
+            tickfont=dict(color=SECONDARY),
+            title=dict(font=dict(color=SECONDARY)),
+            zeroline=False,
+        ),
+        yaxis=dict(
+            showgrid=True,
+            gridcolor=LINE_LIGHT,
+            showline=False,
+            tickfont=dict(color=SECONDARY),
+            title=dict(font=dict(color=SECONDARY)),
+            zeroline=False,
+        ),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="left",
+            x=0,
+            font=dict(color=SECONDARY),
+            bgcolor="rgba(0,0,0,0)",
+        ),
+        hoverlabel=dict(
+            bgcolor=SURFACE,
+            bordercolor=LINE,
+            font=dict(family=BODY_FONT, size=13, color=INK),
+        ),
+        hovermode="closest",
+        colorscale=dict(sequential=[[0, SURFACE], [1, VIOLET]]),
+    )
+)
+
+
+def apply(fig: go.Figure) -> go.Figure:
+    """Give a figure the brand template."""
+    fig.update_layout(template=TEMPLATE_NAME)
+    return fig
