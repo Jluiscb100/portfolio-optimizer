@@ -120,6 +120,11 @@ Visible in a short form in the footer, in full in Methodology:
 | Asset types: stocks, ETFs and USD crypto only; indices, futures, currency pairs and mutual funds are rejected with a clear reason | v1 | Owner decision at the Part 6 gate; the app compares investable assets |
 | Default cap follows the number of assets: the larger of 30% and 1/N plus 5 percentage points | v1 | Owner decision; a fixed 30% blocked selections of three assets or fewer |
 | Self-hosted fonts (v1 loads them from Google Fonts) | v2 | Owner decision; fine for v1 |
+| The example loads from the saved prices and the saved T-bill rate, with no Yahoo call on the first view; "Use the latest prices" fetches fresh ones | v1 | First load is a priority for the minimum cut |
+| Saved prices and rate refreshed by hand on the first Monday of each month | v1 | Owner decision |
+| Scheduled refresh job that opens a pull request (never commits to `main`) | v2 | Owner decision |
+| Mixed selections aligned to stock trading days; no asset removed because others trade on more days | v1 | Owner decision: dropping a visitor's stock is a defect |
+| Annualisation by asset type (365 only when every asset is crypto) | on hold | Waiting for the reviewer's numbers |
 | Mexican tickers (.MX), other currencies and Spanish | v2 | Needs currency and calendar handling |
 | Beta, Treynor, systematic vs unique risk, CAPM expected return | v2 | Needs a benchmark index (e.g., S&P 500) |
 | Audit report download in Excel and PDF | v2 | Owner request |

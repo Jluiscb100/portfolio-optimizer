@@ -28,7 +28,7 @@ These documents are a guide. The orchestrator and the agents may adjust when the
 7. The owner's sign-off gates (Part 1 and Part 6).
 8. The disclosures in `docs/PLAN.md` section 7 are visible in the app (short form in the footer, full text in Methodology): educational only, no liability for use, past performance does not guarantee future results, and the rest.
 9. Git belongs to the orchestrator. Agents never run a git command that changes the working tree, the index, the history or the configuration: for example `add`, `commit`, `checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `rm`, `mv`, `apply`, `merge`, `rebase`, `pull`, `push`, `branch` or `tag`, and nothing through `gh` either. If a file needs restoring or undoing, by any means, the agent stops and tells the orchestrator. Any command that only reads is fine (`status`, `diff`, `log`, `show`, `ls-files`, `check-ignore` and the like); the reviewer needs it for the `context/` check.
-10. Commits and pushes. The orchestrator decides when to commit and push. Conditions every time: the `context/` check passes (nothing under `context/` tracked or staged); lint and tests are green; nothing destructive without the owner's approval (no force push, no history rewrite, no deleting branches or runs). Work that has not passed review goes to a separate branch, never to `main`. `main` only receives reviewed work, because it deploys to the public app.
+10. Commits and pushes. The orchestrator decides when to commit and push. Conditions every time: the `context/` check passes (nothing under `context/` tracked or staged) and no private paths or emails are in the files; nothing destructive without the owner's approval (no force push, no history rewrite, no deleting branches or runs). Work that has not passed review goes to a separate branch, never to `main`. `main` only receives reviewed work with lint and tests green, because it deploys to the public app; after each merge to `main` the app is rebooted on Streamlit Community Cloud (its file watcher is off). On a work branch, checkpoints are saved every 30 to 45 minutes or when an agent finishes a step, and red tests are fine there.
 
 ## The agent team (starting point; the orchestrator may adapt it)
 
@@ -97,12 +97,14 @@ If something is missing (copy, a link, an image), use a marked placeholder (lore
 ```
 uv sync --group dev                                      # install with dev tools (plain `uv sync` = runtime only, as on the Cloud)
 uv run streamlit run app/Home.py                         # run the app
+uv run streamlit run app/Home.py --server.fileWatcherType auto   # run it for development: reload on file changes (off by default in the config)
 uv run pytest                                            # tests
 uv run ruff check                                        # lint
 uv run ruff format                                       # format (CI uses --check)
 uv export --no-dev --no-emit-project --no-hashes -o requirements.txt   # after changing dependencies
 uv run python scripts/refresh_snapshot.py                # refresh the saved prices of the example (writes only that file)
 uv run python scripts/refresh_risk_free.py               # refresh the saved T-bill rate (writes only that file)
+# Both refresh scripts are run by hand on the first Monday of each month (v1); the example and the rate slider use the saved files.
 ```
 
 ## Public repo hygiene

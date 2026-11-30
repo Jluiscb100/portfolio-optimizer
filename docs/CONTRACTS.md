@@ -126,6 +126,15 @@ class RiskFreeRate:
 
 def risk_free_default() -> RiskFreeRate: ...   # latest 13-week US Treasury bill yield from Yahoo; saved value if Yahoo fails
 
+def saved_risk_free() -> RiskFreeRate: ...     # the saved rate, range-checked, source "snapshot", no Yahoo call;
+                                               # the app's slider default for every selection
+
+def saved_prices(tickers: list[str], years: int) -> PriceData: ...
+# the last `years` years of the saved prices (end = the file's last date), no Yahoo call; source "snapshot",
+# no notes when complete, same cleaning as the snapshot path of get_prices; ValueError if a ticker is not saved
+# or the file does not reach back far enough. Used for the ready-made example's first view.
+# optimizer.data imports yfinance only when a Yahoo call is made.
+
 @dataclass
 class Frontier:
     points: pd.DataFrame       # one row per point, lowest volatility first; columns volatility, expected_return, sharpe
