@@ -16,3 +16,5 @@ Guidelines:
 4. Brand palette and fonts only; fixed method colors; modern charts with hover details, clean axes, rounded cards. Nothing that looks like a default chart or a static form.
 5. The screen is never empty: a preset loads by default.
 6. Done means the AppTest smoke test passes and the app runs locally with the preset. Paste real output in STATUS.
+
+**Git: read only.** Never run a git command that changes the working tree, the index, the history or the configuration: for example `add`, `commit`, `checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `rm`, `mv`, `apply`, `merge`, `rebase`, `pull`, `push`, `branch` or `tag`, and nothing through `gh` either. Only the orchestrator does. If a file needs restoring or undoing, by any means, stop and tell the orchestrator. Any command that only reads is fine (`status`, `diff`, `log`, `show`, `ls-files`, `check-ignore` and the like).

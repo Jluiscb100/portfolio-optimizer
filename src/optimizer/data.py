@@ -23,6 +23,7 @@ DEFAULT_PRESET = ["AAPL", "MSFT", "JNJ", "JPM", "XOM", "PG", "KO", "WMT", "UNH",
 MAX_MISSING_FRACTION = 0.05
 START_TOLERANCE_DAYS = 7  # covers weekends and holidays at the start of the window
 REJECT_REASON = "only US-dollar assets in this version; other currencies are coming."
+RISK_FREE_PATH = Path(__file__).resolve().parents[2] / "data" / "snapshots" / "risk_free.csv"
 SNAPSHOT_PATH = Path(__file__).resolve().parents[2] / "data" / "snapshots" / "preset_prices.csv"
 
 
@@ -34,6 +35,13 @@ class PriceData:
     end: date
     dropped: list[str]  # tickers removed for missing data, with reason in notes
     notes: list[str]
+
+
+@dataclass
+class RiskFreeRate:
+    rate: float  # annual, as a decimal (0.0415 means 4.15%)
+    as_of: date  # date of the quote
+    source: str  # "yahoo" or "snapshot"
 
 
 def clean(
@@ -212,3 +220,22 @@ def _prices_for(
         for n in result.notes
     ]
     return result
+
+
+def download_risk_free() -> RiskFreeRate:
+    """Latest close of Yahoo's 13-week Treasury bill yield index (^IRX, quoted in percent)."""
+    close = yf.download("^IRX", period="1mo", auto_adjust=True, progress=False)["Close"]["^IRX"]
+    close = close.dropna()
+    rate = round(float(close.iloc[-1]) / 100, 5)
+    if not 0 <= rate < 0.25:
+        raise ValueError(f"implausible risk-free rate {rate}")
+    return RiskFreeRate(rate, close.index[-1].date(), "yahoo")
+
+
+def risk_free_default(path: Path = RISK_FREE_PATH) -> RiskFreeRate:
+    """Default risk-free rate with its date: Yahoo's 3-month T-bill yield, else the saved value."""
+    try:
+        return download_risk_free()
+    except Exception:  # any failure means "use the saved value"
+        row = pd.read_csv(path).iloc[0]
+        return RiskFreeRate(float(row["rate"]), date.fromisoformat(row["date"]), "snapshot")

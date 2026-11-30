@@ -1,18 +1,27 @@
 """Risk parity (equal risk contribution): every asset adds the same share of portfolio risk.
 
-Both cases solve the same convex problem, so the answer is unique whatever the signs of the
-correlations:
+For a level lambda, take the weights that
 
     minimize 0.5 w' Sigma w - lambda * sum(ln w_i)   subject to 0 < w_i <= cap,
 
-with lambda chosen so that the weights sum to 1. At the solution every asset under the cap has
-the same risk contribution w_i (Sigma w)_i = lambda, and an asset held at the cap has less.
-Without a binding cap that is equal risk contribution for all.
+and choose lambda so that the weights sum to 1. For a given lambda this problem is convex and
+has one solution. In it every asset under the cap has the same risk contribution
+w_i (Sigma w)_i = lambda, and an asset held at the cap has less.
+
+What is established about the answer:
+- Without the cap it is the equal-risk-contribution portfolio, which exists and is unique for
+  any positive-definite covariance. If that portfolio respects the cap, it is what is returned.
+- With a binding cap and no negative covariance, the sum of the weights grows with lambda, so
+  there is exactly one lambda and one answer.
+- With a binding cap and negative covariances the sum does not always grow with lambda, so
+  uniqueness is not proven. What is returned still has the property above (equal contributions
+  under the cap, less at the cap); no input with several such answers under a binding cap is
+  known.
 """
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import brentq, minimize
+from scipy.optimize import brentq
 
 from optimizer.constraints import (
     TOLERANCE,
@@ -26,8 +35,7 @@ from optimizer.methods.base import OptimizationError, Optimizer
 
 NEWTON_TOLERANCE = 1e-10
 NEWTON_MAX_ITERATIONS = 500
-SMALLEST_WEIGHT = 1e-12  # the logarithm needs weights above zero
-FTOLS = (1e-14, 1e-12, 1e-10)  # tightest first; looser only if SLSQP cannot reach it
+MAX_HALVINGS = 60
 MAX_BRACKET_STEPS = 200
 NO_ANSWER = "Risk parity could not be solved for these assets and settings."
 
@@ -38,71 +46,89 @@ def risk_shares(w: np.ndarray, cov: np.ndarray) -> np.ndarray:
     return w * marginal / (w @ marginal)
 
 
-def equal_contribution_weights(cov: np.ndarray) -> np.ndarray:
-    """The long-only portfolio whose assets all contribute the same risk, ignoring the cap.
+def bounded_minimum(matrix: np.ndarray, cap: float, start: np.ndarray) -> np.ndarray:
+    """Minimize f(w) = 0.5 w' M w - sum(ln w_i) over 0 < w_i <= cap, starting from `start`.
 
-    Minimizes 0.5 y' Sigma y - sum(ln y_i) over y > 0. At the minimum y_i (Sigma y)_i = 1 for
-    every asset, so w = y / sum(y) has equal risk contributions. The minimum exists and is
-    unique for any positive-definite covariance. Solved with damped Newton steps: the step is
-    divided by 1 + its Newton decrement, which keeps y positive and always converges for a
-    function of this kind (quadratic plus logarithmic barrier).
+    Projected Newton: a Newton step on the assets that can still move (an asset at the cap
+    whose gradient says "more" stays at the cap), anything that lands above the cap is put
+    back on it, and the step is halved until f goes down enough, which is what makes the
+    iteration converge from any start. At the minimum w_i (M w)_i = 1 for every asset under
+    the cap and at most 1 for an asset at the cap.
     """
-    scaled = cov / np.mean(np.diag(cov))
-    y = 1 / np.sqrt(np.diag(scaled))  # exact when the assets are uncorrelated
+
+    def value(w):
+        return 0.5 * w @ matrix @ w - np.log(w).sum()
+
+    w = start.copy()
     for _ in range(NEWTON_MAX_ITERATIONS):
-        gradient = scaled @ y - 1 / y
+        gradient = matrix @ w - 1 / w
+        moving = (w < cap) | (gradient > 0)
+        hessian = matrix[np.ix_(moving, moving)] + np.diag(1 / w[moving] ** 2)
+        step = np.zeros(len(w))
         try:
-            step = np.linalg.solve(scaled + np.diag(1 / y**2), -gradient)
+            step[moving] = np.linalg.solve(hessian, -gradient[moving])
         except np.linalg.LinAlgError:
             break
-        decrement = np.sqrt(-gradient @ step)
-        if not np.isfinite(decrement):
+        decrease = -gradient @ step  # the squared Newton decrement
+        if not np.isfinite(decrease):
             break
-        if decrement < NEWTON_TOLERANCE:
-            return y / y.sum()
-        y = y + step / (1 + decrement)
+        if decrease < NEWTON_TOLERANCE**2:
+            return w
+        current = value(w)
+        rounding = 1e-12 * (1 + abs(current))  # differences below this are not measurable
+        for halvings in range(MAX_HALVINGS):
+            size = 0.5**halvings
+            trial = np.minimum(w + size * step, cap)
+            if trial.min() > 0 and value(trial) <= current - 1e-4 * size * decrease + rounding:
+                break
+        else:
+            break
+        w = trial
     raise OptimizationError(NO_ANSWER, detail="Newton iteration did not converge")
 
 
-def capped_contribution_weights(cov: np.ndarray, cap: float, free: np.ndarray) -> np.ndarray:
-    """The same problem with weights limited to the cap; `free` is the answer without the cap.
+def equal_contribution_weights(cov: np.ndarray) -> np.ndarray:
+    """The long-only portfolio whose assets all contribute the same risk, ignoring the cap.
 
-    For a given lambda the bounded problem is convex and scipy SLSQP solves it; a larger lambda
-    gives larger weights, so lambda is found by bisection (Brent) on "the weights sum to 1".
+    Without a cap the level lambda only rescales the solution, so any level will do: solve at
+    lambda = 1, where y_i (Sigma y)_i = 1 for every asset, and normalize.
+    """
+    scaled = cov / np.mean(np.diag(cov))
+    y = bounded_minimum(scaled, np.inf, 1 / np.sqrt(np.diag(scaled)))
+    return y / y.sum()
+
+
+def capped_contribution_weights(cov: np.ndarray, cap: float, free: np.ndarray) -> np.ndarray:
+    """The weights when the cap binds; `free` is the answer without the cap.
+
+    Each level lambda gives one set of weights (`bounded_minimum`); the level at which they sum
+    to 1 is found with Brent's root search, each solve starting from the previous one.
     """
     n = len(cov)
     if n * cap <= 1 + TOLERANCE:  # the cap is 1/N: every asset is at the cap
         return np.full(n, 1 / n)
     scaled = cov / np.mean(np.diag(cov))
-    box = [(SMALLEST_WEIGHT, cap)] * n
-    start = np.minimum(free, cap)
+    w = np.minimum(free, cap)
 
-    def weights_for(budget):
-        for ftol in FTOLS:
-            result = minimize(
-                lambda w: (0.5 * w @ scaled @ w) / budget - np.log(w).sum(),
-                start,
-                jac=lambda w: scaled @ w / budget - 1 / w,
-                method="SLSQP",
-                bounds=box,
-                options={"ftol": ftol, "maxiter": 1000},
-            )
-            if result.success and np.all(np.isfinite(result.x)):
-                return np.clip(result.x, SMALLEST_WEIGHT, cap)
-        raise OptimizationError(NO_ANSWER, detail=f"SLSQP: {result.message}")
+    def left_over(level):
+        nonlocal w
+        w = bounded_minimum(scaled / level, cap, w)
+        return w.sum() - 1
 
-    def left_over(budget):
-        return weights_for(budget).sum() - 1
-
-    low = high = np.mean(free * (scaled @ free))  # lambda of the answer without the cap
+    # Walk the level up or down from the level of the answer without the cap, by factors of
+    # two, until the sum of the weights crosses 1; the root is between the last two levels.
+    level = np.mean(free * (scaled @ free))
+    upwards = left_over(level) < 0
     for _ in range(MAX_BRACKET_STEPS):
-        if left_over(low) <= 0 <= left_over(high):
+        following = level * 2 if upwards else level / 2
+        if (left_over(following) >= 0) == upwards:
             break
-        low, high = low / 2, high * 2
+        level = following
     else:
-        raise OptimizationError(NO_ANSWER, detail="no lambda bracket for the budget")
-    budget = brentq(left_over, low, high, xtol=1e-300, rtol=1e-14)
-    return cap_and_renormalize(weights_for(budget), cap)
+        raise OptimizationError(NO_ANSWER, detail="no bracket for the level lambda")
+    low, high = sorted([level, following])
+    left_over(brentq(left_over, low, high, xtol=1e-300, rtol=1e-14))
+    return cap_and_renormalize(w, cap)
 
 
 def share_text(share: float) -> str:

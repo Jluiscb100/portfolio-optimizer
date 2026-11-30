@@ -9,7 +9,11 @@ from sklearn.covariance import LedoitWolf
 TRADING_DAYS = 252
 MIN_RETURNS = 60  # about three months of daily returns
 MIN_RETURNS_PER_ASSET = 2  # and at least twice as many returns as assets
-MIN_DAILY_VOLATILITY = 1e-8  # below this an asset's returns do not vary: volatility is zero
+# A one-year selection has 249 to 254 daily returns and eleven months at most 234, so
+# 240 separates "a year" from "clearly less than a year" whatever the holidays.
+SHORT_PERIOD_RETURNS = 240
+SHORT_PERIOD_NOTE = "Short period: results are less reliable."
+MIN_VOLATILITY = 1e-5  # annualized (0.001%); below it an asset or a portfolio has no risk
 
 
 @dataclass
@@ -66,12 +70,18 @@ def check_returns(returns: pd.DataFrame) -> None:
             f"{needed} daily returns are needed for {n_assets} "
             f"asset{'' if n_assets == 1 else 's'}. Choose a longer period."
         )
-    flat = list(returns.columns[returns.std(ddof=1) < MIN_DAILY_VOLATILITY])
+    volatility = returns.std(ddof=1) * np.sqrt(TRADING_DAYS)
+    flat = list(returns.columns[volatility < MIN_VOLATILITY])
     if flat:
         raise InputError(
             f"No day-to-day price variation for {', '.join(flat)} in this period: an asset "
             "with zero volatility cannot be used. Remove it or choose another period."
         )
+
+
+def short_period_note(returns: pd.DataFrame) -> str | None:
+    """The warning to show when the period is under one year, else None."""
+    return SHORT_PERIOD_NOTE if len(returns) < SHORT_PERIOD_RETURNS else None
 
 
 def build_inputs(

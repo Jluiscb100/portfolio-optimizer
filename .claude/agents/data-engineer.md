@@ -15,3 +15,5 @@ Guidelines:
 3. Data quality: drop tickers with too much missing data and say which and why; never fill gaps silently.
 4. Tests never touch the network: they use the fixture.
 5. Done means tests pass offline and the preset loads from Yahoo and from the snapshot with the same shape. Paste real output in STATUS.
+
+**Git: read only.** Never run a git command that changes the working tree, the index, the history or the configuration: for example `add`, `commit`, `checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `rm`, `mv`, `apply`, `merge`, `rebase`, `pull`, `push`, `branch` or `tag`, and nothing through `gh` either. Only the orchestrator does. If a file needs restoring or undoing, by any means, stop and tell the orchestrator. Any command that only reads is fine (`status`, `diff`, `log`, `show`, `ls-files`, `check-ignore` and the like).

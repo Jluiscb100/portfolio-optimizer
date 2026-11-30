@@ -14,7 +14,7 @@ from optimizer.constraints import (
     percent_up,
 )
 from optimizer.data import SNAPSHOT_PATH
-from optimizer.estimators import Inputs, daily_returns
+from optimizer.estimators import Inputs, build_inputs, daily_returns
 from optimizer.methods import (
     METHODS,
     EqualWeight,
@@ -365,8 +365,8 @@ def test_run_all_reports_solver_failures_and_keeps_the_other_methods(monkeypatch
         return OptimizeResult(x=np.asarray(x0), success=False, message="Iteration limit reached")
 
     monkeypatch.setattr(solver, "minimize", failing)
-    monkeypatch.setattr(risk_parity, "minimize", failing)
-    run = run_all(make_inputs(cap=0.2))  # a cap that binds for risk parity
+    monkeypatch.setattr(risk_parity, "NEWTON_MAX_ITERATIONS", 1)
+    run = run_all(make_inputs(cap=0.2))
     assert [r.key for r in run.results] == ["equal_weight", "inverse_volatility"]
     assert list(run.failures) == ["min_variance", "max_sharpe", "risk_parity"]
     for reason in run.failures.values():
@@ -374,17 +374,30 @@ def test_run_all_reports_solver_failures_and_keeps_the_other_methods(monkeypatch
         assert reason.endswith("for these assets and settings.")
 
 
-def test_risk_parity_solver_failure_raises_instead_of_returning_weights(monkeypatch):
-    def failing(fun, x0, **kwargs):
-        return OptimizeResult(x=np.asarray(x0), success=False, message="Iteration limit reached")
-
-    monkeypatch.setattr(risk_parity, "minimize", failing)
+@pytest.mark.parametrize("cap", [1.0, 0.2])
+@pytest.mark.parametrize("constant", ["NEWTON_MAX_ITERATIONS", "MAX_HALVINGS"])
+def test_risk_parity_that_does_not_converge_raises_instead_of_returning_weights(
+    cap, constant, monkeypatch
+):
+    monkeypatch.setattr(risk_parity, constant, 1 if constant == "NEWTON_MAX_ITERATIONS" else 0)
     with pytest.raises(OptimizationError) as caught:
-        RiskParity().weights(make_inputs(cap=0.2))
+        RiskParity().weights(make_inputs(cap=cap))
     assert str(caught.value) == "Risk parity could not be solved for these assets and settings."
-    assert caught.value.detail == "SLSQP: Iteration limit reached"
-    # Without a binding cap risk parity does not use the solver at all.
-    assert abs(RiskParity().weights(make_inputs()).sum() - 1) < TOL
+    assert caught.value.detail == "Newton iteration did not converge"
+
+
+def test_risk_parity_survives_a_far_start_and_a_step_that_overshoots():
+    # Full Newton steps from these starts leave the box or raise the objective; the halving
+    # has to bring them back. The answer is checked through its optimality conditions.
+    cov = make_inputs(n=8, seed=5).cov.to_numpy()
+    matrix = cov / np.mean(np.diag(cov)) / 1e-3
+    for start in (np.full(8, 0.3), np.full(8, 1e-6), np.linspace(1e-4, 0.3, 8)):
+        w = risk_parity.bounded_minimum(matrix, 0.3, start)
+        contribution = w * (matrix @ w)
+        under = w < 0.3
+        assert w.min() > 0 and w.max() <= 0.3
+        assert np.allclose(contribution[under], 1, atol=1e-8)
+        assert (contribution[~under] <= 1 + 1e-8).all()
 
 
 def test_risk_parity_refuses_a_covariance_it_cannot_solve():
@@ -649,3 +662,41 @@ def test_risk_parity_mixed_sign_correlations_with_a_cap(n, seed, fraction):
         assert np.allclose(w, capped_by_coordinate_descent(inputs.cov, cap), atol=1e-6)
         assert "cannot be equal" in note and "-0.0%" not in note
         assert f"instead of {1 / n:.1%} each" in note
+
+
+# --- a very calm asset next to stocks (change review N1) ------------------------------------
+
+
+def calm_asset_inputs(stocks, daily_volatility, cap):
+    """Snapshot stocks plus an asset that barely moves, like a Treasury-bill fund."""
+    prices = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True).iloc[-1255:]
+    noise = np.random.default_rng(1).normal(0, 1, len(prices))
+    calm = np.cumprod(1 + 0.0001 + daily_volatility * noise)
+    return build_inputs(prices[stocks].assign(CALM=calm), 0.04, cap)
+
+
+PRESET_ORDER = ["AAPL", "HD", "JNJ", "JPM", "KO", "MSFT", "PG", "UNH", "WMT", "XOM"]
+
+
+def test_risk_parity_ten_stocks_and_a_calm_asset_at_a_30_percent_cap():
+    # Daily volatility 0.02%, about 0.3% a year. The review's figures, to the 0.1% it printed.
+    inputs = calm_asset_inputs(PRESET_ORDER, 2e-4, 0.30)
+    w = RiskParity().weights(inputs)
+    assert w["CALM"] == pytest.approx(0.30, abs=1e-9)
+    expected = [0.052, 0.057, 0.090, 0.064, 0.084, 0.064, 0.078, 0.060, 0.070, 0.081]
+    assert np.allclose(w[PRESET_ORDER], expected, atol=6e-4)
+    assert_capped_risk_parity(w, inputs.cov, 0.30)
+    shares = risk_contribution(w, inputs.cov)
+    assert np.allclose(shares[PRESET_ORDER], shares["AAPL"], rtol=1e-5)
+    assert "in CALM, above the 30% cap" in RiskParity().note(w, inputs)
+
+
+@pytest.mark.parametrize("stocks", [["AAPL", "MSFT", "KO"], PRESET_ORDER], ids=["3", "10"])
+@pytest.mark.parametrize("daily_volatility", [5e-4, 2e-4, 1e-4, 3e-5, 1e-5])
+@pytest.mark.parametrize("cap", [0.30, 0.50, 0.75])
+def test_risk_parity_with_a_cap_and_a_very_calm_asset(stocks, daily_volatility, cap):
+    inputs = calm_asset_inputs(stocks, daily_volatility, cap)
+    w = RiskParity().weights(inputs)
+    assert w["CALM"] == pytest.approx(cap, abs=1e-9)
+    assert_capped_risk_parity(w, inputs.cov, cap)
+    assert np.allclose(w, capped_by_coordinate_descent(inputs.cov, cap), atol=1e-6)

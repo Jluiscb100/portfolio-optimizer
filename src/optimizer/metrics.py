@@ -6,10 +6,14 @@ import numpy as np
 import pandas as pd
 
 from optimizer.constraints import require_feasible
-from optimizer.estimators import Inputs
+from optimizer.estimators import MIN_VOLATILITY, Inputs
 from optimizer.methods import METHODS, OptimizationError
 
 VALIDITY_TOLERANCE = 1e-8  # on the sum of the weights and on the bounds
+INVALID_WEIGHTS = (
+    "This method returned weights that do not add up to 100% within the allowed limits, so "
+    "they are not shown."
+)
 UNDEFINED_RESULT = (
     "This method has no valid result for these assets: one of its numbers came out undefined "
     "(for example, a division by a volatility of zero)."
@@ -65,40 +69,40 @@ def portfolio_result(
     """Every metric for one set of weights, from the same mu and cov.
 
     The weights are matched to the inputs by label (ValueError if the assets differ) and are
-    returned in the order of inputs.mu.
+    returned in the order of inputs.mu. Every result is checked here, whoever asks for it:
+    OptimizationError if the weights are not a portfolio (finite, summing to 1, within 0 and
+    the cap) or if a metric is undefined (portfolio volatility below MIN_VOLATILITY, or any
+    number that is not finite). So a PortfolioResult never holds NaN, inf or an absurd Sharpe.
     """
     weights = aligned(weights, inputs.mu.index)
     w = weights.to_numpy()
-    expected_return = w @ inputs.mu.to_numpy()
-    volatility = np.sqrt(w @ inputs.cov.to_numpy() @ w)
-    with np.errstate(divide="ignore", invalid="ignore"):  # zero volatility: not finite
-        sharpe = (expected_return - inputs.rf) / volatility
-    return PortfolioResult(
+    cap = min(inputs.max_weight, 1.0)
+    if not (
+        np.isfinite(w).all()
+        and abs(w.sum() - 1) <= VALIDITY_TOLERANCE
+        and w.min() >= -VALIDITY_TOLERANCE
+        and w.max() <= cap + VALIDITY_TOLERANCE
+    ):
+        raise OptimizationError(INVALID_WEIGHTS)
+    expected_return = float(w @ inputs.mu.to_numpy())
+    volatility = float(np.sqrt(w @ inputs.cov.to_numpy() @ w))
+    if not (np.isfinite(expected_return) and volatility >= MIN_VOLATILITY):
+        raise OptimizationError(UNDEFINED_RESULT)
+    result = PortfolioResult(
         key=key,
         weights=weights,
-        expected_return=float(expected_return),
-        volatility=float(volatility),
-        sharpe=float(sharpe),
+        expected_return=expected_return,
+        volatility=volatility,
+        sharpe=(expected_return - inputs.rf) / volatility,
         effective_n=float(1 / np.sum(w**2)),
         max_weight=float(w.max()),
         top3_weight=float(np.sort(w)[-3:].sum()),
         risk_contribution=risk_contribution(weights, inputs.cov),
         note=note,
     )
-
-
-def is_valid(result: PortfolioResult, max_weight: float) -> bool:
-    """Every number is finite and the weights sum to 1 within 0 and the cap."""
-    w = result.weights.to_numpy()
-    numbers = [result.expected_return, result.volatility, result.sharpe, result.effective_n]
-    return bool(
-        np.isfinite(numbers).all()
-        and np.isfinite(w).all()
-        and np.isfinite(result.risk_contribution.to_numpy()).all()
-        and abs(w.sum() - 1) <= VALIDITY_TOLERANCE
-        and w.min() >= -VALIDITY_TOLERANCE
-        and w.max() <= min(max_weight, 1.0) + VALIDITY_TOLERANCE
-    )
+    if not (np.isfinite(result.sharpe) and np.isfinite(result.risk_contribution).all()):
+        raise OptimizationError(UNDEFINED_RESULT)
+    return result
 
 
 def run_all(inputs: Inputs) -> RunResult:
@@ -106,8 +110,8 @@ def run_all(inputs: Inputs) -> RunResult:
 
     Raises InfeasibleCapError when the cap is below 1/N (check it first with
     constraints.check_cap). A method that cannot be solved, or whose result is not a valid
-    portfolio of finite numbers, is left out of `results` and its plain-English reason is in
-    `failures`; the other methods are still returned.
+    portfolio (see portfolio_result), is left out of `results` and its plain-English reason is
+    in `failures`; the other methods are still returned.
     """
     require_feasible(len(inputs.mu), inputs.max_weight)
     results = []
@@ -115,8 +119,6 @@ def run_all(inputs: Inputs) -> RunResult:
     for method in METHODS:
         try:
             result = portfolio_result(method.key, method.weights(inputs), inputs)
-            if not is_valid(result, inputs.max_weight):
-                raise OptimizationError(UNDEFINED_RESULT)
             result.note = method.note(result.weights, inputs)
         except OptimizationError as error:
             failures[method.key] = str(error)

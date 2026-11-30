@@ -40,6 +40,8 @@ The main session is the **orchestrator**: it assigns each part, runs the reviewe
 | devops | project setup, dependencies, CI, deploy to Streamlit Community Cloud, README | `.claude/agents/devops.md` |
 | reviewer | independent review; reports, never fixes | `.claude/agents/reviewer.md` |
 
+**Git belongs to the orchestrator.** Agents never run a git command that changes the working tree, the index, the history or the configuration: for example `add`, `commit`, `checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `rm`, `mv`, `apply`, `merge`, `rebase`, `pull`, `push`, `branch` or `tag`, and nothing through `gh` either. If a file needs restoring or undoing, by any means, the agent stops and tells the orchestrator. Any command that only reads is fine (`status`, `diff`, `log`, `show`, `ls-files`, `check-ignore` and the like); the reviewer needs it for the `context/` check.
+
 **The loop for each part:** assign, build, log evidence in `docs/STATUS.md`, reviewer checks against the part's success criteria and writes `docs/reviews/part-N-*.md`, findings go back to the owner of the file, repeat until PASS.
 
 **Model per task (dynamic).** The orchestrator chooses the model for each task it assigns, not per agent: the strongest available for deciding, planning, judging, deep reviews and ambiguous or high-risk work (the math, confidentiality); a mid-tier model for building what the plan and contracts already specify; the lightest for mechanical tasks (renaming, moving, searching, running commands). Log the choice in `docs/STATUS.md` when it is not the obvious one. Usage limits are real; spend the strongest model where judgment matters.
@@ -69,7 +71,7 @@ No backend and no database in v1: the app stores nothing per user. Accounts and 
 
 ## Design system
 
-Summary of `context/brand-identity.md` (full rules there; it wins if they disagree). Light mode. Violet `#820AD1` brand and actions, blue `#3A8DF2` fill and `#1F6FD4` text, aqua `#0BA376` data and `#08805D` text, ink `#1A1A24`, secondary `#6B6878`, background `#FBFAFC`, surface `#FFFFFF`, lines `#E4E1EC` / `#F0EEF5`, alert `#B45309` on `#FDF3E7`. Fonts: Space Grotesk for headings and key figures, Inter for text, tabular figures. Each method has one fixed color across every chart (`docs/CONTRACTS.md`). Modern and visual: rounded cards, clean axes, hover details. Never a default-looking chart or a static form. **Body paragraphs are justified** (the owner's preference: it reads as more orderly), with hyphenation on (`hyphens: auto`, page language declared) to avoid gaps; headings and short labels align left, center or right as the layout needs. In Streamlit, apply it through the app's CSS for markdown paragraphs.
+Summary of `context/brand-identity.md` (full rules there; it wins if they disagree). Light mode. Violet `#820AD1` brand and actions, blue `#3A8DF2` fill and `#1F6FD4` text, aqua `#0BA376` data and `#08805D` text, ink `#1A1A24`, secondary `#6B6878`, background `#FBFAFC`, surface `#FFFFFF`, lines `#E4E1EC` / `#F0EEF5`, alert `#B45309` on `#FDF3E7`. Fonts: Space Grotesk for headings and key figures, Inter for text, tabular figures. Each method has one fixed color across every chart (`docs/CONTRACTS.md`). Modern and visual: rounded cards, clean axes, hover details. Never a default-looking chart or a static form. **Body paragraphs are justified** (the owner's preference: it reads as more orderly), with hyphenation on (`hyphens: auto`, page language declared) to avoid gaps; headings and short labels align left, center or right as the layout needs. **Exception: text in cards and other narrow columns (roughly under 45 characters per line) aligns left,** because justification leaves wide gaps there. In Streamlit, apply it through the app's CSS for markdown paragraphs.
 
 ## Coding standards
 
@@ -97,6 +99,8 @@ uv run pytest                                            # tests
 uv run ruff check                                        # lint
 uv run ruff format                                       # format (CI uses --check)
 uv export --no-dev --no-emit-project --no-hashes -o requirements.txt   # after changing dependencies
+uv run python scripts/refresh_snapshot.py                # refresh the saved prices of the example (writes only that file)
+uv run python scripts/refresh_risk_free.py               # refresh the saved T-bill rate (writes only that file)
 ```
 
 ## Public repo hygiene

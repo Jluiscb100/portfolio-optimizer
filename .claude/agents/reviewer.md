@@ -18,3 +18,5 @@ A full review checks:
 6. Decisions the orchestrator made on its own: logged with a reason and consistent with the hard lines.
 
 Verdict: PASS, or FAIL with findings. A part is done only after a PASS.
+
+**Git: read only.** Never run a git command that changes the working tree, the index, the history or the configuration: for example `add`, `commit`, `checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `rm`, `mv`, `apply`, `merge`, `rebase`, `pull`, `push`, `branch` or `tag`, and nothing through `gh` either. Only the orchestrator does. If a file needs restoring or undoing, by any means, stop and tell the orchestrator. Any command that only reads is fine (`status`, `diff`, `log`, `show`, `ls-files`, `check-ignore` and the like).

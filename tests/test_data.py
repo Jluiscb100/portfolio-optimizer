@@ -1,4 +1,5 @@
 import ast
+import importlib.util
 from datetime import date
 from pathlib import Path
 
@@ -463,3 +464,88 @@ def test_u2_dropped_is_in_request_order(monkeypatch, fixture_prices):
     monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[["AAPL"]])
     result = get_prices(["ZZZZ", "KO", "AAPL", "YYYY"], START, END)
     assert result.dropped == ["ZZZZ", "KO", "YYYY"]
+
+
+def irx_frame(values):
+    idx = pd.bdate_range("2026-11-16", periods=len(values))
+    cols = pd.MultiIndex.from_tuples([("Close", "^IRX")])
+    return pd.DataFrame(values, index=idx, columns=cols)
+
+
+@pytest.fixture
+def rf_file(tmp_path):
+    path = tmp_path / "risk_free.csv"
+    path.write_text("date,rate\n2026-01-02,0.04000\n")
+    return path
+
+
+def test_rf_yahoo_percent_converted_to_decimal(monkeypatch, rf_file):
+    monkeypatch.setattr(data.yf, "download", lambda *a, **k: irx_frame([4.1, 4.153]))
+    rf = data.risk_free_default(rf_file)
+    assert rf.rate == pytest.approx(0.04153)
+    assert rf.as_of == date(2026, 11, 17) and rf.source == "yahoo"
+
+
+def test_rf_nan_last_row_uses_previous_value(monkeypatch, rf_file):
+    monkeypatch.setattr(data.yf, "download", lambda *a, **k: irx_frame([4.1, np.nan]))
+    rf = data.risk_free_default(rf_file)
+    assert rf.rate == pytest.approx(0.041) and rf.as_of == date(2026, 11, 16)
+
+
+@pytest.mark.parametrize("frame", [pd.DataFrame(), irx_frame([np.nan, np.nan]), irx_frame([-50.0])])
+def test_rf_unusable_download_falls_back_to_saved_value(monkeypatch, rf_file, frame):
+    monkeypatch.setattr(data.yf, "download", lambda *a, **k: frame)
+    rf = data.risk_free_default(rf_file)
+    assert (rf.rate, rf.as_of, rf.source) == (0.04, date(2026, 1, 2), "snapshot")
+
+
+def test_rf_download_error_falls_back(monkeypatch, rf_file):
+    def boom(*a, **k):
+        raise ConnectionError("down")
+
+    monkeypatch.setattr(data.yf, "download", boom)
+    assert data.risk_free_default(rf_file).source == "snapshot"
+
+
+def test_rf_committed_snapshot_is_plausible():
+    row = pd.read_csv(data.RISK_FREE_PATH).iloc[0]
+    assert 0 <= row["rate"] < 0.25 and date.fromisoformat(row["date"]).year >= 2026
+
+
+def load_script(name):
+    path = Path(__file__).parents[1] / "scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_refresh_scripts_write_only_their_own_file(monkeypatch, tmp_path):
+    prices_file, rate_file = tmp_path / "preset_prices.csv", tmp_path / "risk_free.csv"
+    prices_script, rate_script = load_script("refresh_snapshot"), load_script("refresh_risk_free")
+
+    monkeypatch.setattr(data.yf, "download", lambda *a, **k: irx_frame([4.1, 4.153]))
+    rate_script.refresh(rate_file)
+    assert rate_file.read_text() == "date,rate\n2026-11-17,0.04153\n"
+    assert not prices_file.exists()
+
+    rate_file.unlink()
+    idx = pd.bdate_range("2016-12-01", periods=2500)
+    frame = pd.DataFrame(100.0, index=idx, columns=data.DEFAULT_PRESET)
+    monkeypatch.setattr(prices_script, "download_yahoo", lambda *a: frame)
+    prices_script.refresh(prices_file)
+    assert prices_file.exists() and not rate_file.exists()
+
+
+def test_refresh_scripts_keep_the_file_on_bad_data(monkeypatch, tmp_path):
+    rate_file, prices_file = tmp_path / "risk_free.csv", tmp_path / "preset_prices.csv"
+    rate_file.write_text("old")
+    prices_file.write_text("old")
+    monkeypatch.setattr(data.yf, "download", lambda *a, **k: pd.DataFrame())
+    with pytest.raises(KeyError):
+        load_script("refresh_risk_free").refresh(rate_file)
+    prices_script = load_script("refresh_snapshot")
+    monkeypatch.setattr(prices_script, "download_yahoo", lambda *a: pd.DataFrame())
+    with pytest.raises(SystemExit):
+        prices_script.refresh(prices_file)
+    assert rate_file.read_text() == "old" and prices_file.read_text() == "old"

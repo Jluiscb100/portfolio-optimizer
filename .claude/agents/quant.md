@@ -16,3 +16,5 @@ Guidelines:
 4. The narrative is a template filled with computed values; no free text, no invented numbers.
 5. Document every formula and assumption in `docs/methodology.md`; the app shows it.
 6. Done means all tests pass. Paste real output in STATUS.
+
+**Git: read only.** Never run a git command that changes the working tree, the index, the history or the configuration: for example `add`, `commit`, `checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `rm`, `mv`, `apply`, `merge`, `rebase`, `pull`, `push`, `branch` or `tag`, and nothing through `gh` either. Only the orchestrator does. If a file needs restoring or undoing, by any means, stop and tell the orchestrator. Any command that only reads is fine (`status`, `diff`, `log`, `show`, `ls-files`, `check-ignore` and the like).

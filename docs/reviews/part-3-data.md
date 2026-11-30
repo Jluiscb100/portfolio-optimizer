@@ -481,3 +481,116 @@ Seven of seven caught.
 - Lookup time when Yahoo hangs instead of refusing: my blocked runs fail in 0.1 s; a slow timeout could add a wait before the fallback. Only observable in a real incident or from the Cloud.
 - Lookup and download from Streamlit Community Cloud addresses, and CI on GitHub: after the push.
 - Carried over: intraday bar on a trading day; `scripts/refresh_snapshot.py` not run.
+
+---
+
+# Change review · risk-free default and the two refresh scripts · 2026-11-29
+
+Reviewed: the data-engineer's uncommitted changes on top of `c1bbdb8`: `risk_free_default`, `download_risk_free` and `RiskFreeRate` in `src/optimizer/data.py`, `data/snapshots/risk_free.csv`, `scripts/refresh_snapshot.py` (prices only again), the new `scripts/refresh_risk_free.py`, and the new tests in `tests/test_data.py`. Also, at the owner's request, the new git rule in `CLAUDE.md` and the five agent files. Both scripts were run only against a copy outside the repo; git was used read-only. Nothing in the repo was changed except this section, a section in `docs/reviews/part-4-methods.md` and one entry in `docs/STATUS.md`.
+
+## Verdict: PASS. Safe to commit and push, with `data/snapshots/risk_free.csv` and `scripts/refresh_risk_free.py` added to the commit.
+
+The rate is right in unit, date and size; every failure of Yahoo ends in the saved value; the saved value is what the script produces from a real download; the two scripts are separate in the code as it stands; the data layer is unchanged. One finding to fix soon (T1): the test that is meant to prove the separation does not prove the case that caused the incident, and if a script regresses the test itself overwrites the real data file.
+
+`uv run ruff check`: All checks passed. `uv run ruff format --check`: 37 files already formatted. `uv run pytest`: 516 passed (`tests/test_data.py` 52). With sockets blocked, a dead proxy and counters on the real `yfinance.download`, `yfinance.Ticker` and the curl session: 505 passed without the app tests, 0 network attempts.
+
+## 1. Against real Yahoo
+
+`yf.download("^IRX", period="1mo", auto_adjust=True)` today (a Sunday): columns `("Close", "^IRX")` and the other four fields, index without timezone; last closes 4.147 (19 Nov), 4.122, 4.147, 4.168, 4.155, 4.153 (27 Nov). Yahoo names the series "13 WEEK TREASURY BILL", type index.
+
+- `download_risk_free()` and `risk_free_default()`: `RiskFreeRate(rate=0.04153, as_of=2026-11-27, source="yahoo")`.
+- **Unit:** the quote is in percent a year; 4.153 becomes 0.04153. Right.
+- **Date:** the date of the last quote (Friday 27 November), not today. Right. `Ticker.history` gives the same close on the same date.
+- **Size:** 4.15% is a plausible three-month Treasury bill yield.
+- **Discount basis.** `^IRX` is a bank-discount yield; the same bill quoted as a bond-equivalent yield is 4.26%, 0.10 points more. For a default the user can move, in an educational tool, that changes a Sharpe ratio of the preset by less than 0.01 and does not matter. The label should say what the number is ("3-month US Treasury bill yield, Yahoo Finance, date"), not "the risk-free rate"; one line in Methodology can add that Yahoo quotes it on a discount basis.
+
+## 2. Fallback
+
+With `yfinance.download` replaced:
+
+| Yahoo gives | Result |
+|---|---|
+| an exception; `None`; an empty frame; all NaN | saved value, `source="snapshot"` |
+| last close -0.05; 25.0; 430; infinity; text | saved value, `source="snapshot"` |
+| columns without the ticker level | saved value, `source="snapshot"` |
+| a valid close followed by NaN | the valid close with its own date, `source="yahoo"` |
+| 0.0; 24.999 | accepted (0.0 and 0.24999), `source="yahoo"` |
+
+- **Was the saved value produced by the script from a real download? Yes.** `scripts/refresh_risk_free.py` run against the copy with real Yahoo wrote a file with the same hash as the one in the repo (`2026-11-27,0.04153`); Yahoo's close for that date is 4.1529998779.
+- **The broad `except`** (`src/optimizer/data.py:237-241`): see T2.
+- When the saved file itself is unusable the error surfaces (missing file `FileNotFoundError`, empty file, header only, text in the rate), which is the project's rule; see T3 for the two things to know.
+
+## 3. The two scripts (owner requirement: the rate has its own script, which never touches the price snapshot)
+
+**Holds in the code as it stands.**
+- `scripts/refresh_snapshot.py` imports `DEFAULT_PRESET`, `SNAPSHOT_PATH`, `download_yahoo` and writes once, to its `path` (default `SNAPSHOT_PATH`). `scripts/refresh_risk_free.py` imports `RISK_FREE_PATH`, `download_risk_free` and writes once, to its `path` (default `RISK_FREE_PATH`). Neither imports the other or the other's constant.
+- Shared helpers: `download_yahoo` and `download_risk_free` write nothing; there is no write call anywhere in `src/optimizer/`.
+- Both now run only under `if __name__ == "__main__"`, so importing them (as the tests do) downloads and writes nothing.
+- Run against the copy with real Yahoo: the rate script left `preset_prices.csv` byte-identical and rewrote `risk_free.csv` identically; the price script rewrote the prices ((2513, 10), 2016-11-29 to 2026-11-27, differences up to 5e-06 from today's Yahoo adjustments) and left `risk_free.csv` byte-identical.
+- Bad data: an empty download leaves the rate file as it was (`KeyError`, nothing written); an incomplete price download leaves the price file (`SystemExit`). A value outside 0% to 25% is refused before writing. What can still be saved: a quote taken during market hours on a trading day (already on the owner's hand-check list for prices).
+- **The repo files are unchanged by all of this.** `git diff --stat -- data`: nothing. `preset_prices.csv` has the same blob hash as `HEAD` (`24a9a7f`; the working copy has CRLF line ends, which git normalizes). `risk_free.csv` reads `2026-11-27,0.04153`, same hash before and after my runs. It is untracked: add it.
+
+**The test does not fully prove it: T1.**
+
+## 4. Tests and mutations
+
+Offline: proven above. 21 mutations in the copy:
+
+| Mutation | Caught |
+|---|---|
+| No division by 100; first row instead of last; date is today; last row taken even if NaN; fallback never used; fallback ignores its path; `source` always "yahoo"; whole plausibility range removed; lower bound removed; default path pointing at the price file | yes, 10 of 10 |
+| Upper bound of the plausibility range removed | no (no test with 25% or more) |
+| No rounding to five decimals | no |
+| Price script writes with an incomplete download; rate script writes the saved value when the download fails | yes |
+| Either script also writes the other kind of file next to its own target | yes |
+| Either script ignoring its `path` argument | yes, but the failing test run overwrote the data file of the copy |
+| Price script also writes the default rate file (`RISK_FREE_PATH`), from a download or a constant | **no: 52 passed, and the run overwrote `risk_free.csv` in the copy** |
+| Rate script also rewrites the default price snapshot (`SNAPSHOT_PATH`) | **no: 52 passed, and the run overwrote `preset_prices.csv` in the copy** |
+
+## 5. Regression of the data layer
+
+Preset from real Yahoo and from the snapshot (download made to fail), windows ending 2026-11-29: 3 years (752, 10), 5 years (1255, 10), 10 years (2513, 10); same index, `assert_frame_equal` at rtol 1e-4 passes, largest relative difference 1.1e-06, 1.3e-06, 2.8e-06. `tests/test_data.py`: 52 passed.
+
+## Findings
+
+**T1. The separation test misses the incident it was written for, and can itself overwrite the real files. Medium. Owner: data-engineer. Fix before anyone touches either script again.** `tests/test_data.py:523-537` (`test_refresh_scripts_write_only_their_own_file`).
+The test passes a temporary `path` to each `refresh` and checks that the other file does not appear in the temporary folder. A script that writes the other file at its default location, which is what the old `refresh_snapshot.py` did, is not seen: three such mutations pass all 52 tests. Worse, in that case, and also when a script ignores its `path`, the test run writes its fake data (a rate dated 2026-11-17, or 2,500 rows of 100.0) over the real file under `data/snapshots/`. What the test needs: point `SNAPSHOT_PATH` and `RISK_FREE_PATH` at the temporary folder in `optimizer.data` before loading the scripts (they copy the constants at import), and assert that the two real files have the same bytes before and after.
+
+**T2. The broad `except` also covers the parsing. Low. Owner: data-engineer.** `src/optimizer/data.py:237-241`.
+"Any failure means the saved value" is a fair design for a slider default, and the result says `source="snapshot"` with its date, so it is not silent the way F3 was. The cost: the `try` wraps `download_risk_free`, which also selects the column, converts and checks. If a yfinance update changes the frame layout, every call falls back and the default goes stale with no error anywhere (forced above: columns without the ticker level). The test frames match what Yahoo returns today (checked). Cheap guard: the app shows the date and the source next to the default, which it needs anyway.
+
+**T3. The saved file. Low. Owner: orchestrator (commit), data-engineer.**
+- `data/snapshots/risk_free.csv` is untracked. Without it the fallback raises `FileNotFoundError` on the Cloud the first time Yahoo fails. `scripts/refresh_risk_free.py` is untracked too.
+- The saved value is not range-checked on reading (a file saying 4.153 is returned as 415%). The script cannot write that, so only a hand edit could.
+- No age limit: a fallback from months ago is returned as is. The date is in the result; show it.
+
+**T4. Small. Low. Owner: data-engineer.**
+- Negative bill yields (seen briefly in 2020) are treated as implausible and replaced by the saved value. Acceptable; say so in the docstring.
+- `scripts/refresh_risk_free.py:13-15`: `rf = (download_risk_free())` wrapped over three lines by the formatter because of the trailing comment; move the comment above the line.
+- Test gaps: the upper bound and the rounding (section 4).
+- `data.py:36`: the comment on `PriceData.dropped` still says "for missing data" (carried over; the contract was corrected).
+
+**For the app-builder (not reviewed here):** call `risk_free_default` through the cache (one network call, about 0.3 s); show the date and the source.
+
+## `docs/CONTRACTS.md`: what the orchestrator must update for this change set
+
+- Add `RiskFreeRate(rate, as_of, source)` and `risk_free_default(path=RISK_FREE_PATH) -> RiskFreeRate` (latest `^IRX` close divided by 100, rounded to five decimals, accepted in [0, 0.25); saved value when Yahoo fails; raises only if the saved file is unusable). `download_risk_free()` is the helper the script uses.
+- Layout: `data/snapshots/` now holds `preset_prices.csv` and `risk_free.csv`; `scripts/` has `refresh_snapshot.py` (prices only) and `refresh_risk_free.py` (rate only); the `data.py` line should mention the risk-free default.
+- `CLAUDE.md`: the Commands section could list the two scripts; "Technical decisions, Data" mentions only the price snapshot.
+
+## The git rule (owner request)
+
+**Present and identical in all six files.** `CLAUDE.md:43` ("Git belongs to the orchestrator", in the agent team section) and a last paragraph "Git: read only." in `.claude/agents/app-builder.md`, `data-engineer.md`, `devops.md`, `quant.md` and `reviewer.md`, word for word the same. `devops.md:11` was also changed from "verify before every push" to "verify and report; the orchestrator does the push", so no agent file still tells an agent to push. It is consistent with the standing permission in the decisions log (the orchestrator commits and pushes) and with `CLAUDE.md:112` (destructive operations need the owner).
+
+**Is it clear? Yes for the case that happened; three gaps in the wording.**
+1. The rule is "never run a git command that changes anything", followed by eight examples. The general sentence covers everything, but an agent reading the list as the definition could think the rest is allowed. Not named: `rm`, `mv`, `apply`, `am`, `switch`, `merge`, `rebase`, `pull`, `fetch`, `cherry-pick`, `revert`, `branch`, `tag`, `worktree`, `config` (setting), `update-index`. `git checkout -- file`, `git stash` and `git clean` are covered by name. Say "for example" before the list and add `rm`, `mv`, `apply`, `switch`, `merge`, `rebase`, `pull`.
+2. The allowed list (`status`, `diff`, `log`, `ls-files`, `check-ignore`) reads as complete, and it leaves out read-only commands a review needs: `show`, `rev-parse`, `hash-object` (without `-w`), `cat-file`, `blame`, `config --get`. In this review I used `git show HEAD:path` (to a file outside the repo), `git rev-parse`, `git hash-object` and `git config core.autocrlf` (reading), besides the five listed. Either add them or say "any command that only reads".
+3. Restoring without git: `git show HEAD:file > file`, or copying an old version back by hand, changes nothing through git and still undoes work. The sentence "If a file needs restoring or undoing, the agent stops and tells the orchestrator" closes this, and it is the sentence that matters most; keep it. The `gh` command (pull requests, releases) is not git and is not mentioned.
+
+**Where it lives.** The owner asked for it, and it sits in the section the document itself calls adjustable by the orchestrator and the agents. If the owner means it as fixed, it belongs in the hard lines; that is his call. The read-only exception is the orchestrator's reading, already flagged to him in the decisions log.
+
+## Unverifiable
+
+- Yahoo from the Cloud, and what `^IRX` returns during market hours on a trading day (today is a Sunday).
+- A real Yahoo failure for this one symbol while prices work: forced in process, not observed.
+- CI on GitHub: after the push.

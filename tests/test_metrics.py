@@ -11,6 +11,8 @@ from optimizer.data import SNAPSHOT_PATH
 from optimizer.estimators import (
     MIN_RETURNS,
     MIN_RETURNS_PER_ASSET,
+    MIN_VOLATILITY,
+    SHORT_PERIOD_RETURNS,
     InputError,
     Inputs,
     asset_statistics,
@@ -19,7 +21,9 @@ from optimizer.estimators import (
     expected_returns,
     ledoit_wolf_covariance,
     sample_covariance,
+    short_period_note,
 )
+from optimizer.methods import OptimizationError
 from optimizer.metrics import (
     correlation,
     historical_var_cvar,
@@ -314,3 +318,70 @@ def test_build_inputs_needs_twice_as_many_returns_as_assets(snapshot_prices):
         build_inputs(wide.iloc[-80:], rf=0.04, max_weight=1.0)
     inputs = build_inputs(wide.iloc[-81:], rf=0.04, max_weight=1.0)
     assert np.linalg.eigvalsh(inputs.cov.to_numpy()).min() > 0
+
+
+# --- every PortfolioResult is a valid portfolio (change review N3) --------------------------
+
+
+@pytest.mark.parametrize(
+    "weights",
+    [[0.5, 0.4], [1.2, -0.2], [0.8, 0.2], [np.nan, 1.0], [np.inf, 0.0]],
+    ids=["sum 0.9", "negative", "above the cap", "nan", "inf"],
+)
+def test_portfolio_result_refuses_weights_that_are_not_a_portfolio(hand, weights):
+    inputs, _ = hand
+    inputs.max_weight = 0.7
+    with pytest.raises(OptimizationError, match="do not add up to 100%"):
+        portfolio_result("x", pd.Series(weights, index=["A", "B"]), inputs)
+    portfolio_result("x", pd.Series([0.7, 0.3], index=["A", "B"]), inputs)  # at the cap: fine
+
+
+def test_portfolio_result_refuses_a_portfolio_without_volatility(hand):
+    inputs, _ = hand
+    all_in_a = pd.Series([1.0, 0.0], index=["A", "B"])
+    for variance in (0.0, (MIN_VOLATILITY / 2) ** 2):
+        inputs.cov.loc["A", "A"] = variance
+        inputs.cov.loc["A", "B"] = inputs.cov.loc["B", "A"] = 0.0
+        with pytest.raises(OptimizationError, match="undefined"):
+            portfolio_result("x", all_in_a, inputs)
+    inputs.cov.loc["A", "A"] = (MIN_VOLATILITY * 2) ** 2
+    result = portfolio_result("x", all_in_a, inputs)
+    assert result.volatility == pytest.approx(2e-5) and np.isfinite(result.sharpe)
+    assert MIN_VOLATILITY == 1e-5
+
+
+def test_build_inputs_volatility_floor_is_the_same_one(snapshot_prices):
+    # An asset is refused below the same annualized volatility as a portfolio.
+    steps = np.where(np.arange(len(snapshot_prices)) % 2 == 0, 1.0, -1.0)
+    for daily, accepted in ((2e-7, False), (2e-6, True)):
+        prices = snapshot_prices[["AAPL", "MSFT"]].assign(STILL=np.cumprod(1 + daily * steps))
+        assert daily * np.sqrt(252) < MIN_VOLATILITY or accepted
+        if accepted:
+            build_inputs(prices, rf=0.04, max_weight=1.0)
+        else:
+            with pytest.raises(InputError, match="for STILL in this period"):
+                build_inputs(prices, rf=0.04, max_weight=1.0)
+
+
+# --- short period warning (owner decision) --------------------------------------------------
+
+
+def test_short_period_note_on_both_sides_of_the_threshold(snapshot_prices):
+    returns = daily_returns(snapshot_prices)
+    assert SHORT_PERIOD_RETURNS == 240
+    assert short_period_note(returns.iloc[-239:]) == "Short period: results are less reliable."
+    assert short_period_note(returns.iloc[-240:]) is None
+    assert short_period_note(returns) is None
+    assert short_period_note(returns.iloc[-60:]) == "Short period: results are less reliable."
+
+
+def test_short_period_note_one_year_is_not_short_and_eleven_months_is():
+    # Every one-year and every eleven-month window in ten years of trading dates.
+    dates = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True).index
+    for end in dates[dates >= dates[0] + pd.DateOffset(months=13)][::5]:
+        year = pd.DataFrame(index=dates[(dates >= end - pd.DateOffset(years=1)) & (dates <= end)])
+        months = pd.DataFrame(
+            index=dates[(dates >= end - pd.DateOffset(months=11)) & (dates <= end)]
+        )
+        assert short_period_note(year.iloc[1:]) is None, end  # the first price has no return
+        assert short_period_note(months.iloc[1:]) is not None, end

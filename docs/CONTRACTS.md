@@ -26,11 +26,11 @@ portfolio-optimizer/
 │  ├─ Home.py                Streamlit entry point
 │  ├─ components/            sidebar, cards, tabs (one file each)
 │  └─ charts/                theme.py and one file per chart
-├─ data/snapshots/           CSV snapshot for the default preset
+├─ data/snapshots/           preset_prices.csv (the default preset) and risk_free.csv (saved T-bill rate)
 ├─ tests/
 │  ├─ resources/prices_fixture.csv
 │  └─ test_*.py
-├─ scripts/refresh_snapshot.py
+├─ scripts/                  refresh_snapshot.py (prices only), refresh_risk_free.py (rate only)
 ├─ docs/                     PLAN, CONTRACTS, STATUS, methodology, reviews/
 ├─ .streamlit/config.toml    theme
 ├─ .github/workflows/ci.yml
@@ -72,7 +72,8 @@ class OptimizationError(RuntimeError): ...   # a method has no answer; the messa
                                              # the solver's own words are in .detail (for logs, not the screen)
 
 class InputError(ValueError): ...            # raised by build_inputs: too few daily returns (at least 60, and two per
-                                             # asset) or an asset with zero volatility; plain-English message; the app catches it
+                                             # asset) or an asset with annualized volatility below MIN_VOLATILITY (1e-5);
+                                             # plain-English message; the app catches it
 
 def build_inputs(prices, rf, max_weight, covariance="sample") -> Inputs: ...   # covariance: "sample" or "ledoit_wolf"
 
@@ -103,6 +104,21 @@ class CapCheck:
     message: str | None                # the warning the app shows when the cap cannot be met
 
 def check_cap(n_assets: int, max_weight: float) -> CapCheck: ...
+
+def portfolio_result(key, weights, inputs, note=None) -> PortfolioResult: ...
+# aligns weights to the inputs by label; ValueError if the assets differ; OptimizationError if the weights are
+# invalid or a metric is undefined; a result never holds NaN or inf
+
+def short_period_note(returns: pd.DataFrame) -> str | None: ...
+# "Short period: results are less reliable." when the period is under one year, else None
+
+@dataclass
+class RiskFreeRate:
+    rate: float                        # annual, as a decimal (0.04153 is 4.153%)
+    as_of: date                        # the quote's own date
+    source: str                        # "yahoo" or "snapshot"
+
+def risk_free_default() -> RiskFreeRate: ...   # latest 13-week US Treasury bill yield from Yahoo; saved value if Yahoo fails
 ```
 
 `Inputs` lives in `estimators.py`, `PortfolioResult` and `RunResult` in `metrics.py`.
