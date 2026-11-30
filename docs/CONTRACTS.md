@@ -148,7 +148,9 @@ class Frontier:
     methods: pd.DataFrame      # index = method key (fixed order, solved methods only); columns name, volatility,
                                # expected_return, sharpe; copied from the RunResult so markers and cards agree
 
-def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = 40) -> Frontier: ...
+def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = 11) -> Frontier: ...
+# n_points is the first pass; the line is refined where it bends, so the row count varies (up to 200) and can be 1
+# (cap at 1/N); the maximum-Sharpe portfolio is a row when it has a result; n_points below 2 raises ValueError
 # long-only, fully invested, same cap as the methods; from minimum variance to the highest feasible return;
 # raises OptimizationError only if minimum variance itself has no answer
 
@@ -188,9 +190,15 @@ class TargetRisk:
     weights: pd.DataFrame      # same rows; one column per asset, shares of the whole; row + cash = 1
 
 def target_risk_portfolio(inputs, run, frontier, target: float) -> TargetRisk: ...
-# long-only, no borrowing; ValueError if the target is outside target_risk_range
+# long-only, no borrowing; ValueError if the target is outside target_risk_range; OptimizationError with a plain message
+# when the search exceeds its fixed budget (20 steps or 2000 evaluations), so a slider cannot freeze the page.
+# The cap applies to the invested portion; below the maximum-Sharpe volatility it is maximum Sharpe plus cash.
 
-def one_sentence_answer(run: RunResult, inputs: Inputs) -> str: ...
+def format_percent(value: float) -> str: ...   # narrative: one decimal, never "-0.0%"; the sentence's own formatting
+
+def one_sentence_answer(run: RunResult, inputs: Inputs, selected: Sequence[str] | None = None) -> str: ...
+# selected: the ticked method keys, any order; None means all five; empty gives "No method is selected.";
+# an unknown key raises ValueError
 # templates filled with computed values only; always returns one sentence, never raises on failed methods
 ```
 
