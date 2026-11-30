@@ -90,9 +90,9 @@ NOTHING_SELECTED = "no method is selected."
 # are at least 2 wherever they are printed. The one place these phrases live.
 WITH_HINDSIGHT = "with hindsight, "
 LOOKING_BACK_SELECTED = "looking back at the {count} methods you selected, "
-LOOKING_BACK_COMPUTED = "looking back at the {solved} methods that could be computed, "
+LOOKING_BACK_COMPUTED = "looking back at the {count} methods, of which {solved} could be computed, "
 LOOKING_BACK_SELECTED_AND_COMPUTED = (
-    "looking back at the {solved} methods that could be computed of the {count} you selected, "
+    "looking back at the {count} methods you selected, of which {solved} could be computed, "
 )
 # The same where nothing is compared: only one method has a result, or all land on one
 # portfolio.

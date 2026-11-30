@@ -243,3 +243,173 @@ A forced failure message containing `<b>` arrived in the card as `&lt;b&gt;`. Ti
 ## For the orchestrator's own decisions
 
 The decisions logged since Part 4 that touch this part (Part 6 in parallel with Part 5 on a placeholder answer; mid-tier model for the build; read-only git for agents) are logged with reasons and are consistent with the hard lines. One reminder: the standing permission to push after a PASS should not be applied to this PASS as it stands, because the push publishes the page; group B first.
+
+
+---
+
+# Part 6 gate build · review before the merge to `main` · 30 Nov 2026
+
+Reviewed: `app/**`, `.streamlit/config.toml` and `tests/test_app_smoke.py` on branch `wip/parts-5-6` (started at `8530488`, finished at `ff8a46b`; the app files are the same in both), against `main` at `78cc898`. Started from the code; the earlier review of this round left nothing. Out of scope, another reviewer has them: `frontier.py`, `narrative.py`, `estimators.py`, `constraints.py`, their tests and `docs/methodology.md`. Files this review changed: this section, the matching section in `docs/reviews/part-3-data.md`, one entry in `docs/STATUS.md`, and `tests/test_note_presentation.py`, which the owner asked the reviewer to write (section 6). Experiments that change code ran in copies outside the repo.
+
+## Verdict: PASS for merging to `main`, with one decision for the owner first (H1)
+
+Everything the owner decided for this gate is built as decided, every figure on the page is the package's, the example's first view makes no network call, and nothing I tried produced a traceback or a wrong number. H1 is not a defect of the build: three of the eight disclosures of `docs/PLAN.md` section 7 are not on the public page until the Methodology tab exists, and hard line 8 is the owner's to read. Findings A1 to A3 are real and small; they can be fixed before the merge if the app-builder has an hour, or first thing in Part 7.
+
+## What I ran
+
+| Check | Result |
+|---|---|
+| `uv run ruff check`, `uv run ruff format --check` | clean |
+| `uv run pytest` at `8530488`, before my rewrite | 1027 passed, 4 errors, all in `tests/test_note_presentation.py` |
+| `tests/test_app_smoke.py`, `tests/test_data.py`, `tests/test_package.py`, `tests/test_note_presentation.py` with every way out of the machine refused and counted (socket connects other than loopback, DNS, `curl_cffi` and `requests` sessions) | 190 passed, 0 outbound attempts |
+| Fresh copy of the app in Chrome, port 8737, and a copy with a forced error on port 8738; both stopped | section 1 |
+| `AppTest` scripts of my own, independent of the app-builder's tests | sections 2 to 4 |
+
+## 1. The browser step: done
+
+Chrome, a fresh copy started for this review (never a running one), desktop at 1600 px, and the page framed at 800 px and 390 px. What I saw:
+
+- **Header band, fonts, colors.** Violet to blue band with the subtitle as decided; headings and figures in Space Grotesk, text in Inter (both reported as loaded by the browser); tabular figures on; the five dots in the table header and beside the checkboxes are `#6B6878`, `#3A8DF2`, `#820AD1`, `#0BA376`, `#1F6FD4` in the fixed order; highlight fill `#F0EEF5` with bold.
+- **First view.** "10 assets · daily prices from 29 Nov 2021 to 27 Nov 2026 · the example's saved prices from Yahoo Finance", the educational line, the card "What this period shows", five ticked checkboxes, the table with seven rows, the note "Highlighted: the strongest value in each row among the methods shown.", no "Learn more" link, the footer with the link.
+- **"Use the latest prices".** The line became "10 assets · daily prices from 30 Nov 2021 to 27 Nov 2026 · Yahoo Finance" and the figures moved slightly (the window now ends today); the button is gone for the rest of the visit.
+- **Three assets and the cap line (the owner's extra request).** AAPL, MSFT, JNJ opened with results at 38%. With the slider at 20% the sidebar read "Too low: the minimum here is 34%." and the main area "A 20% cap cannot be met with 3 assets: the weights would add up to 60% at most. The lowest cap that works is 33.34% (1 divided by the number of assets)."; at 33% the same two messages (with 99%); at 34% the results came back. Also through `AppTest` with AAPL, MSFT, KO: the same three outcomes.
+- **Two assets** opened with results at 55%. Ten assets under 10% read "Too low: the minimum here is 10%.".
+- **Unticking.** Columns disappear one by one, the sentence follows the selection, the last ticked box is disabled and cannot be unticked.
+- **A failed method.** PFE alone at a 100% cap: the Maximum Sharpe column is seven dashes in gray, never highlighted, and its reason is under the table in the alert color.
+- **A rejected ticker, a typo with markup, stock and crypto together.** KO, btc-usd, ^FTSE and `<b>zz</b>`: one alert "A note on the data" with two lines (the index removed with the type reason although it is also not in dollars, so one note; the typo shown as text, not as bold), one quiet notice "Good to know" with "Crypto is measured on stock trading days; weekend moves are included in the next trading day's return.", results for two assets.
+- **Empty selection.** The educational line, "Pick at least one asset", the footer.
+- **Keyboard.** Tab order: sidebar controls, then each checkbox followed by its info button, the table frame, the seven metric info buttons, the footer link. On a metric info button: Space opened the definition, Enter closed it, Space opened it again, Escape closed it, Tab moved on and hid it; the five checkboxes stayed ticked throughout; focus ring in violet.
+- **Widths.** At 800 px the sidebar stays open and the main column is 486 px; the table scrolls inside its frame with the metric column fixed and its edge shadow; no sideways scroll of the page. At 390 px the sidebar collapses to its expand control, text is left-aligned, the table scrolls sideways under the fixed column. See A3 for the answer card at 800 px.
+- **An unexpected error** (forced in a copy): the header, then Streamlit's own box "This app has encountered an error. The original error message is redacted ...", no path and no traceback on the page; the traceback with the message is in the server log. The footer is not drawn in that state (A6).
+- No console errors.
+
+Not seen in the browser: a period under one year and exact dates (covered by `AppTest` only), a real phone, a browser without the popover API, the deployed page.
+
+## 2. Numbers (hard line 2)
+
+My own script compared the page with the package for 139 pages: every one of the 31 possible selections on the example, then 108 combinations of period (3, 5, 10 years), cap (10, 11, 15, 30, 57, 100%), rate (0, 4.15, 9.95%) and estimator. 4,340 cells equal the package's value at the displayed precision; every highlight follows the rule (direction per row, ties at the displayed precision, none for Effective N, computed among the selected methods); the sentence on screen equals `one_sentence_answer(run, inputs, selected)` on every page. The app tests do not assert the sentence's wording, only equality with the package, so the quant's rewording at `ff8a46b` broke none of them.
+
+`highlighted` on its own: 17.31% and 17.34% are both marked (same text), 12.349% and 12.351% are not (12.3% and 12.4%), one method is marked alone, no values gives no mark.
+
+`sidebar.lowest_cap_on_slider` for 1 to 60 assets: always the smallest whole percent that `check_cap` accepts, and one less is refused. 2, 3, 6, 7, 10 and 30 assets give 50, 34, 17, 15, 10 and 5; exact values never round up. `default_max_weight` is feasible for every count.
+
+The only arithmetic in `app/` is formatting, the comparison for highlights, the cap rounding and percent to decimal conversions of the sliders. One typed figure in on-screen copy: "annualized with 252 trading days" (`app/components/sidebar.py:209`), see A7.
+
+## 3. First load and the cache
+
+Three cold processes, `AppTest` first run of the example: 2.61, 2.81 and 2.70 s in total, of which imports 0.97 to 1.03 s and the first run 1.64 to 1.78 s. After the run `yfinance`, `curl_cffi` and `sklearn` are not in `sys.modules` (so no Yahoo call is possible on that path), and 0 socket or DNS attempts were counted.
+
+Other paths: "Use the latest prices", any other selection and exact dates go through `cache.prices` to `get_prices`. Keys: `recent_prices` and `yahoo_prices` on tickers, start and end; `saved_example` on tickers and years; `results` on the price frame, rate, cap and estimator; `answer` on those plus the selection. Streamlit's hash of a frame covers its values, index, column names and dtypes (read in `streamlit/runtime/caching/hashing.py`). The saved example and a live result live in different caches and the data line is chosen by the path, not by the data, so they cannot be confused: the saved example always says "the example's saved prices from Yahoo Finance", a live result "Yahoo Finance", and a fallback "saved data (Yahoo Finance was unavailable)" with the warning. When the saved prices are old the line shows their real last date, which is honest and calm; nothing else says they are not current (A8).
+
+`fileWatcherType = "none"`: the app starts and serves; `streamlit config show` gives `"none"`, and with `--server.fileWatcherType auto` on the command line gives `"auto"`. `showErrorDetails = "none"` and `toolbarMode = "minimal"` are in effect (no Deploy button, no developer menu seen).
+
+## 4. State
+
+- **Selector.** At least one stays on in normal use. Two findings: A1 (the selection is lost after any state without results) and A4 (zero selected is reachable in one rerun).
+- **Cap slider.** Follows `default_max_weight` for the assets that survived (1, 2, 3, 6, 7 assets: 100, 55, 38, 30, 30) until the visitor moves it; then the value is kept across selections and across "Back to the example", and an infeasible value gives the warning. Consequence of the decision, for the owner: A2.
+- **Period.** Quick periods on the example use the saved prices; exact dates and any other selection use Yahoo.
+
+## 5. Info controls
+
+Markup as designed: a `type="button"` with `popovertarget`, an empty `popover="auto"` element, a `role="tooltip"` bubble shown by CSS. In the browser: 12 controls, each named "About <name>", each described by its definition, no duplicate ids on the page, none inside a label or a form. Without the popover API the stylesheet falls back to showing the bubble on focus (read, not run). The twelve definitions are accurate as finance. Two wording notes: A9.
+
+`app/labels.py` is the single source for the table and the selector. One second wording of a definition lives outside it: the risk-free help says "Sharpe is the return above this rate for each unit of volatility." (`app/components/sidebar.py:153`).
+
+## 6. Notes by kind, and the test the owner asked for
+
+`app/components/page.py:129-130` sorts notes by `Note.kind` only. No file under `app/` reads the text of a note or of a package message to decide anything.
+
+`tests/test_note_presentation.py` was rewritten (it is in the tree at `ff8a46b`; 25 tests, about 20 s, offline, clean under `ruff check` and `ruff format --check`, no import from another test file). What it proves:
+
+1. **Every note, both paths, through the real app.** Twelve scenarios drive the real data layer and render the result with `app/Home.py` under `AppTest`: eleven through `get_prices` as after "Use the latest prices" (results from Yahoo, the empty result, the fallback to saved data, rejections by type and currency, the three "Could not confirm" notes, late listing, gaps, data ending early, dates left out in the singular and the plural, stocks with crypto, crypto only) and one through `saved_prices` as on the example's first view, on a damaged copy of the saved prices in a temporary folder. For each note it reads from the page whether it sits in the quiet notice or in the alert. A scenario fails if the app did not call the path under test exactly once.
+2. **Coverage is enforced.** Every wording template in `optimizer.data` (`REMOVED`, `REASON_*`, `REJECT_*`, `TEXT_*`; 22 today) must be produced by a scenario; a new template fails the test until a scenario covers it.
+3. **Rewording changes nothing.** Every template is replaced three times (a bare tag with its values; every phrase an old or a likely classifier would match, in every note; those phrases placed only in notes of the opposite kind) and the presentation of every note must be the same as with today's wording.
+4. **The owner's table.** Date notes and the crypto line are quiet; every other note is an alert, per template.
+5. **The source of `app/`.** An AST scan fails if a file imports a pattern module, imports or reads a wording constant of the package, applies a string test to something named like a message, or compares or searches a message.
+
+Proof that it bites, in a copy outside the repo with this classifier put back into `app/components/page.py`:
+
+```python
+quiet = lambda n: any(m in n.text for m in ("left out", "removed because", "Crypto is"))
+info = [n.text for n in notes if quiet(n)]
+warnings = [n.text for n in notes if not quiet(n)]
+```
+
+Result: 3 failed, 22 passed. With today's wording nothing looks different on the page; the test fails anyway:
+
+```
+E   AssertionError: ('TEXT_LEFT_OUT', '[TEXT_LEFT_OUT]  3 dates them ODD')
+E   assert 'po-notice--alert' == 'po-notice--info'
+
+E   AssertionError: only tags and values
+E   Differing items:
+E   {'stocks and crypto together': ['po-notice--alert']} != {'stocks and crypto together': ['po-notice--info']}
+E   {'calendar notes, singular': ['po-notice--alert', 'po-notice--alert']} != {'calendar notes, singular': ['po-notice--info', 'po-notice--info']}
+E   {"the example's first view on damaged saved prices": ['po-notice--alert', 'po-notice--alert', 'po-notice--alert']} != {... ['po-notice--alert', 'po-notice--info', 'po-notice--alert']}
+
+E   AssertionError: {'app\\components\\page.py': ['line 129: looks inside a message: m in n.text']}
+```
+
+Limits. The presentation is read from the markup `AppTest` returns (the class of the notice), not from pixels: a stylesheet that drew both kinds alike would pass. The scan is a heuristic: it misses a message passed under an unrelated parameter name, matching moved to a helper outside `app/`, and `getattr` tricks; the rendering tests are the real guard. Notes that are not `Note` objects (the cap message, `InputError`, the short-period line, method failures) are covered by the scan only. The test knows the two class names `po-notice--info` and `po-notice--alert`. In one of four runs of the mutated copy, while the machine was out of memory, `pandas.read_csv` raised "out of memory"; it did not recur in six further runs.
+
+## 7. Styling safety
+
+The three stylesheet tests are in place and bite (section 9). Selectors that depend on Streamlit's own markup, and what an upgrade that renames them would break (no automated test can see any of this; `streamlit==1.67.0` is pinned exactly, so an upgrade is a deliberate step and needs the browser step):
+
+| Selector | Used for | If it stops matching |
+|---|---|---|
+| `.stMainBlockContainer`, `[data-testid="stMarkdownContainer"] p` | justification; also the prefix of the rules for the subtitle, the educational line, the answer text, method notes, the table note and the empty state | paragraphs fall back to Streamlit's defaults; the answer loses its size and weight, the educational line its box |
+| `[data-testid="stSidebar"]`, `stCaptionContainer` | sidebar border, left alignment | sidebar text follows the main rules |
+| `stMultiSelect`, `stMultiSelectTagsContainer`, with `:has(>)` | lifts the height cap of the assets box | ten chips scroll inside four and a half rows |
+| `.st-key-po-selector`, `[class*="st-key-po-pick-"]`, `.st-key-pick-<key>` | selector layout; the method color variable of each checkbox dot | dots lose their color (the variable is unset) |
+| `stCheckbox ... p::before` | the dot beside each checkbox | no dots |
+| `stElementContainer`, `stMarkdown`, `stMarkdownContainer` forced to `position: static` inside the selector, with `:has(>)` | anchors each method bubble to the selector | bubbles anchor to their icon and can leave a phone screen |
+| `.stApp` | tabular figures | proportional figures outside the table |
+
+Every color literal in `app/` and the config is in the palette; the two `rgba(26, 26, 36, ...)` shadows are the ink color with transparency. No less-than sign in the stylesheet. Alignment: justified with hyphenation at normal width, left in the sidebar, the educational line, the subtitle, bubbles, the table note, and everything under 640 px; one gap, A3.
+
+## 8. Escaping, errors, disclosures, copy
+
+Every dynamic string goes through `escape` before `unsafe_allow_html` (titles, note lines, the sentence, method names and notes, definitions, the link address); seen in the browser with a ticker of markup characters. Copy: plain English, no em dashes, no emojis, nothing that reads as advice; "assets" wherever ETFs and crypto are accepted ("stocks" only in the footer's "the example stocks", which is correct, and in the list "Stocks, ETFs and US-dollar crypto"). The en dash is used once, as the "no result" mark in a failed method's cells, with `aria-label="No result"`. Checked against the owner's local red lines: examples illustrate a method, nothing recommends.
+
+The educational line is present in every state: results, cap warning, empty selection, wrong dates, no usable ticker, too little history (seen or run in each).
+
+## 9. Tests
+
+74 app tests, offline (proved above). Order: see the mutation table appended below for what the tests catch and miss, and for the order check.
+
+## Findings
+
+**H1 (hard line 8; the owner decides before the merge). Three of the eight disclosures are not on the public page yet.** `app/components/page.py:161-171`. The footer covers items 1 to 5 of `docs/PLAN.md` section 7 (education only and no recommendation, no responsibility, past performance, hypothetical results on past data, third-party data with errors or delays). Items 6 (no fees, taxes or transaction costs), 7 (survivorship bias) and 8 (the model assumes the past represents the future; results depend on the period) are planned "in full in Methodology", and that tab arrives in Part 7. Until then they are nowhere in the app. Either accept that for the days until Part 7, or add one sentence to the footer now.
+
+**A1 (medium-low; app-builder). The method selection is forgotten after any state without results.** `app/components/selection.py:22-23, 36-37`. The checkboxes are not drawn in the cap warning, the empty selection, wrong dates or too little history; Streamlit drops the state of widgets that are not drawn, and the next run with results sets all five back on. Seen in the browser: Equal weight unticked, cap lowered below the minimum and raised again, all five ticked. The selector is meant to be the single page-wide selection state. Fix idea: keep the selection in a plain session key that the checkboxes write to.
+
+**A2 (low; for the owner, a consequence of "a visitor's own choice is kept"). After the cap slider is touched once, a smaller selection opens on the cap warning.** `app/components/sidebar.py:174-176`. Seen in the browser: the slider moved and put back to 55% with two assets, then one asset selected: "A 55% cap cannot be met with 1 asset ...". The same happens going from ten assets at a chosen 20% to three. That is the behaviour the default by number of assets was introduced to avoid, and there is no way back to "follow the default" within the visit. Options: accept; or raise a chosen cap that became infeasible to the minimum and say so in one line.
+
+**A3 (low, visual; app-builder). Between about 641 and 1000 px the answer card is justified in a narrow column.** `app/assets/style.css:15-19, 30-36, 192-200`. The left-alignment switch looks at the screen width (640 px), not at the column. At 800 px the sidebar is open, the main column is 486 px and the answer text (20 px type, about 33 characters per line) is justified with wide gaps between words; the footer and method notes are justified in the same column at about 60 characters, which is within the rule. The design rule says left under roughly 45 characters per line. Fix idea: left-align the answer text by the width of its container, or raise the breakpoint for it.
+
+**A4 (low; app-builder). Zero methods selected is reachable.** `app/components/selection.py:52`. The last box is disabled only after a rerun, so two boxes unticked within one rerun (two quick clicks) leave none: the card reads "No method is selected.", the table has only the metric column, the caption "At least one method stays on." is absent, and all boxes are enabled, so the visitor can recover. Reproduced with `AppTest` by setting the last two boxes to false before one run; not reproduced by hand. No test covers it.
+
+**A5 (low; quant, package wording shown by the app).** The failure reason for maximum Sharpe says "No portfolio within the cap has an expected return above the risk-free rate of 4.15% ..." while the screen says "Average return" everywhere by the owner's decision. Also, a table cell can read "-0.0%" for a tiny negative average return (`"{:.1%}"` in `app/labels.py`), while the sentence never does (`narrative.format_percent`).
+
+**A6 (low; app-builder). On an unexpected error the footer is not drawn**, so the short disclosures are missing in exactly that state (`app/Home.py:76-77`: the exception stops the script before `page.footer()`). Streamlit's error box also carries its own "Ask Google" and "Ask ChatGPT" links and its own red. A `try`/`finally` around `show_results()` would keep the footer.
+
+**A7 (low; app-builder with the quant). "annualized with 252 trading days" is typed in the app** (`app/components/sidebar.py:209`). It is true today; it will be wrong for a crypto-only selection the day the annualisation rule on hold is built. Take the figure from the package when that change lands.
+
+**A8 (low; app-builder).** The Period help says "ending at the latest close" (`app/components/sidebar.py:102`); on the saved example the period ends at the saved file's last date, which after a monthly refresh can be weeks old. The data line states the true date.
+
+**A9 (low; app-builder).** "The average loss on those worst days, the worst 1 in 20." reads alone in its bubble, where "those" has nothing to point to. A stray tab stop named "Link to heading" (Streamlit's anchor on the page title) sits between the sidebar and the first checkbox.
+
+**A10 (low; orchestrator). `docs/screenshots/gate-phone-footer.png` is out of date**: it shows the removed "What do these numbers mean?" block and the developer toolbar with "Deploy". Nothing private. The four images that are 607 px high may all be from the earlier round; worth a look before they are shown on the site. All thirteen PNG files carry no metadata (only `IHDR`, `IDAT`, `IEND` chunks).
+
+**A11 (note; app-builder).** The caches have no size limit (`app/cache.py`); every distinct rate, cap, estimator and selection adds an entry for the life of the process. Entries are small; worth a `max_entries` before traffic.
+
+## Hard lines
+
+No Streamlit import under `src/optimizer/`. `git ls-files context` is empty and `context/` is ignored. No secret, private path or address in the changed files. Yahoo only. Palette only. Disclosures: H1. Numbers from code only: section 2.
+
+## Not verified
+
+- A real phone (tap to open and close a definition), a browser without the popover API, the deployed page from a clean browser, Yahoo from the Cloud, the saving from turning the file watcher off on the Cloud.
+- A period under one year and exact dates in the browser (run through `AppTest` only).
+- A4 by hand.

@@ -199,7 +199,7 @@ def test_a_failed_method_inside_and_outside_the_selection():
     )
     best, calm = results["max_sharpe"], results["equal_weight"]
     assert sentence == (
-        "Looking back at the 2 methods that could be computed of the 3 you selected, Maximum "
+        "Looking back at the 3 methods you selected, of which 2 could be computed, Maximum "
         f"Sharpe {GLOSS}, averaging {best.expected_return:.1%} a year with swings (volatility) of "
         f"about {best.volatility:.1%}, while Equal weight was the steadiest mix, with swings "
         f"of about {calm.volatility:.1%}."
@@ -212,7 +212,7 @@ def test_a_failed_method_inside_and_outside_the_selection():
     # All five selected: only the count of those computed.
     sentence = one_sentence_answer(run, inputs)
     assert sentence.startswith(
-        "Looking back at the 4 methods that could be computed, Maximum Sharpe"
+        "Looking back at the 5 methods, of which 4 could be computed, Maximum Sharpe"
     )
     assert "you selected" not in sentence
     # Only one of the selected methods has a result: no comparison.
@@ -239,12 +239,12 @@ def test_some_methods_failed(monkeypatch):
     sentence = one_sentence_answer(run, inputs)
     best = max(run.results, key=lambda r: r.sharpe)
     calm = min(run.results, key=lambda r: r.volatility)
-    assert sentence.startswith("Looking back at the 3 methods that could be computed, ")
+    assert sentence.startswith("Looking back at the 5 methods, of which 3 could be computed, ")
     assert NAMES[best.key] in sentence and NAMES[calm.key] in sentence
     expected = list(figures(best))
     if best.key != calm.key:
         expected.append(f"{calm.volatility:.1%}")
-    assert numbers_in(sentence) == ["3", *expected]
+    assert numbers_in(sentence) == ["5", "3", *expected]
     assert_reads_well(sentence)
 
 
@@ -511,12 +511,13 @@ def test_nothing_beats_cash():
     assert sentence == f"{start}looking back at the 2 methods you selected, {end}"
     # Maximum Sharpe is selected and has no result: the count is of those that have one.
     sentence = one_sentence_answer(run, inputs, selected=KEYS[:3])
-    opener = "looking back at the 2 methods that could be computed of the 3 you selected, "
+    opener = "looking back at the 3 methods you selected, of which 2 could be computed, "
     assert sentence == f"{start}{opener}{end}"
     # Another method missing as well.
     run = RunResult(run.results[1:], {"max_sharpe": "x", "equal_weight": "x"})
     sentence = one_sentence_answer(run, inputs)
-    assert sentence == f"{start}looking back at the 3 methods that could be computed, {end}"
+    opener = "looking back at the 5 methods, of which 3 could be computed, "
+    assert sentence == f"{start}{opener}{end}"
     assert_reads_well(sentence, most=50)
 
 
@@ -551,7 +552,7 @@ def test_selected_methods_below_cash_while_a_better_mix_exists():
     run = RunResult([r for r in full.results if r.key in kept], {"max_sharpe": "x"})
     if len(kept) == 4:
         sentence = one_sentence_answer(run, inputs)
-        assert sentence.startswith("Looking back at the 4 methods that could be computed, ")
+        assert sentence.startswith("Looking back at the 5 methods, of which 4 could be computed, ")
         assert sentence.endswith("and none of them averaged more than cash (12.0% a year).")
 
 
