@@ -102,6 +102,42 @@ def test_ledoit_wolf_covariance(prices):
     assert np.abs(cov.to_numpy()[off]).sum() < np.abs(sample[off]).sum()
 
 
+def test_scikit_learn_is_loaded_only_for_the_ledoit_wolf_option():
+    # A fresh interpreter: the default path (sample covariance, the five methods) must never
+    # import scikit-learn, which costs a noticeable part of a second when the app starts.
+    import json
+    import subprocess
+    import sys
+
+    script = """
+import json, sys
+import pandas as pd
+from optimizer.estimators import build_inputs
+from optimizer.metrics import run_all
+prices = pd.read_csv(sys.argv[1], index_col=0, parse_dates=True).iloc[-1255:]
+inputs = build_inputs(prices, 0.04, 0.30, covariance="sample")
+solved = len(run_all(inputs).results)
+before = sorted(m for m in sys.modules if m.split(".")[0] == "sklearn")
+shrunk = build_inputs(prices, 0.04, 0.30, covariance="ledoit_wolf")
+print(json.dumps({"solved": solved, "before": before, "after": "sklearn" in sys.modules,
+                  "cov": shrunk.cov.to_numpy().tolist()}))
+"""
+    done = subprocess.run(
+        [sys.executable, "-c", script, str(SNAPSHOT_PATH)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    out = json.loads(done.stdout)
+    assert out["solved"] == 5 and out["before"] == [] and out["after"] is True
+    # The option still gives the numbers it gave with the import at the top of the module.
+    snapshot = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True).iloc[-1255:]
+    returns = daily_returns(snapshot)
+    reference = LedoitWolf().fit(returns.to_numpy()).covariance_ * 252
+    assert np.allclose(out["cov"], reference, rtol=1e-12, atol=0)
+    assert reference[0, 0] == pytest.approx(0.0782519, abs=5e-8)  # AAPL's variance, pinned
+
+
 def test_asset_statistics(prices):
     returns = daily_returns(prices)
     stats = asset_statistics(returns, rf=0.02)

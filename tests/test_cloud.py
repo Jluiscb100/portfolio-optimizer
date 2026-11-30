@@ -17,6 +17,7 @@ from optimizer.estimators import Inputs, build_inputs
 from optimizer.frontier import (
     CLOUD_CAPTION,
     CLOUD_PORTFOLIOS,
+    FRONTIER_TOLERANCE,
     TARGET_TOLERANCE,
     cap_rows,
     capital_market_line,
@@ -44,9 +45,11 @@ def make_inputs(n=6, seed=0, rf=0.02, cap=1.0):
     )
 
 
+SNAPSHOT = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True)
+
+
 def preset_inputs(cap, rf=0.04):
-    prices = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True).iloc[-1255:]
-    return build_inputs(prices, rf, cap)
+    return build_inputs(SNAPSHOT.iloc[-1255:], rf, cap)
 
 
 def built(inputs):
@@ -127,6 +130,38 @@ def test_no_cloud_portfolio_is_above_the_efficient_frontier(case):
     for i in nearest:
         best = min_volatility_weights(inputs, mean[i], start)
         assert volatility[i] >= np.sqrt(best @ inputs.cov.to_numpy() @ best) - 1e-7
+
+
+def furthest_left_of_the_drawn_line(frontier, cloud):
+    """How far the furthest dot sits to the left of the drawn frontier (straight segments
+    between its points), as a share of the line's width in volatility; 0 when none does."""
+    line = frontier.points
+    mean = cloud.points["expected_return"].to_numpy()
+    volatility = cloud.points["volatility"].to_numpy()
+    inside = mean >= line["expected_return"].iloc[0]
+    drawn = np.interp(mean[inside], line["expected_return"], line["volatility"])
+    width = line["volatility"].iloc[-1] - line["volatility"].iloc[0]
+    return max(0.0, (drawn - volatility[inside]).max() / width)
+
+
+# The preset at several caps, the review's hard window, and the two synthetic inputs where
+# dots showed left of the line when it had 40 points equally spaced in return.
+DRAWN_LINE_CASES = (
+    [lambda cap=cap: preset_inputs(cap) for cap in (1.0, 0.5, 0.30, 0.20, 0.15, 0.12, 0.11)]
+    + [lambda: build_inputs(SNAPSHOT.loc["2024-09-10":"2025-09-12"], 0.04153, 0.20)]
+    + [lambda: make_inputs(seed=0), lambda: make_inputs(seed=2, cap=0.2)]
+)
+
+
+@pytest.mark.parametrize("build", DRAWN_LINE_CASES)
+def test_no_cloud_dot_is_visibly_left_of_the_drawn_frontier(build):
+    # A dot can lie exactly on the true curve (the corner portfolios of a tight cap do), and a
+    # straight segment between two points of a curve passes to the right of it, so "never left
+    # of the drawn line" can only hold up to how closely the line follows the curve: within
+    # FRONTIER_TOLERANCE of the line's width, by construction of the line.
+    inputs = build()
+    _, frontier = built(inputs)
+    assert furthest_left_of_the_drawn_line(frontier, random_cloud(inputs)) <= FRONTIER_TOLERANCE
 
 
 def test_cloud_is_reproducible_with_the_seed():
@@ -498,3 +533,41 @@ def test_target_risk_gives_up_after_a_fixed_number_of_solves(monkeypatch):
     with pytest.raises(OptimizationError, match="This took too long for these assets") as caught:
         target_risk_portfolio(inputs, run, frontier, target)
     assert "\u2014" not in str(caught.value) and caught.value.detail
+
+
+def test_target_risk_gives_up_after_a_fixed_number_of_evaluations(monkeypatch):
+    # The limit that bounds the work whatever the solver does: evaluations of the variance,
+    # counted over the whole search. A count, not a clock, so the outcome is the same each time.
+    inputs = make_inputs(n=30, seed=1, cap=0.1)
+    run, frontier = built(inputs)
+    limits = target_risk_range(frontier)
+    target = float((limits.fully_invested_from + limits.highest) / 2)
+    counted = []
+    real = frontier_module.solve
+
+    def counting(objective, **kwargs):
+        def objective_counted(w):
+            counted.append(1)
+            return objective(w)
+
+        return real(objective=objective_counted, **kwargs)
+
+    monkeypatch.setattr(frontier_module, "solve", counting)
+    result = target_risk_portfolio(inputs, run, frontier, target)
+    used = len(counted)
+    assert 2 <= used <= frontier_module.TARGET_RISK_MAX_EVALUATIONS / 4  # far from the limit
+    # One evaluation fewer than it needs: the plain message, every time.
+    monkeypatch.setattr(frontier_module, "TARGET_RISK_MAX_EVALUATIONS", used - 1)
+    for _ in range(2):
+        counted.clear()
+        with pytest.raises(OptimizationError) as caught:
+            target_risk_portfolio(inputs, run, frontier, target)
+        assert str(caught.value) == frontier_module.TOO_LONG
+        assert "evaluations" in caught.value.detail and len(counted) == used
+    # Exactly what it needs: the same answer as without a limit.
+    monkeypatch.setattr(frontier_module, "TARGET_RISK_MAX_EVALUATIONS", used)
+    again = target_risk_portfolio(inputs, run, frontier, target)
+    assert again.weights.equals(result.weights) and again.points.equals(result.points)
+    # The frontier itself is not limited by it.
+    monkeypatch.setattr(frontier_module, "TARGET_RISK_MAX_EVALUATIONS", 0)
+    assert efficient_frontier(inputs, run).points.equals(frontier.points)

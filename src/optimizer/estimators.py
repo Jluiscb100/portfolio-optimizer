@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from sklearn.covariance import LedoitWolf
 
 TRADING_DAYS = 252
 MIN_RETURNS = 60  # about three months of daily returns
@@ -47,8 +46,12 @@ def sample_covariance(returns: pd.DataFrame) -> pd.DataFrame:
 def ledoit_wolf_covariance(returns: pd.DataFrame) -> pd.DataFrame:
     """Ledoit-Wolf shrinkage towards a scaled identity (scikit-learn), annualized x 252.
 
-    scikit-learn shrinks the covariance with divisor n, not n - 1.
+    scikit-learn shrinks the covariance with divisor n, not n - 1. It is imported here, not at
+    the top of the module, because loading it takes a noticeable part of a second and only
+    this option needs it.
     """
+    from sklearn.covariance import LedoitWolf
+
     cov = LedoitWolf().fit(returns.to_numpy()).covariance_ * TRADING_DAYS
     return pd.DataFrame(cov, index=returns.columns, columns=returns.columns)
 

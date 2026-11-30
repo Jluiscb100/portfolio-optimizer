@@ -17,7 +17,6 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
-import yfinance as yf
 
 DEFAULT_PRESET = ["AAPL", "MSFT", "JNJ", "JPM", "XOM", "PG", "KO", "WMT", "UNH", "HD"]
 MAX_MISSING_FRACTION = 0.05
@@ -168,6 +167,8 @@ def _package(
 
 def download_yahoo(tickers: list[str], start: date, end: date) -> pd.DataFrame:
     """Daily adjusted closes from Yahoo Finance; `end` is inclusive."""
+    import yfinance as yf  # here, not at the top: the saved-data paths never load it (slow)
+
     raw = yf.download(
         tickers,
         start=start.isoformat(),
@@ -183,6 +184,8 @@ def download_yahoo(tickers: list[str], start: date, end: date) -> pd.DataFrame:
 def quote_info(tickers: list[str]) -> dict[str, tuple[str | None, str | None]]:
     """(quote currency, quote type) of each ticker as reported by Yahoo; None when unknown."""
 
+    import yfinance as yf
+
     def one(ticker: str) -> tuple[str | None, str | None]:
         try:
             info = yf.Ticker(ticker).fast_info
@@ -194,9 +197,43 @@ def quote_info(tickers: list[str]) -> dict[str, tuple[str | None, str | None]]:
         return dict(zip(tickers, pool.map(one, tickers), strict=True))
 
 
+def _normalise(tickers: list[str]) -> list[str]:
+    return list(dict.fromkeys(t.strip().upper() for t in tickers if t.strip()))
+
+
 def load_snapshot(start: date, end: date, path: Path = SNAPSHOT_PATH) -> pd.DataFrame:
     raw = pd.read_csv(path, index_col=0, parse_dates=True)
     return raw.loc[pd.Timestamp(start) : pd.Timestamp(end)]
+
+
+def saved_prices(tickers: list[str], years: int, path: Path = SNAPSHOT_PATH) -> PriceData:
+    """The last `years` years of the saved prices, with no Yahoo call of any kind.
+
+    This is the planned path for the ready-made example, not a fallback, so it carries no
+    "Yahoo did not return prices" note. The window ends on the saved file's last date and starts
+    `years` calendar years earlier (`end - pd.DateOffset(years=years)`, the rule the app uses
+    for its quick periods). The cleaning and packaging are those of the snapshot path of
+    `get_prices`: tickers are stripped, upper-cased and de-duplicated, columns follow the request,
+    `start` and `end` are the actual data dates, and `source` is "snapshot".
+
+    Raises ValueError, never a partial result, if no ticker is given, a ticker is not in the saved
+    data, or the saved data starts more than START_TOLERANCE_DAYS after the window start.
+    """
+    tickers = _normalise(tickers)
+    if not tickers:
+        raise ValueError(TEXT_NO_TICKERS)
+    raw = pd.read_csv(path, index_col=0, parse_dates=True)
+    absent = [t for t in tickers if t not in raw.columns]
+    if absent:
+        raise ValueError(f"Not in the saved data: {', '.join(absent)}.")
+    end = raw.index[-1].date()
+    start = (pd.Timestamp(end) - pd.DateOffset(years=years)).date()
+    if raw.index[0].date() > start + timedelta(days=START_TOLERANCE_DAYS):
+        raise ValueError(
+            f"The saved data starts on {raw.index[0].date()}, so it does not cover {years} years."
+        )
+    window = raw.loc[pd.Timestamp(start) : pd.Timestamp(end)]
+    return _package(window, tickers, start, end, "snapshot", [])
 
 
 def get_prices(
@@ -218,7 +255,7 @@ def get_prices(
     When no ticker survives, `prices` is an empty frame of shape (0, 0), `start` and `end` are
     the requested dates, and `dropped` and `notes` say why. Test `prices.empty`.
     """
-    tickers = list(dict.fromkeys(t.strip().upper() for t in tickers if t.strip()))
+    tickers = _normalise(tickers)
     if not tickers:
         return PriceData(pd.DataFrame(), "yahoo", start, end, [], [Note(WARNING, TEXT_NO_TICKERS)])
     requested = tickers
@@ -293,10 +330,20 @@ def _check_rate(rate: float) -> float:
 
 def download_risk_free() -> RiskFreeRate:
     """Latest close of Yahoo's 13-week Treasury bill yield index (^IRX, quoted in percent)."""
+    import yfinance as yf
+
     close = yf.download("^IRX", period="1mo", auto_adjust=True, progress=False)["Close"]["^IRX"]
     close = close.dropna()
     return RiskFreeRate(
         _check_rate(round(float(close.iloc[-1]) / 100, 5)), close.index[-1].date(), "yahoo"
+    )
+
+
+def saved_risk_free(path: Path = RISK_FREE_PATH) -> RiskFreeRate:
+    """The saved risk-free rate (range-checked, `source` "snapshot"), with no Yahoo call."""
+    row = pd.read_csv(path).iloc[0]
+    return RiskFreeRate(
+        _check_rate(float(row["rate"])), date.fromisoformat(row["date"]), "snapshot"
     )
 
 
@@ -305,7 +352,4 @@ def risk_free_default(path: Path = RISK_FREE_PATH) -> RiskFreeRate:
     try:
         return download_risk_free()
     except Exception:  # any failure means "use the saved value"
-        row = pd.read_csv(path).iloc[0]
-        return RiskFreeRate(
-            _check_rate(float(row["rate"])), date.fromisoformat(row["date"]), "snapshot"
-        )
+        return saved_risk_free(path)

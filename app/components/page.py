@@ -45,16 +45,22 @@ def info_control(
 ) -> str:
     """A small focusable info button with a one-line definition, for metrics and methods.
 
-    The bubble shows on hover and on focus within (mouse, keyboard, and a tap, which focuses
-    the button; a tap elsewhere blurs it). The definition is the button's description for
-    assistive technology. A type="button" outside any form or label has no default action, so
-    activating it changes nothing else. No JavaScript.
+    Open and closed is the state of an empty native popover (`popover="auto"`) that the button
+    targets, so the browser itself handles it with no JavaScript: a click, a tap, Enter or Space
+    on the button toggles it, and Escape or a click or tap anywhere else closes it. The visible
+    bubble is a sibling, positioned by the stylesheet, shown while that state is open and the
+    control has focus or the pointer (see style.css), and also on hover alone. The definition
+    is the button's description for assistive technology. A type="button" outside any form or
+    label has no other action, so activating it changes nothing else on the page.
     """
     side = " po-info--up" if opens_up else ""
+    state_id = f"{tip_id}-open"
     return (
         f'<span class="po-info{side}">'
-        f'<button type="button" class="po-info__button" aria-label="About {escape(name)}" '
-        f'aria-describedby="{tip_id}"><span aria-hidden="true">i</span></button>'
+        f'<button type="button" class="po-info__button" popovertarget="{state_id}" '
+        f'aria-label="About {escape(name)}" aria-describedby="{tip_id}">'
+        '<span aria-hidden="true">i</span></button>'
+        f'<span class="po-info__open" id="{state_id}" popover="auto"></span>'
         f'<span class="po-info__tip" role="tooltip" id="{tip_id}">'
         f"{escape(definition)}{learn_more(section)}</span></span>"
     )
@@ -63,7 +69,7 @@ def info_control(
 def header() -> None:
     html(
         '<div class="po-header"><h1>Portfolio Optimizer</h1>'
-        '<p class="po-lead">Pick a few stocks and compare five ways to split money between '
+        '<p class="po-lead">Pick a few assets and compare five ways to split money between '
         "them, side by side, on the same history.</p></div>"
     )
 
@@ -72,8 +78,16 @@ def day(d: date) -> str:
     return f"{d.day} {d:%b %Y}"
 
 
+SOURCES = {
+    "yahoo": "Yahoo Finance",
+    "example": "the example's saved prices from Yahoo Finance",  # by design, for a fast start
+    "snapshot": "saved data (Yahoo Finance was unavailable)",
+}
+
+
 def data_line(n_assets: int, start: date, end: date, source: str) -> None:
-    where = "Yahoo Finance" if source == "yahoo" else "saved data (Yahoo Finance was unavailable)"
+    """source is PriceData.source, or "example" for the example on its saved prices."""
+    where = SOURCES[source]
     assets = "1 asset" if n_assets == 1 else f"{n_assets} assets"
     html(
         f'<p class="po-meta"><strong>{assets}</strong> · daily prices from '

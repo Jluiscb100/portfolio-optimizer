@@ -23,3 +23,6 @@ secondaryBackgroundColor = "#F0EEF5"
 # Visitors see a generic message instead of a traceback with server paths; the full error
 # still goes to the server log.
 showErrorDetails = "none"
+# Only the options the host adds (Streamlit Community Cloud) or st.set_page_config sets; no
+# developer menu for visitors. The sidebar's expand control stays in the header.
+toolbarMode = "minimal"

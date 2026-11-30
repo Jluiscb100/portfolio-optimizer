@@ -339,6 +339,30 @@
   box-shadow: 1px 0 0 #F0EEF5;
 }
 
+/* A soft shadow inside the right edge of the metric column says "the numbers go on, scroll
+   sideways". It is inset, so it never paints over a highlighted cell, and the bubbles inside
+   the column paint above it. Where scroll timelines exist it shows only while the frame can
+   scroll: a timeline on a frame with nothing to scroll is inactive, and an animation on an
+   inactive timeline has no effect. Elsewhere it is on at phone width (see the media query). */
+@keyframes po-scroll-edge {
+  from,
+  to {
+    box-shadow: 1px 0 0 #F0EEF5, inset -10px 0 10px -10px rgba(26, 26, 36, 0.22);
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .po-table-wrap {
+    scroll-timeline-name: --po-table;
+    scroll-timeline-axis: inline;
+  }
+
+  .po-table th:first-child {
+    animation: po-scroll-edge linear both;
+    animation-timeline: --po-table;
+  }
+}
+
 /* The highlight: a soft fill and bold, the most favorable value in its row. */
 .po-table td.po-hl {
   background: #F0EEF5;
@@ -379,8 +403,8 @@
   color: #B45309;
 }
 
-/* Info controls before each metric name: a small round button; its bubble opens on hover and
-   on focus within (keyboard, or a tap, which focuses the button; a tap elsewhere blurs it).
+/* Info controls before each metric name: a small round button; when its bubble shows is set
+   further down (hover, or the open state of its popover).
    Geometry, so no bubble is clipped by the table's scrolling frame: the bubble is at most
    min(18rem, 100vw - 4rem) wide and starts at the left of the first column, so at 390px it
    ends by about 16 + 12 + 294 = 322px, inside the 358px frame; it is at most four lines of
@@ -452,15 +476,53 @@
   bottom: calc(100% + 0.4rem);
 }
 
-.po-info:hover .po-info__tip,
-.po-info:focus-within .po-info__tip {
+/* When the bubble shows. Hover alone shows it. Otherwise the open state is the empty native
+   popover the button targets: the browser toggles it on a click, a tap, Enter or Space, and
+   closes it on Escape or a click or tap anywhere else. While it is open the bubble shows as
+   long as the control has focus or the pointer, so tabbing away hides it too. Each rule stands
+   alone, because one selector a browser does not know drops the whole rule. */
+.po-info:hover .po-info__tip {
   visibility: visible;
   opacity: 1;
+}
+
+.po-info:has(.po-info__open:popover-open):focus-within .po-info__tip,
+.po-info:has(.po-info__open:popover-open):hover .po-info__tip {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* Browsers without popovers fall back to showing the bubble on focus. */
+@supports not selector(:popover-open) {
+  .po-info:focus-within .po-info__tip {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
+/* The popover only carries the state: no size, no box, nothing to see or click. Its display
+   is left to the browser, which hides it while closed. */
+.po-info__open {
+  position: fixed;
+  inset: auto;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* The open row's sticky cell sits above the next rows' sticky cells. */
 .po-table th:first-child:hover,
 .po-table th:first-child:focus-within {
+  z-index: 4;
+}
+
+.po-table th:first-child:has(.po-info__open:popover-open) {
   z-index: 4;
 }
 
@@ -557,5 +619,13 @@
 
   .po-table thead th {
     font-size: 0.85rem;
+  }
+}
+
+@supports not (animation-timeline: scroll()) {
+  @media (max-width: 640px) {
+    .po-table th:first-child {
+      box-shadow: 1px 0 0 #F0EEF5, inset -10px 0 10px -10px rgba(26, 26, 36, 0.22);
+    }
   }
 }

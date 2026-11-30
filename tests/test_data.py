@@ -1,11 +1,14 @@
 import ast
 import importlib.util
+import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
+import yfinance
 
 from optimizer import data
 from optimizer.data import MAX_MISSING_FRACTION, clean, get_prices
@@ -244,7 +247,7 @@ def test_download_yahoo_passes_inclusive_end(monkeypatch):
         calls.update(kwargs)
         return pd.DataFrame({("Close", "AAPL"): [1.0]})
 
-    monkeypatch.setattr(data.yf, "download", fake_download)
+    monkeypatch.setattr(yfinance, "download", fake_download)
     data.download_yahoo(["AAPL"], START, END)
     assert calls["end"] == "2020-04-01" and calls["auto_adjust"] is True
 
@@ -442,7 +445,7 @@ def test_quote_info_reads_currency_and_type_and_failure_gives_none(monkeypatch):
                 "quoteType": "ETF" if ticker == "SPY" else "EQUITY",
             }
 
-    monkeypatch.setattr(data.yf, "Ticker", FakeTicker)
+    monkeypatch.setattr(yfinance, "Ticker", FakeTicker)
     result = REAL_QUOTE_INFO(["AAPL", "7203.T", "SPY", "BAD"])
     assert result == {
         "AAPL": ("USD", "EQUITY"),
@@ -506,21 +509,21 @@ def rf_file(tmp_path):
 
 
 def test_rf_yahoo_percent_converted_to_decimal(monkeypatch, rf_file):
-    monkeypatch.setattr(data.yf, "download", lambda *a, **k: irx_frame([4.1, 4.153]))
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: irx_frame([4.1, 4.153]))
     rf = data.risk_free_default(rf_file)
     assert rf.rate == pytest.approx(0.04153)
     assert rf.as_of == date(2026, 11, 17) and rf.source == "yahoo"
 
 
 def test_rf_nan_last_row_uses_previous_value(monkeypatch, rf_file):
-    monkeypatch.setattr(data.yf, "download", lambda *a, **k: irx_frame([4.1, np.nan]))
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: irx_frame([4.1, np.nan]))
     rf = data.risk_free_default(rf_file)
     assert rf.rate == pytest.approx(0.041) and rf.as_of == date(2026, 11, 16)
 
 
 @pytest.mark.parametrize("frame", [pd.DataFrame(), irx_frame([np.nan, np.nan]), irx_frame([-50.0])])
 def test_rf_unusable_download_falls_back_to_saved_value(monkeypatch, rf_file, frame):
-    monkeypatch.setattr(data.yf, "download", lambda *a, **k: frame)
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: frame)
     rf = data.risk_free_default(rf_file)
     assert (rf.rate, rf.as_of, rf.source) == (0.04, date(2026, 1, 2), "snapshot")
 
@@ -529,7 +532,7 @@ def test_rf_download_error_falls_back(monkeypatch, rf_file):
     def boom(*a, **k):
         raise ConnectionError("down")
 
-    monkeypatch.setattr(data.yf, "download", boom)
+    monkeypatch.setattr(yfinance, "download", boom)
     assert data.risk_free_default(rf_file).source == "snapshot"
 
 
@@ -567,7 +570,7 @@ def scripts_in_tmp(monkeypatch, tmp_path):
 
 def test_refresh_scripts_write_only_their_own_file(monkeypatch, scripts_in_tmp):
     (prices_script, rate_script), defaults, explicit = scripts_in_tmp
-    monkeypatch.setattr(data.yf, "download", lambda *a, **k: irx_frame([4.1, 4.153]))
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: irx_frame([4.1, 4.153]))
     rate_script.refresh(explicit / "risk_free.csv")
     assert (explicit / "risk_free.csv").read_text() == "date,rate\n2026-11-17,0.04153\n"
     assert sorted(p.name for p in explicit.iterdir()) == ["risk_free.csv"]
@@ -587,7 +590,7 @@ def test_refresh_scripts_keep_the_file_on_bad_data(monkeypatch, scripts_in_tmp):
     rate_file, prices_file = tmp_path / "risk_free.csv", tmp_path / "preset_prices.csv"
     rate_file.write_text("old")
     prices_file.write_text("old")
-    monkeypatch.setattr(data.yf, "download", lambda *a, **k: pd.DataFrame())
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: pd.DataFrame())
     with pytest.raises(KeyError):
         rate_script.refresh(rate_file)
     monkeypatch.setattr(prices_script, "download_yahoo", lambda *a: pd.DataFrame())
@@ -599,7 +602,7 @@ def test_refresh_scripts_keep_the_file_on_bad_data(monkeypatch, scripts_in_tmp):
 def test_t3_corrupted_saved_rate_raises(monkeypatch, tmp_path):
     path = tmp_path / "risk_free.csv"
     path.write_text("date,rate" + chr(10) + "2026-01-02,4.15" + chr(10))
-    monkeypatch.setattr(data.yf, "download", lambda *a, **k: pd.DataFrame())
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: pd.DataFrame())
     with pytest.raises(ValueError):
         data.risk_free_default(path)
 
@@ -780,3 +783,81 @@ def test_type_unconfirmed_note_not_on_snapshot_path(monkeypatch):
     monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
     result = get_prices(["AAPL"], START, END, snapshot_path=FIXTURE)
     assert result.source == "snapshot" and not any("confirm" in n for n in texts(result.notes))
+
+
+# saved_prices and saved_risk_free: the saved example, never a Yahoo call
+
+EXAMPLE = data.DEFAULT_PRESET
+
+
+def no_yahoo(monkeypatch):
+    """Count every use of yfinance's download and Ticker; the count must stay at zero."""
+    calls = []
+    for name in ("download", "Ticker"):
+        monkeypatch.setattr(yfinance, name, lambda *a, _n=name, **k: calls.append(_n))
+    return calls
+
+
+@pytest.mark.parametrize("years", [3, 5, 10])
+def test_saved_prices_equal_the_snapshot_path_of_get_prices(monkeypatch, years):
+    calls = no_yahoo(monkeypatch)
+    saved = data.saved_prices(EXAMPLE, years)
+    end = saved.end
+    start = (pd.Timestamp(end) - pd.DateOffset(years=years)).date()
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    via_get = get_prices(EXAMPLE, start, end)
+    pd.testing.assert_frame_equal(saved.prices, via_get.prices)
+    assert saved.source == via_get.source == "snapshot"
+    assert (saved.start, saved.end) == (via_get.start, via_get.end)
+    assert saved.dropped == [] and saved.notes == []
+    assert texts(via_get.notes) == [data.TEXT_FALLBACK]  # the one thing saved_prices leaves out
+    assert calls == []
+    assert saved.start >= start and (saved.start - start).days <= data.START_TOLERANCE_DAYS
+
+
+def test_saved_prices_ends_on_the_last_saved_date_and_follows_request_order(monkeypatch):
+    calls = no_yahoo(monkeypatch)
+    last = pd.read_csv(data.SNAPSHOT_PATH, index_col=0, parse_dates=True).index[-1].date()
+    result = data.saved_prices(["ko", " aapl", "KO", "JNJ", ""], 3)
+    assert list(result.prices.columns) == ["KO", "AAPL", "JNJ"]
+    assert result.end == last and result.prices.index[-1].date() == last
+    assert calls == []
+
+
+def test_saved_prices_ticker_outside_the_saved_data_raises():
+    with pytest.raises(ValueError, match="Not in the saved data: TSLA"):
+        data.saved_prices(["AAPL", "tsla"], 3)
+    with pytest.raises(ValueError, match="No tickers"):
+        data.saved_prices([" "], 3)
+
+
+def test_saved_prices_with_too_little_history_raises():
+    with pytest.raises(ValueError, match="starts on 2020-01-02, so it does not cover 1 years"):
+        data.saved_prices(["AAPL"], 1, FIXTURE)
+    assert data.saved_prices(["AAPL"], 0, FIXTURE).source == "snapshot"  # a window it does cover
+
+
+def test_saved_risk_free_equals_the_fallback_and_is_checked(monkeypatch, rf_file, tmp_path):
+    calls = no_yahoo(monkeypatch)
+    saved = data.saved_risk_free(rf_file)
+    assert (saved.rate, saved.as_of, saved.source) == (0.04, date(2026, 1, 2), "snapshot")
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: pd.DataFrame())
+    assert data.risk_free_default(rf_file) == saved
+    assert calls == []
+    assert data.saved_risk_free().source == "snapshot"  # the committed file
+    bad = tmp_path / "bad.csv"
+    bad.write_text("date,rate\n2026-01-02,4.15\n")
+    with pytest.raises(ValueError):
+        data.saved_risk_free(bad)
+
+
+def test_the_saved_paths_never_import_yfinance():
+    code = (
+        "import sys\n"
+        "from optimizer import data\n"
+        f"data.saved_prices({EXAMPLE!r}, 5)\n"
+        "data.saved_risk_free()\n"
+        "assert 'yfinance' not in sys.modules, 'yfinance was imported'\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

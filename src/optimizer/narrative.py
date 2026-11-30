@@ -1,89 +1,118 @@
 """The one-sentence answer: templates filled with computed values, nothing else.
 
-Every number in the sentence is formatted from a field of the results or the inputs; the words
-are fixed. The sentence describes what the methods did on this history. It is not advice.
+Every number in the sentence is formatted from a field of the results or the inputs, or is a
+count of methods or assets; the words are fixed. The sentence describes what the methods did
+on this history ("with hindsight": they are built and measured on the same period). It is not
+advice. "Cash" is the risk-free rate.
 
-Two rules keep it true. It only speaks for the methods that have a result: a method in
-`failures` is never named, and no template says "every method" unless every method solved.
-And methods that end at the same weights are one portfolio: they are never set against each
-other, and ties go to the first method in the fixed order, never to the last bit of a float.
+Three rules keep it true. It compares only the methods in scope: the ones the visitor ticked
+(`selected`), all five by default. It only speaks for the methods that have a result: one
+without a result is named only to say so, and "could be computed" is said only when a method
+in scope is missing. And methods that end at the same weights are one portfolio: they are
+never set against each other, and ties go to the first method in the fixed order, never to
+the last bit of a float.
 """
+
+from collections.abc import Sequence
+from dataclasses import replace
 
 import numpy as np
 
 from optimizer.estimators import Inputs
-from optimizer.methods import METHODS
+from optimizer.methods import METHODS, OptimizationError
 from optimizer.methods.max_sharpe import max_return_weights
 from optimizer.metrics import PortfolioResult, RunResult
 
 SAME_WEIGHTS_TOLERANCE = 1e-6
 
 # How the highest Sharpe ratio is said in plain words. The one place this wording lives.
-GLOSS = "averaged the most return for the risk it took"
+GLOSS = "earned the most above cash for the risk it took"
 
+# Templates start in lower case where a scope can come first; the first letter of the finished
+# sentence is capitalized.
 BEST_AND_STEADIEST = (
-    "{scope}, {best} {gloss}, {best_return} a year with "
-    "swings (volatility) of about {best_volatility}, while {steadiest} was the steadiest mix, "
-    "with swings of about {steadiest_volatility}."
+    "{scope}with hindsight, {best} {gloss}, averaging {best_return} a year with swings "
+    "(volatility) of about {best_volatility}, while {steadiest} was the steadiest mix, with "
+    "swings of about {steadiest_volatility}."
 )
 ONE_METHOD_IS_BOTH = (
-    "{scope}, {best} was both the steadiest mix and the one that {gloss}: "
+    "{scope}with hindsight, {best} both {gloss} and was the steadiest mix, averaging "
     "{best_return} a year with swings (volatility) of about {best_volatility}."
 )
-SHARED_MIX_IS_BOTH = (
-    "{scope}, {best} end at the same mix, which was both the steadiest mix and the one that "
-    "{gloss}: {best_return} a year with swings (volatility) of about {best_volatility}."
+SHARED_PORTFOLIO_IS_BOTH = (
+    "{scope}{best} land on the same portfolio here{cause}; with hindsight it {gloss} and was "
+    "the steadiest mix, averaging {best_return} a year with swings (volatility) of about "
+    "{best_volatility}."
 )
-NOTHING_BEATS_RISK_FREE = (
-    "{scope}, no mix of these assets within the limits averaged more than the "
-    "risk-free rate of {risk_free}, so there is no best trade-off to show; the steadiest mix "
-    "was {steadiest}, with swings (volatility) of about {steadiest_volatility} a year."
+NOTHING_BEATS_CASH = (
+    "no mix of these assets within the limits averaged more than cash ({risk_free} a year), "
+    "so there is no best trade-off to show; with hindsight, the steadiest {among} was "
+    "{steadiest}, with swings (volatility) of about {steadiest_volatility} a year."
 )
-NOTHING_BEATS_RISK_FREE_SOME_FAILED = (
-    "{scope}, no mix of these assets within the limits averaged more than the "
-    "risk-free rate of {risk_free}; the steadiest of the {solved} methods that could be "
-    "computed was {steadiest}, with swings (volatility) of about {steadiest_volatility} a year."
+NONE_ABOVE_CASH = (
+    "{scope}with hindsight, {steadiest} was the steadiest mix, with swings (volatility) of "
+    "about {steadiest_volatility} a year, and none of them averaged more than cash "
+    "({risk_free} a year)."
 )
-NONE_ABOVE_RISK_FREE = (
-    "{scope}, the steadiest mix was {steadiest}, with swings (volatility) of about "
-    "{steadiest_volatility} a year, and none of them averaged more than the risk-free rate "
-    "of {risk_free}."
-)
-SAME_MIX_EQUAL = (
-    "{scope_all} end at the same mix here, {weight} in each of the {n_assets} assets, which "
-    "averaged {mix_return} a year with swings (volatility) of about {mix_volatility}."
-)
-SAME_MIX = (
-    "{scope_all} end at the same mix here, which averaged {mix_return} a year with swings "
-    "(volatility) of about {mix_volatility}."
-)
-ONE_SOLVED = (
-    "Only {best} could be computed for this period: it averaged {mix_return} a year with "
+SAME_PORTFOLIO = (
+    "{who} land on the same portfolio here{cause}: it averaged {mix_return} a year with "
     "swings (volatility) of about {mix_volatility}."
 )
+SAME_PORTFOLIO_EQUAL = (
+    "{who} land on the same portfolio here{cause}: {weight} in each of the {n_assets} assets, "
+    "averaging {mix_return} a year with swings (volatility) of about {mix_volatility}."
+)
+ONE_SELECTED = (
+    "{best} averaged {mix_return} a year over this period, with swings (volatility) of about "
+    "{mix_volatility}."
+)
+ONE_SELECTED_NO_RESULT = "{missing} has no result for these assets and settings."
+ONE_SOLVED = (
+    "{scope}only {best} could be computed: it averaged {mix_return} a year with swings "
+    "(volatility) of about {mix_volatility}."
+)
 SINGLE_ASSET = (
-    "With a single asset there is nothing to split: every method holds 100% of {asset}, "
+    "with a single asset there is nothing to split: every method holds 100% of {asset}, "
     "which averaged {mix_return} a year with swings (volatility) of about {mix_volatility}."
 )
-SINGLE_ASSET_SOME_FAILED = (
-    "With a single asset there is nothing to split: {asset} averaged {mix_return} a year "
-    "with swings (volatility) of about {mix_volatility}."
+SINGLE_ASSET_HELD = (
+    "{holders} {hold} 100% of {asset}, which averaged {mix_return} a year with swings "
+    "(volatility) of about {mix_volatility}{no_result}."
 )
-NO_RESULT = "None of the methods could be computed for these assets and settings."
+NO_RESULT = "none of the methods could be computed for these assets and settings."
+NO_RESULT_SELECTED = (
+    "none of the {count} methods you selected could be computed for these assets and settings."
+)
+NOTHING_SELECTED = "no method is selected."
 
-# Which methods the sentence speaks for. The one place these phrases live.
-ALL_SOLVED = "Over this period"
-SOME_SOLVED = "Of the {solved} methods that could be computed for this period"
-ALL_SOLVED_SAME = "All {solved} methods"
-SOME_SOLVED_SAME = "The {solved} methods that could be computed"
+# Which methods a comparison is among: `count` in scope, `solved` of them with a result. Both
+# are at least 2 wherever they are printed. The one place these phrases live.
+SELECTED = "of the {count} methods you selected, "
+COMPUTED = "of the {solved} methods that could be computed, "
+SELECTED_AND_COMPUTED = "of the {count} methods you selected, {solved} could be computed; "
+# The same for methods that all land on one portfolio...
+ALL_OF_THEM = "all {solved} methods"
+THOSE_SELECTED = "the {count} methods you selected"
+THOSE_COMPUTED = "the {solved} methods that could be computed"
+THOSE_SELECTED_AND_COMPUTED = SELECTED_AND_COMPUTED + "they"
+# ...and for "the steadiest ..." when nothing beats cash.
+AMONG_ALL = "mix"
+AMONG_SELECTED = "of the {count} methods you selected"
+AMONG_COMPUTED = "of the {solved} methods that could be computed"
+AMONG_SELECTED_AND_COMPUTED = "of the {solved} you selected that could be computed"
+
+SHARED_BY = "the portfolio shared by {methods}"
+BECAUSE_OF_THE_CAP = ", because the cap sets the weights"
+HOLDS = "holds"
+EACH_HOLD = "each hold"
+HAS_NO_RESULT = "; {missing} has no result"
+HAVE_NO_RESULT = "; {missing} have no result"
+BELOW_CASH = " because that return was below cash"
 
 
 def format_percent(value: float) -> str:
     """A percentage as the sentence prints it: one decimal, never "-0.0%"."""
     return f"{round(value, 3) + 0.0:.1%}"
-
-
-percent = format_percent
 
 
 def same_mix(a: PortfolioResult, b: PortfolioResult) -> bool:
@@ -102,69 +131,151 @@ def distinct_portfolios(results: list[PortfolioResult]) -> list[list[PortfolioRe
     return groups
 
 
+def cap_sets_the_weights(keys: list[str], inputs: Inputs) -> bool:
+    """Whether the cap is why these methods land on the same portfolio: True when, with the
+    same inputs and no cap, they would not. False when that cannot be computed."""
+    if inputs.max_weight >= 1:
+        return False
+    uncapped = replace(inputs, max_weight=1.0)
+    try:
+        weights = [m.weights(uncapped).to_numpy() for m in METHODS if m.key in keys]
+    except OptimizationError:
+        return False
+    return not all(np.allclose(w, weights[0], atol=SAME_WEIGHTS_TOLERANCE) for w in weights)
+
+
 def joined(names: list[str]) -> str:
     """ "A", "A and B", "A, B and C"."""
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
-def one_sentence_answer(run: RunResult, inputs: Inputs) -> str:
-    """The sentence shown above the results, for the results of `run_all(inputs)`."""
-    results = run.results
-    if not results:
-        return NO_RESULT
+def sentence(text: str) -> str:
+    return text[0].upper() + text[1:]
+
+
+def one_sentence_answer(
+    run: RunResult, inputs: Inputs, selected: Sequence[str] | None = None
+) -> str:
+    """The sentence shown above the results, for the results of `run_all(inputs)`.
+
+    `selected` holds the keys of the methods to speak for, in any order; None means all five.
+    Only those methods are compared and named. An empty selection gives "No method is
+    selected."; a key that is not a method raises ValueError.
+    """
     names = {method.key: method.name for method in METHODS}
-    solved = len(results)
-    complete = not run.failures
-    n_assets = len(inputs.mu)
-    first = results[0]
+    if selected is None:
+        selected = list(names)
+    unknown = sorted(set(selected) - set(names))
+    if unknown:
+        plural = "" if len(unknown) == 1 else "s"
+        raise ValueError(f"Unknown method key{plural}: {', '.join(unknown)}.")
+    keys = [key for key in names if key in selected]
+    if not keys:
+        return sentence(NOTHING_SELECTED)
+
+    results = [result for result in run.results if result.key in keys]
+    solved_keys = [result.key for result in results]
+    missing = [names[key] for key in keys if key not in solved_keys]
+    count, solved, n_assets = len(keys), len(results), len(inputs.mu)
+    everything = count == len(names)
+    complete = not missing
     values = {
         "gloss": GLOSS,
+        "count": count,
         "solved": solved,
-        "scope": ALL_SOLVED if complete else SOME_SOLVED.format(solved=solved),
-        "scope_all": (ALL_SOLVED_SAME if complete else SOME_SOLVED_SAME).format(solved=solved),
         "risk_free": format_percent(inputs.rf),
         "n_assets": n_assets,
         "asset": inputs.mu.index[0],
         "weight": format_percent(1 / n_assets),
+        "missing": joined(missing) if missing else "",
+    }
+    if not results:
+        if count == 1:
+            return sentence(ONE_SELECTED_NO_RESULT.format(**values))
+        return sentence((NO_RESULT if everything else NO_RESULT_SELECTED).format(**values))
+    first = results[0]
+    values |= {
         "best": names[first.key],
         "mix_return": format_percent(first.expected_return),
         "mix_volatility": format_percent(first.volatility),
     }
+    if count == 1:
+        return sentence(ONE_SELECTED.format(**values))
 
     if n_assets == 1:
-        return (SINGLE_ASSET if complete else SINGLE_ASSET_SOME_FAILED).format(**values)
+        if everything and complete:
+            return sentence(SINGLE_ASSET.format(**values))
+        no_result = ""
+        if missing:
+            no_result = (HAS_NO_RESULT if len(missing) == 1 else HAVE_NO_RESULT).format(**values)
+            if missing == [names["max_sharpe"]] and inputs.mu.iloc[0] < inputs.rf:
+                no_result += BELOW_CASH
+        values |= {
+            "holders": joined([names[key] for key in solved_keys]),
+            "hold": HOLDS if solved == 1 else EACH_HOLD,
+            "no_result": no_result,
+        }
+        return sentence(SINGLE_ASSET_HELD.format(**values))
+
     if solved == 1:
-        return ONE_SOLVED.format(**values)
+        values["scope"] = "" if everything else SELECTED.format(**values)
+        return sentence(ONE_SOLVED.format(**values))
+    if complete:
+        values["scope"] = "" if everything else SELECTED.format(**values)
+    else:
+        values["scope"] = (COMPUTED if everything else SELECTED_AND_COMPUTED).format(**values)
+
     portfolios = distinct_portfolios(results)
     if len(portfolios) == 1:
+        if complete and solved == 2:
+            who = joined([names[key] for key in solved_keys])
+        elif complete:
+            who = ALL_OF_THEM if everything else THOSE_SELECTED
+        else:
+            who = THOSE_COMPUTED if everything else THOSE_SELECTED_AND_COMPUTED
+        values |= {
+            "who": who.format(**values),
+            "cause": BECAUSE_OF_THE_CAP if cap_sets_the_weights(solved_keys, inputs) else "",
+        }
         equal = np.allclose(first.weights, 1 / n_assets, atol=SAME_WEIGHTS_TOLERANCE)
-        return (SAME_MIX_EQUAL if equal else SAME_MIX).format(**values)
+        return sentence((SAME_PORTFOLIO_EQUAL if equal else SAME_PORTFOLIO).format(**values))
+
+    def label(group):
+        """A portfolio by the method that gives it, or by the methods that share it."""
+        methods = joined([names[result.key] for result in group])
+        return methods if len(group) == 1 else SHARED_BY.format(methods=methods)
 
     # One set of numbers per portfolio (its first method's); max and min keep the first of
     # equal values, so a tie goes to the earlier method.
     best = max(portfolios, key=lambda group: group[0].sharpe)
     steadiest = min(portfolios, key=lambda group: group[0].volatility)
     values |= {
-        "best": names[best[0].key],
+        "best": label(best),
         "best_return": format_percent(best[0].expected_return),
         "best_volatility": format_percent(best[0].volatility),
-        "steadiest": names[steadiest[0].key],
+        "steadiest": label(steadiest),
         "steadiest_volatility": format_percent(steadiest[0].volatility),
     }
     if best[0].sharpe <= 0:
-        # Is it true of every allowed portfolio, or only of the methods that solved?
+        # Is it true of every allowed portfolio, or only of the methods in scope?
         excess = inputs.mu.to_numpy() - inputs.rf
         best_possible = max_return_weights(excess, min(inputs.max_weight, 1.0)) @ excess
         if best_possible > 0:
-            return NONE_ABOVE_RISK_FREE.format(**values)
-        # Maximum Sharpe has no result here by definition; say so if others are missing too.
-        values["scope"] = ALL_SOLVED  # the first statement is about every allowed mix
-        if set(run.failures) <= {"max_sharpe"}:
-            return NOTHING_BEATS_RISK_FREE.format(**values)
-        return NOTHING_BEATS_RISK_FREE_SOME_FAILED.format(**values)
+            return sentence(NONE_ABOVE_CASH.format(**values))
+        # Maximum Sharpe has no result here by definition, and the first clause says why.
+        if everything:
+            among = AMONG_ALL if set(missing) <= {names["max_sharpe"]} else AMONG_COMPUTED
+        else:
+            among = AMONG_SELECTED if complete else AMONG_SELECTED_AND_COMPUTED
+        values["among"] = among.format(**values)
+        return sentence(NOTHING_BEATS_CASH.format(**values))
     if best is not steadiest:
-        return BEST_AND_STEADIEST.format(**values)
+        return sentence(BEST_AND_STEADIEST.format(**values))
     if len(best) == 1:
-        return ONE_METHOD_IS_BOTH.format(**values)
-    values["best"] = joined([names[result.key] for result in best])
-    return SHARED_MIX_IS_BOTH.format(**values)
+        return sentence(ONE_METHOD_IS_BOTH.format(**values))
+    shared_keys = [result.key for result in best]
+    values |= {
+        "best": joined([names[key] for key in shared_keys]),
+        "cause": BECAUSE_OF_THE_CAP if cap_sets_the_weights(shared_keys, inputs) else "",
+    }
+    return sentence(SHARED_PORTFOLIO_IS_BOTH.format(**values))

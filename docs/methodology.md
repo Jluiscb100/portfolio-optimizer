@@ -224,11 +224,13 @@ The Data tab shows each asset on its own: its annualized average return and vola
 
 The efficient frontier is the line of best possible trade-offs: for each level of average return, the portfolio with the lowest volatility that the rules allow. No portfolio can sit above and to the left of it.
 
-It runs from the minimum-variance portfolio up to the portfolio with the highest average return the cap allows (the best assets filled to the cap). The app solves 40 points equally spaced in average return, each one
+It runs from the minimum-variance portfolio up to the portfolio with the highest average return the cap allows (the best assets filled to the cap). Each point of the line is the solution of
 
 $$\min_{w} \; w^\top \Sigma w \quad \text{subject to} \quad w^\top \mu = \mu^{*}, \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
 
-and joins them with straight segments. The frontier uses the same cap as the methods, so a tighter cap gives a shorter, lower line. The methods are marked on the same chart with the same numbers as in the comparison table.
+for one level of average return $\mu^{*}$, and the points are joined with straight segments. The app starts with 11 levels equally spaced in average return and then adds a point in the middle of every segment, again and again where the line bends, until no straight segment is further from the true curve than 0.5% of the line's width in volatility. A typical line has 30 to 60 points. When maximum Sharpe has an answer, that portfolio is itself one of the points, so its marker sits exactly on the line.
+
+The frontier uses the same cap as the methods, so a tighter cap gives a shorter, lower line. The methods are marked on the same chart with the same numbers as in the comparison table.
 
 ## The cloud of random portfolios
 
@@ -264,13 +266,23 @@ $$\max_{w} \; w^\top \mu \quad \text{subject to} \quad \sqrt{w^\top \Sigma w} \l
 
 The code finds it by searching along the frontier for the average return whose lowest-volatility portfolio has exactly the target volatility. This portfolio exists only from the minimum-variance volatility upwards, since no fully invested mix of these assets is steadier than that.
 
-Below $\sigma_T$ the mix with cash has the higher average return of the two; from $\sigma_T$ upwards they are the same portfolio. The cap applies to the portfolio of assets, not to each asset's share of the total once cash is included.
+Below $\sigma_T$ the mix with cash has the higher average return of the two; from $\sigma_T$ upwards they are the same portfolio. The cap applies to the invested portion only (each asset's weight within the portfolio of assets, not its share of the total once cash is included), and below the maximum-Sharpe volatility the target-risk portfolio is the maximum-Sharpe portfolio plus cash, as the capital market line shows.
 
 The slider goes from zero (everything in cash) to the volatility of the highest-return portfolio, the right end of the frontier. When maximum Sharpe has no answer, holding cash never helps, and the slider starts at the minimum-variance volatility instead.
 
+## The sentence above the results
+
+The sentence above the results is built from fixed wording filled with numbers the code has computed; none of it is written by hand or by a language model. It speaks only for the methods you have ticked, and only for those that have a result.
+
+- "Earned the most above cash for the risk it took" means the highest Sharpe ratio among those methods. "Cash" means the risk-free rate, which by default is the US Treasury bill rate described under Data.
+- "The steadiest mix" is the one with the lowest volatility, and "swings" is volatility.
+- "With hindsight" is a reminder that the portfolios are built and measured on the same period.
+- Methods whose weights agree to within 0.0001% are treated as one portfolio. The sentence says the cap is the reason only when those methods, computed again without the cap, would differ.
+- Percentages are rounded to one decimal.
+
 ## Numerical tolerances
 
-Minimum variance, maximum Sharpe and the frontier (and with it the target-risk portfolio) are solved numerically with SciPy's SLSQP routine, so their answers are exact only up to a small tolerance. The solver first tries its tightest stopping tolerance, $10^{-12}$, and moves to $10^{-10}$ and then $10^{-8}$ only if it cannot finish at the tighter one, with at most 1,000 iterations each time. An answer is accepted only if its weights add up to 1 and stay within zero and the cap to within $10^{-8}$; otherwise the method is reported as having no result rather than showing doubtful numbers. Weights smaller than $10^{-8}$ are solver noise and are set to exactly zero, and the rest is rescaled to add up to 1. A frontier point must hit its target return within $10^{-7}$, and a target-risk portfolio its target volatility within $10^{-6}$. Risk parity uses its own Newton iteration, stopped at a tolerance of $10^{-10}$.
+Minimum variance, maximum Sharpe and the frontier (and with it the target-risk portfolio) are solved numerically with SciPy's SLSQP routine, so their answers are exact only up to a small tolerance. For the two methods the solver first tries its tightest stopping tolerance, $10^{-12}$, and moves to $10^{-10}$ and then $10^{-8}$ only if it cannot finish at the tighter one, with at most 1,000 iterations each time. The frontier needs dozens of solves for one line, so its points use $10^{-10}$ and then $10^{-8}$, with at most 200 iterations each time. An answer is accepted only if its weights add up to 1 and stay within zero and the cap to within $10^{-8}$; otherwise the method is reported as having no result rather than showing doubtful numbers. Weights smaller than $10^{-8}$ are solver noise and are set to exactly zero, and the rest is rescaled to add up to 1. A frontier point must hit its target return within $10^{-7}$, and a target-risk portfolio its target volatility within $10^{-6}$. The search for a target-risk portfolio stops after 20 solves; if it has not finished by then, the app says the calculation took too long instead of leaving the page waiting. Risk parity uses its own Newton iteration, stopped at a tolerance of $10^{-10}$.
 
 ## Limitations
 

@@ -1,5 +1,6 @@
 """The efficient frontier under the same constraints as the methods, as plain data to plot."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -28,9 +29,11 @@ SAME_VOLATILITY = 1e-9  # volatilities this close are the same (solver noise is 
 RETURN_TOLERANCE = 1e-7  # how closely a frontier point must hit its target return
 # Stopping tolerances for the frontier's solves. The tightest one the methods use (1e-12) is
 # below what the solver can confirm for these problems: it reaches the answer in a few
-# iterations and then spends a hundred more, with ten evaluations each, failing to prove
-# it (30 assets: 68 iterations against 2 at 1e-10, weights equal within 1e-12). Dozens of
-# solves per line make that the difference between a fraction of a second and several.
+# iterations and then spends hundreds more, with about ten evaluations each, failing to prove
+# it (one target-risk solve at 40 assets: 516 iterations and 5,442 evaluations, 1.3 s, before
+# giving up at 1e-12; 2 iterations at 1e-10). Dozens of solves per line make that the
+# difference between a fraction of a second and several. What the looser tolerance costs: the
+# variance is still right to ten digits, the weights to about 1e-5 where the curve is flat.
 FRONTIER_FTOLS = (1e-10, 1e-8)
 FRONTIER_MAX_ITERATIONS = 200  # per tolerance; a frontier solve normally needs under 30
 
@@ -44,9 +47,17 @@ class Frontier:
     #                        solved: columns name, volatility, expected_return, sharpe
 
 
-def min_volatility_weights(inputs: Inputs, target_return: float, start: np.ndarray) -> np.ndarray:
+def min_volatility_weights(
+    inputs: Inputs,
+    target_return: float,
+    start: np.ndarray,
+    on_evaluation: Callable[[], None] | None = None,
+) -> np.ndarray:
     """The lowest-volatility portfolio with that expected return: long-only, summing to 1,
-    within the cap. Raises OptimizationError if the solver has no answer."""
+    within the cap. Raises OptimizationError if the solver has no answer.
+
+    `on_evaluation`, if given, is called every time the solver evaluates the variance, so a
+    caller can count the work and stop it (see `frontier_weights_at_volatility`)."""
     mu = inputs.mu.to_numpy()
     cov = inputs.cov.to_numpy()
     variance_scale = np.trace(cov) / len(mu)
@@ -56,8 +67,14 @@ def min_volatility_weights(inputs: Inputs, target_return: float, start: np.ndarr
         "fun": lambda w: (w @ mu - target_return) / return_scale,
         "jac": lambda w: mu / return_scale,
     }
+
+    def variance(w):
+        if on_evaluation:
+            on_evaluation()
+        return w @ cov @ w / variance_scale
+
     w = solve(
-        objective=lambda w: w @ cov @ w / variance_scale,
+        objective=variance,
         gradient=lambda w: 2 * cov @ w / variance_scale,
         start=start,
         max_weight=inputs.max_weight,
@@ -323,9 +340,14 @@ TARGET_TOLERANCE = 1e-6  # how closely a target-risk portfolio must hit its vola
 # Near its top end the frontier can gain a lot of volatility for very little return, so the
 # return is searched much more finely than the volatility has to be met.
 RETURN_SEARCH_TOLERANCE = 1e-12
-# The work one target may cost, so a slider can never hang the page: at most this many
-# solves in the search (it normally needs 4 to 7), each limited by FRONTIER_MAX_ITERATIONS.
+# The work one target may cost, so a slider can never hang the page. Two fixed limits, both
+# counts and neither a clock, so the same input always ends the same way: at most this many
+# steps in the search (it needs 4 to 7), and at most this many evaluations of the variance by
+# the solver over all of them (the most seen on 1,260 targets of 30 to 50 assets is 204; a
+# search that stalls as described above needs many thousands). At 50 assets 2,000
+# evaluations take about half a second.
 TARGET_RISK_MAX_SOLVES = 20
+TARGET_RISK_MAX_EVALUATIONS = 2000
 TOO_LONG = "This took too long for these assets. Try a different target or fewer assets."
 
 
@@ -375,7 +397,8 @@ def frontier_weights_at_volatility(inputs: Inputs, frontier: Frontier, target: f
     grows with expected return, so the expected return whose lowest-volatility portfolio has
     exactly the target volatility is found by Brent's root search between the two frontier
     points on either side of the target. The answer is therefore always a frontier portfolio.
-    Raises OptimizationError if a solve fails or the volatility found is not the target.
+    Raises OptimizationError if a solve fails, if the volatility found is not the target, or
+    (with the TOO_LONG message) if the search uses up its steps or its evaluations.
     """
     cov = inputs.cov.to_numpy()
     volatility = frontier.points["volatility"].to_numpy()
@@ -387,11 +410,19 @@ def frontier_weights_at_volatility(inputs: Inputs, frontier: Frontier, target: f
     expected_return = frontier.points["expected_return"].to_numpy()
     low, high = expected_return[below], expected_return[below + 1]
     known = {low: volatility[below], high: volatility[below + 1]}  # the two frontier points
+    evaluations = 0
+
+    def count():
+        nonlocal evaluations
+        evaluations += 1
+        if evaluations > TARGET_RISK_MAX_EVALUATIONS:
+            detail = f"more than {TARGET_RISK_MAX_EVALUATIONS} evaluations of the variance"
+            raise OptimizationError(TOO_LONG, detail=detail)
 
     def miss(target_return):
         if target_return in known:
             return known[target_return] - target
-        w = min_volatility_weights(inputs, target_return, start=on_frontier[below])
+        w = min_volatility_weights(inputs, target_return, on_frontier[below], count)
         return np.sqrt(w @ cov @ w) - target
 
     try:
@@ -400,7 +431,7 @@ def frontier_weights_at_volatility(inputs: Inputs, frontier: Frontier, target: f
         )
     except RuntimeError as error:  # scipy: the search used up its solves
         raise OptimizationError(TOO_LONG, detail=str(error)) from error
-    w = min_volatility_weights(inputs, found, start=on_frontier[below])
+    w = min_volatility_weights(inputs, found, on_frontier[below], count)
     if abs(np.sqrt(w @ cov @ w) - target) > TARGET_TOLERANCE:
         raise OptimizationError(
             "The calculation did not settle on an answer for these assets and settings.",
@@ -438,7 +469,9 @@ def target_risk_portfolio(
 
     `target` must be within `target_risk_range(frontier)` (`lowest` to `highest`), else
     ValueError. `run` and `frontier` must come from the same `inputs`. Raises
-    OptimizationError if the solver cannot find the fully invested portfolio.
+    OptimizationError if the solver cannot find the fully invested portfolio, or, with the
+    plain message TOO_LONG, if finding it would take more than a fixed amount of work
+    (TARGET_RISK_MAX_SOLVES search steps, TARGET_RISK_MAX_EVALUATIONS evaluations).
     """
     limits = target_risk_range(frontier)
     if not limits.lowest - TARGET_TOLERANCE <= target <= limits.highest + TARGET_TOLERANCE:

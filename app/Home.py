@@ -22,17 +22,19 @@ page.header()
 def show_results() -> None:
     choice = sidebar.data_controls(cache.risk_free())
     dates_ok = choice.start < choice.end
-    data = (
-        cache.prices(choice.tickers, choice.start, choice.end)
-        if choice.tickers and dates_ok
-        else None
-    )
+    if choice.saved_example:
+        data = cache.saved_example(choice.tickers, choice.years)
+    elif choice.tickers and dates_ok:
+        data = cache.prices(choice.tickers, choice.start, choice.end)
+    else:
+        data = None
     has_prices = data is not None and not data.prices.empty
     model = sidebar.model_controls(data.prices.shape[1] if has_prices else None)
 
     # The data line, then the short disclosure, read before anything else in every state.
     if has_prices:
-        page.data_line(data.prices.shape[1], data.start, data.end, data.source)
+        where = "example" if choice.saved_example else data.source
+        page.data_line(data.prices.shape[1], data.start, data.end, where)
     page.educational_line()
 
     if not choice.tickers:

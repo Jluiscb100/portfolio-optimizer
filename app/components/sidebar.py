@@ -12,7 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from components.page import day, notice
-from optimizer.constraints import CapCheck, check_cap, default_max_weight
+from optimizer.constraints import CapCheck, check_cap, default_max_weight, percent_up
 from optimizer.data import DEFAULT_PRESET
 
 PRESET_NAME = "Diversified US large caps"
@@ -27,6 +27,8 @@ class DataChoice:
     start: date
     end: date
     rf: float  # annual, decimal
+    years: int | None  # the quick period, or None for exact dates
+    saved_example: bool  # the example on a quick period: saved prices, no network call
 
 
 @dataclass
@@ -42,6 +44,11 @@ def years_back(end: date, years: int) -> date:
 
 def back_to_example() -> None:
     st.session_state["assets"] = list(DEFAULT_PRESET)
+
+
+def use_latest() -> None:
+    """From now on in this visit, the example comes from Yahoo Finance like any selection."""
+    st.session_state["latest"] = True
 
 
 def data_controls(risk_free) -> DataChoice:
@@ -62,7 +69,8 @@ def data_controls(risk_free) -> DataChoice:
                 "AAPL and press Enter; remove one with its x."
             ),
         )
-        if sorted(tickers) == sorted(DEFAULT_PRESET):
+        is_example = sorted(tickers) == sorted(DEFAULT_PRESET)
+        if is_example:
             st.caption(f"Ready-made example: {PRESET_NAME}.")
         else:
             st.button(
@@ -105,6 +113,20 @@ def data_controls(risk_free) -> DataChoice:
             end = today
             start = years_back(today, years)
 
+        # The example opens on its saved prices, so the first view never waits on the network.
+        saved_example = is_example and years is not None and not st.session_state.get("latest")
+        if saved_example:
+            st.button(
+                "Use the latest prices",
+                key="latest_button",
+                type="tertiary",
+                on_click=use_latest,
+                help=(
+                    "The example opens on saved prices so it shows at once. This gets the "
+                    "latest prices from Yahoo Finance instead."
+                ),
+            )
+
         rf_percent = st.slider(
             "Risk-free rate",
             min_value=0.0,
@@ -123,7 +145,7 @@ def data_controls(risk_free) -> DataChoice:
             f"Default: 3-month US Treasury bill yield, {risk_free.rate:.2%} on "
             f"{day(risk_free.as_of)} ({source})."
         )
-    return DataChoice(tuple(tickers), start, end, rf_percent / 100)
+    return DataChoice(tuple(tickers), start, end, rf_percent / 100, years, saved_example)
 
 
 def cap_chosen() -> None:
@@ -156,7 +178,9 @@ def model_controls(n_assets: int | None) -> ModelChoice:
         )
         cap = check_cap(n_assets, cap_percent / 100) if n_assets else None
         if cap is not None and not cap.feasible:
-            notice("Cap too low", cap.message)
+            # One short line here; the full message is in the main area. The package's own
+            # rounding (up), so the minimum stated is never one it would reject.
+            notice(f"Too low: the minimum here is {percent_up(cap.min_cap)}.")
 
         with st.expander("More options"):
             covariance = st.radio(

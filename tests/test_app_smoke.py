@@ -1,7 +1,9 @@
 """AppTest smoke tests for app/Home.py, offline.
 
-Yahoo is replaced by functions that fail, so the data layer falls back to the saved snapshot
-of the example portfolio and the saved risk-free rate, as it does when Yahoo is down.
+Yahoo is replaced by functions that fail and record what was asked. The example on a quick
+period opens on its saved prices by design, with no price request at all; any other selection
+asks Yahoo, which fails, so the data layer falls back to the saved snapshot of the example
+portfolio, and the risk-free rate to its saved value, as they do when Yahoo is down.
 """
 
 import re
@@ -33,8 +35,15 @@ METHOD_NAMES = [
 ]
 
 
-def offline(*args, **kwargs):
-    raise ConnectionError("no network in tests")
+NETWORK_CALLS = []  # (function, first argument) of every Yahoo call the app attempted
+
+
+def offline_call(name):
+    def offline(*args, **kwargs):
+        NETWORK_CALLS.append((name, args[0] if args else None))
+        raise ConnectionError("no network in tests")
+
+    return offline
 
 
 APP_MODULES = {"cache", "components", "charts", "labels"}
@@ -49,8 +58,9 @@ def forget_app_modules():
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
-    monkeypatch.setattr(yfinance, "download", offline)
-    monkeypatch.setattr(yfinance, "Ticker", offline)
+    monkeypatch.setattr(yfinance, "download", offline_call("download"))
+    monkeypatch.setattr(yfinance, "Ticker", offline_call("Ticker"))
+    NETWORK_CALLS.clear()
     forget_app_modules()
     st.cache_data.clear()
     yield
@@ -64,6 +74,21 @@ def run_app() -> AppTest:
 
 def page_text(at: AppTest) -> str:
     return "\n".join(m.value for m in at.markdown)
+
+
+def latest_prices(at: AppTest) -> AppTest:
+    """Press "Use the latest prices": the example then asks Yahoo like any selection."""
+    return at.button(key="latest_button").click().run()
+
+
+SAVED = optimizer.data.load_snapshot(date(1900, 1, 1), date.today()).index[-1].date()
+
+
+def example_prices(years: int = 5) -> pd.DataFrame:
+    """The example's saved window computed by the package's own path: the last `years` years
+    up to the saved data's last date (Yahoo fails in these tests, so this is the snapshot)."""
+    start = (pd.Timestamp(SAVED) - pd.DateOffset(years=years)).date()
+    return get_prices(DEFAULT_PRESET, start, SAVED).prices
 
 
 ROW_LABELS = [
@@ -146,8 +171,13 @@ def test_preset_shows_five_cards_from_the_snapshot():
         assert list(card["cells"]) == ROW_LABELS
         assert all(text != "–" for text, _ in card["cells"].values())
     text = page_text(at)
-    assert "saved data" in text  # the snapshot fallback is stated
-    assert "these results come from the saved data" in text  # the package's note is shown
+    saved_to = f"to <strong>{SAVED.day} {SAVED:%b %Y}</strong> · the example's saved prices"
+    assert saved_to in text
+    assert "Yahoo Finance was unavailable" not in text  # by design, not an outage
+    assert "po-notice" not in text  # no note at all on the example's first view
+    # No price request at all; the only Yahoo call is the risk-free rate (until the package
+    # offers the saved rate directly).
+    assert NETWORK_CALLS == [("download", "^IRX")]
     assert "#placeholder" not in text  # the answer and the footer link are real
     assert 'href="https://jluiscb100.github.io/portfolio/" target="_blank" rel="noopener"' in text
     assert "Expected return" not in text
@@ -332,7 +362,7 @@ def test_a_note_is_shown_by_its_kind_whatever_its_text(monkeypatch, kind, style)
         return data
 
     monkeypatch.setattr(optimizer.data, "get_prices", with_notes)
-    at = run_app()
+    at = latest_prices(run_app())
 
     assert not at.exception
     assert len(cards(at)) == 5
@@ -352,7 +382,7 @@ def test_a_failed_download_is_not_kept_once_yahoo_is_back(monkeypatch):
         return data
 
     monkeypatch.setattr(optimizer.data, "get_prices", flaky)
-    at = run_app()
+    at = latest_prices(run_app())
     assert "saved data (Yahoo Finance was unavailable)" in page_text(at)
 
     yahoo_up = True
@@ -368,12 +398,12 @@ def test_a_failed_download_is_not_kept_once_yahoo_is_back(monkeypatch):
 def test_the_answer_on_screen_is_the_packages_sentence():
     at = run_app()
 
-    end = date.today()
-    start = (pd.Timestamp(end) - pd.DateOffset(years=5)).date()
-    inputs = build_inputs(
-        get_prices(DEFAULT_PRESET, start, end).prices, at.slider(key="rf").value / 100, 0.30
-    )
-    sentence = one_sentence_answer(run_all(inputs), inputs)
+    inputs = build_inputs(example_prices(), at.slider(key="rf").value / 100, 0.30)
+    run = run_all(inputs)
+    if sys.modules["cache"].ANSWER_FOLLOWS_SELECTION:
+        sentence = one_sentence_answer(run, inputs, selected=[m.key for m in METHODS])
+    else:
+        sentence = one_sentence_answer(run, inputs)
     shown = [m.value for m in at.markdown if "po-answer__text" in m.value]
     assert len(shown) == 1
     assert '<span class="po-answer__label">What this period shows</span>' in shown[0]
@@ -384,11 +414,7 @@ def test_the_answer_follows_the_selection_once_the_package_supports_it():
     at = run_app()
     at.checkbox(key="pick-max_sharpe").uncheck().run()
 
-    end = date.today()
-    start = (pd.Timestamp(end) - pd.DateOffset(years=5)).date()
-    inputs = build_inputs(
-        get_prices(DEFAULT_PRESET, start, end).prices, at.slider(key="rf").value / 100, 0.30
-    )
+    inputs = build_inputs(example_prices(), at.slider(key="rf").value / 100, 0.30)
     run = run_all(inputs)
     selected = ["equal_weight", "min_variance", "risk_parity", "inverse_volatility"]
     if sys.modules["cache"].ANSWER_FOLLOWS_SELECTION:
@@ -482,9 +508,7 @@ FORMATS = {
 
 def package_values(at: AppTest, cap: float) -> dict[str, dict[str, float]]:
     """{method name: {row label: unrounded value}} computed with the package directly."""
-    end = date.today()
-    start = (pd.Timestamp(end) - pd.DateOffset(years=5)).date()
-    prices = get_prices(DEFAULT_PRESET, start, end).prices
+    prices = example_prices()
     inputs = build_inputs(prices, at.slider(key="rf").value / 100, cap)
     returns = daily_returns(prices)
     names = {m.key: m.name for m in METHODS}
@@ -705,7 +729,8 @@ def test_every_method_has_its_own_info_control_outside_the_checkbox():
         )
         assert one_sentence(line)
     ids = re.findall(r'id="(po-def-[^"]+)"', page_text(at))
-    assert len(ids) == len(set(ids)) == len(DEFINITIONS) + len(METHOD_LINES)
+    # Each control has two ids: its definition and its open state.
+    assert len(ids) == len(set(ids)) == 2 * (len(DEFINITIONS) + len(METHOD_LINES))
 
 
 def test_the_method_info_controls_do_not_change_the_selection():
@@ -741,3 +766,150 @@ def test_every_definition_and_the_note_link_to_methodology_once_the_tab_exists()
     names = {m.key: m.name for m in METHODS}
     for key in METHOD_LINES:
         assert '<a class="po-learn" href="#methodology#' in method_info(at, names[key])[0]
+
+
+INFO_CONTROL = re.compile(
+    r'<span class="po-info(?: po-info--up)?">'
+    r'<button type="button" class="po-info__button" popovertarget="(?P<state>[^"]+)" '
+    r'aria-label="About (?P<name>[^"]+)" aria-describedby="(?P<tip>[^"]+)">'
+    r'<span aria-hidden="true">i</span></button>'
+    r'<span class="po-info__open" id="(?P<state_id>[^"]+)" popover="auto"></span>'
+    r'<span class="po-info__tip" role="tooltip" id="(?P<tip_id>[^"]+)">'
+)
+
+
+def test_every_info_control_opens_and_closes_through_a_native_popover():
+    # Enter, Space, a click or a tap toggle the popover the button targets; Escape and a click
+    # elsewhere close it. All of that is the browser's, so what a test can hold is the markup.
+    at = run_app()
+
+    controls = [m.groupdict() for m in INFO_CONTROL.finditer(page_text(at))]
+    names = {m.name for m in METHODS} | set(DEFINITIONS)
+    assert sorted(unescape(c["name"]) for c in controls) == sorted(names)
+    for c in controls:
+        assert c["state"] == c["state_id"] != c["tip"] == c["tip_id"]
+    # Every popover is targeted by exactly one button, and nothing else on the page is one.
+    assert page_text(at).count("popover=") == page_text(at).count("popovertarget=") == len(names)
+    assert "<script" not in page_text(at) + "".join(e.proto.body for e in at.get("html"))
+
+
+def test_the_bubble_shows_on_hover_or_while_its_popover_is_open_and_never_on_focus_alone():
+    css = STYLE_FILE.read_text(encoding="utf-8")
+    rules = {
+        selector.strip(): body
+        for selector, body in re.findall(
+            r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+        )
+    }
+    shows = {s for s, body in rules.items() if "visibility: visible" in body}
+    assert shows == {
+        ".po-info:hover .po-info__tip",
+        ".po-info:has(.po-info__open:popover-open):focus-within .po-info__tip,\n"
+        ".po-info:has(.po-info__open:popover-open):hover .po-info__tip",
+        ".po-info:focus-within .po-info__tip",  # inside the fallback below
+    }
+    assert "@supports not selector(:popover-open) {\n  .po-info:focus-within .po-info__tip {" in css
+    # The state element has no box, and its display stays the browser's (hidden while closed).
+    state = rules[".po-info__open"]
+    assert "display" not in state
+    for declaration in ["width: 0", "height: 0", "opacity: 0", "pointer-events: none", "border: 0"]:
+        assert declaration in state
+
+
+@pytest.mark.parametrize("years", [3, 5, 10])
+def test_the_saved_example_is_the_packages_own_window_with_no_network(years):
+    run_app()  # loads the app's modules
+
+    data = sys.modules["cache"].saved_example(tuple(DEFAULT_PRESET), years)
+    assert [c for c in NETWORK_CALLS if c[1] != "^IRX"] == []
+
+    # Values, dates and columns equal the package's own path over the same window; only the
+    # index's time unit may differ, which no calculation reads.
+    pd.testing.assert_frame_equal(data.prices, example_prices(years), check_index_type=False)
+    assert data.end == SAVED and data.notes == [] and data.dropped == []
+
+
+@pytest.mark.parametrize("label", ["3 years", "10 years"])
+def test_every_quick_period_of_the_example_opens_on_saved_prices(label):
+    at = run_app()
+    at.button_group[0].set_value(label).run()
+
+    assert not at.exception
+    assert len(cards(at)) == 5
+    assert "the example's saved prices" in page_text(at)
+    assert [c for c in NETWORK_CALLS if c[1] != "^IRX"] == []
+
+
+def test_the_cap_rate_and_estimator_recompute_from_the_saved_prices():
+    at = run_app()
+    before = cards(at)
+
+    at.slider(key="max_weight").set_value(20).run()
+    at.slider(key="rf").set_value(2.0).run()
+    at.radio(key="covariance").set_value("ledoit_wolf").run()
+
+    assert not at.exception
+    assert cards(at) != before and len(cards(at)) == 5
+    assert "the example's saved prices" in page_text(at)
+    assert [c for c in NETWORK_CALLS if c[1] != "^IRX"] == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda at: latest_prices(at),
+        lambda at: exact_dates(at, 400),
+        lambda at: at.multiselect(key="assets").set_value(DEFAULT_PRESET[:9]).run(),
+    ],
+    ids=["latest prices", "exact dates", "another selection"],
+)
+def test_anything_but_the_example_on_a_quick_period_asks_yahoo(change):
+    at = change(run_app())
+
+    assert not at.exception
+    assert len(cards(at)) == 5
+    text = page_text(at)
+    assert "the example's saved prices" not in text
+    assert "saved data (Yahoo Finance was unavailable)" in text  # Yahoo fails in these tests
+    assert ("Ticker", DEFAULT_PRESET[0]) in NETWORK_CALLS  # the currency lookup ran
+    assert not [b for b in at.button if b.key == "latest_button"]
+
+
+def test_the_latest_prices_stay_for_the_visit():
+    at = latest_prices(run_app())
+    at.button_group[0].set_value("3 years").run()
+
+    assert "the example's saved prices" not in page_text(at)
+    assert "saved data (Yahoo Finance was unavailable)" in page_text(at)
+
+
+def test_the_header_says_assets():
+    at = run_app()
+
+    assert (
+        '<p class="po-lead">Pick a few assets and compare five ways to split money between '
+        "them, side by side, on the same history.</p>"
+    ) in page_text(at)
+
+
+@pytest.mark.parametrize(("n_assets", "minimum"), [(10, "10%"), (7, "14.29%"), (3, "33.34%")])
+def test_the_sidebar_states_the_lowest_cap_in_one_short_line(n_assets, minimum):
+    at = run_app()
+    if n_assets != len(DEFAULT_PRESET):
+        at.multiselect(key="assets").set_value(DEFAULT_PRESET[:n_assets]).run()
+    at.slider(key="max_weight").set_value(5).run()
+
+    assert not at.exception
+    sidebar = "".join(m.value for m in at.sidebar.markdown)
+    assert f"Too low: the minimum here is {minimum}." in sidebar
+    assert "cannot be met" not in sidebar  # the full message is in the main area only
+    assert f"cannot be met with {n_assets} assets" in page_text(at)
+    assert f"The lowest cap that works is {minimum}" in page_text(at)  # the same rounding
+
+
+def test_the_toolbar_is_minimal():
+    import tomllib
+
+    config = tomllib.loads((HOME.parent.parent / ".streamlit" / "config.toml").read_text())
+    assert config["client"]["toolbarMode"] == "minimal"
+    assert config["client"]["showErrorDetails"] == "none"
