@@ -997,3 +997,95 @@ def test_left_out_note_in_a_crypto_only_selection_does_not_say_stocks():
         "(prices existed for: BTC-USD)."
     ]
     assert notes[0].kind == data.INFO
+
+
+# Review items D2 to D4 and the mutation gaps
+
+
+def test_crypto_line_not_shown_when_only_unknown_types_set_the_calendar(monkeypatch):
+    # one confirmed crypto, one unknown: the unknown one sets a daily calendar
+    monkeypatch.setattr(
+        data,
+        "quote_info",
+        lambda ts: {t: ("USD", "CRYPTOCURRENCY") if t == "BTC-USD" else (None, None) for t in ts},
+    )
+    mixed_download(monkeypatch, ["BTC-USD", "ETH-USD"])
+    result = get_prices(["BTC-USD", "ETH-USD"], *WINDOW)
+    assert len(result.prices) == len(mixed_calendar_frame())  # daily
+    assert data.TEXT_CRYPTO not in texts(result.notes)
+    # a confirmed stock next to an unknown one: the stock calendar is real, so the line stays
+    monkeypatch.setattr(
+        data,
+        "quote_info",
+        lambda ts: {
+            t: {"BTC-USD": ("USD", "CRYPTOCURRENCY"), "ETH-USD": (None, None)}.get(
+                t, ("USD", "EQUITY")
+            )
+            for t in ts
+        },
+    )
+    mixed_download(monkeypatch, ["AAPL", "BTC-USD", "ETH-USD"])
+    result = get_prices(["AAPL", "BTC-USD", "ETH-USD"], *WINDOW)
+    assert data.TEXT_CRYPTO in texts(result.notes)
+
+
+def test_asset_types_lists_only_kept_tickers(monkeypatch, fixture_prices):
+    raw = fixture_prices[["AAPL", "MSFT", "KO"]].copy()
+    raw.loc[raw.index[:20], "KO"] = np.nan  # no full history: dropped
+    set_currencies(monkeypatch, {"JNJ": "EUR"})  # rejected: never downloaded
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: raw)
+    result = get_prices(["AAPL", "MSFT", "KO", "JNJ"], START, END)
+    assert result.dropped == ["KO", "JNJ"]
+    assert list(result.asset_types) == list(result.prices.columns) == ["AAPL", "MSFT"]
+
+
+def test_note_kinds_do_not_come_from_the_text(monkeypatch):
+    """Replace every date and crypto template by text that says nothing about its meaning."""
+    for name in ("TEXT_LEFT_OUT", "TEXT_LEFT_OUT_CRYPTO"):
+        monkeypatch.setattr(data, name, "Q {dates} {them} {names}")
+    monkeypatch.setattr(data, "TEXT_GAPS", "Q {dates} {causes}")
+    monkeypatch.setattr(data, "TEXT_CRYPTO", "Q")
+    idx = pd.bdate_range("2020-01-01", periods=50)
+    late = pd.DataFrame(100.0, index=idx, columns=["US", "JP"])
+    late.loc[idx[20:30], "JP"] = np.nan
+    late.loc[idx[40:], "US"] = np.nan
+    _, _, left_out = clean(late, ["US", "JP"], date(2020, 1, 1))
+    assert [n.text[:2] for n in left_out] == ["Q "] and left_out[0].kind == data.INFO
+    daily = pd.DataFrame(100.0, index=pd.date_range("2020-01-01", periods=50), columns=CRYPTO)
+    daily.loc[daily.index[20], "ETH-USD"] = np.nan
+    _, _, crypto_only = clean(daily, list(CRYPTO), date(2020, 1, 1), crypto=CRYPTO)
+    assert crypto_only[0].text.startswith("Q ") and crypto_only[0].kind == data.INFO
+    mixed = mixed_calendar_frame()
+    mixed["KO"] = mixed["AAPL"]
+    mixed.iloc[30, 0] = np.nan
+    _, _, notes = clean(mixed, list(mixed.columns), date(2020, 1, 1), crypto=("BTC-USD",))
+    assert [n.kind for n in notes] == [data.INFO, data.INFO]
+    assert all(n.text.startswith("Q") for n in notes)
+
+
+def test_committed_snapshot_covers_3_5_and_10_years_with_days_to_spare():
+    raw = pd.read_csv(data.SNAPSHOT_PATH, index_col=0, parse_dates=True)
+    end = raw.index[-1]
+    for years in (3, 5, 10):
+        start = pd.Timestamp(end) - pd.DateOffset(years=years)
+        spare = data.START_TOLERANCE_DAYS - (raw.index[0] - start).days
+        assert spare >= 3, (years, raw.index[0].date(), start.date())
+        data.saved_prices(data.DEFAULT_PRESET, years)  # does not raise
+
+
+def test_refresh_asks_for_ten_years_by_the_rule_of_saved_prices_plus_a_margin(
+    monkeypatch, scripts_in_tmp
+):
+    (prices_script, _), _, explicit = scripts_in_tmp
+    asked = []
+    idx = pd.bdate_range("2016-12-01", periods=2500)
+    frame = pd.DataFrame(100.0, index=idx, columns=data.DEFAULT_PRESET)
+    monkeypatch.setattr(
+        prices_script, "download_yahoo", lambda t, start, end: asked.append((start, end)) or frame
+    )
+    prices_script.refresh(explicit / "preset_prices.csv")
+    start, end = asked[0]
+    ten_years = (pd.Timestamp(end) - pd.DateOffset(years=10)).date()
+    assert (ten_years - start).days == prices_script.MARGIN_DAYS >= 10
+    # worst case in saved_prices: last close 4 days old, first trading day 3 days after the start
+    assert 4 + 3 <= data.START_TOLERANCE_DAYS + prices_script.MARGIN_DAYS - 3

@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from optimizer import frontier as frontier_module
 from optimizer.data import SNAPSHOT_PATH
 from optimizer.estimators import Inputs, build_inputs
 from optimizer.frontier import (
@@ -64,6 +65,7 @@ def test_shapes_are_plain_data(case):
         assert row["expected_return"] == result.expected_return
         assert row["sharpe"] == result.sharpe
     assert np.isfinite(frontier.points.to_numpy()).all()
+    assert frontier.unchecked_segments == 0
 
 
 def test_every_point_is_a_feasible_portfolio_with_the_numbers_shown(case):
@@ -203,6 +205,50 @@ def test_a_point_the_solver_cannot_find_is_left_out_but_the_ends_stay(monkeypatc
     assert partial.points.iloc[0].equals(full.points.iloc[0])
     assert partial.points.iloc[-1].equals(full.points.iloc[-1])
     assert (np.diff(partial.points["volatility"]) > 0).all()
+    # The caller is told: the line is drawn, but not all of it could be checked (review B1).
+    assert full.unchecked_segments == 0
+    assert partial.unchecked_segments > 0
+
+
+def test_unchecked_segments_counts_what_could_not_be_confirmed(monkeypatch):
+    # The review's forced failure: no answer for any return in a band of the range. The
+    # first-pass point in the band is left out and the segment across the band cannot be
+    # checked at its middle, so exactly that is reported and the rest of the line is as usual.
+    inputs = preset_inputs(0.30)
+    run = run_all(inputs)
+    full = efficient_frontier(inputs, run)
+    assert full.unchecked_segments == 0
+    low, high = full.points["expected_return"].iloc[[0, -1]]
+    real = frontier_module.min_volatility_weights
+
+    def no_answer_in_the_band(inputs, target_return, start, on_evaluation=None):
+        if low + 0.45 * (high - low) < target_return < low + 0.55 * (high - low):
+            raise OptimizationError("no answer")
+        return real(inputs, target_return, start, on_evaluation)
+
+    monkeypatch.setattr(frontier_module, "min_volatility_weights", no_answer_in_the_band)
+    partial = efficient_frontier(inputs, run)
+    assert partial.unchecked_segments >= 1
+    assert len(partial.points) < len(full.points)
+    assert partial.points.iloc[0].equals(full.points.iloc[0])
+    assert partial.points.iloc[-1].equals(full.points.iloc[-1])
+    assert (np.diff(partial.points["volatility"]) > 0).all()
+    tangency = next(r for r in run.results if r.key == "max_sharpe")
+    assert (partial.weights.to_numpy() == tangency.weights.to_numpy()).all(axis=1).any()
+
+
+def test_unchecked_segments_counts_the_segments_left_when_the_splitting_stops(monkeypatch):
+    inputs = preset_inputs(0.30)
+    run = run_all(inputs)
+    full = efficient_frontier(inputs, run)
+    assert len(full.points) > 20 and full.unchecked_segments == 0
+    monkeypatch.setattr(frontier_module, "FRONTIER_MAX_POINTS", 15)
+    stopped = efficient_frontier(inputs, run)
+    assert len(stopped.points) == 15
+    assert 1 <= stopped.unchecked_segments <= 14
+    # A single point has no segment to check.
+    one = make_inputs(n=4, seed=4, cap=0.25)
+    assert efficient_frontier(one, run_all(one)).unchecked_segments == 0
 
 
 def test_frontier_point_that_misses_its_target_return_raises(monkeypatch):
@@ -322,7 +368,7 @@ def test_drawn_line_is_within_the_stated_tolerance_on_real_windows(window):
     points = frontier.points
     worst, lowest = frontier_gap(inputs, frontier)
     assert worst <= FRONTIER_TOLERANCE and lowest >= -1e-6
-    assert len(points) < FRONTIER_MAX_POINTS
+    assert len(points) < FRONTIER_MAX_POINTS and frontier.unchecked_segments == 0
     assert (np.diff(points["volatility"]) > 0).all()
     tangency = next(r for r in run.results if r.key == "max_sharpe")
     drawn = np.interp(tangency.expected_return, points["expected_return"], points["volatility"])

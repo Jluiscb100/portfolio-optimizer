@@ -487,6 +487,44 @@ def test_target_outside_the_range_is_refused():
             target_risk_portfolio(inputs, run, frontier, target)
 
 
+def test_a_target_a_hair_outside_the_range_is_held_at_the_end(case):
+    # Review D1: the range check allows TARGET_TOLERANCE of slack for a float that drifted;
+    # inside that slack the target is held at the end, at the bottom as at the top, so a
+    # target of -5e-07 is all cash and never negative weights with cash above 1.
+    inputs, cap, run, frontier, _ = case
+    limits = target_risk_range(frontier)
+    assert limits.lowest == 0.0
+    for asked, end in ((-5e-7, limits.lowest), (limits.highest + 5e-7, limits.highest)):
+        held = target_risk_portfolio(inputs, run, frontier, asked)
+        exact = target_risk_portfolio(inputs, run, frontier, end)
+        assert held.target == end
+        assert held.points.equals(exact.points) and held.weights.equals(exact.weights)
+        assert held.weights.to_numpy().min() >= 0 and held.points["cash"].between(0, 1).all()
+    zero = target_risk_portfolio(inputs, run, frontier, -5e-7)
+    assert (zero.weights.to_numpy() == 0).all() and zero.points.loc["with_cash", "cash"] == 1
+    for outside in (-2e-6, limits.highest + 2e-6, np.nan):
+        with pytest.raises(ValueError, match="outside"):
+            target_risk_portfolio(inputs, run, frontier, outside)
+
+
+def test_a_target_a_hair_below_the_range_without_a_maximum_sharpe_portfolio():
+    inputs = make_inputs(seed=1, rf=0.50)  # the range starts at the minimum-variance volatility
+    run, frontier = built(inputs)
+    limits = target_risk_range(frontier)
+    held = target_risk_portfolio(inputs, run, frontier, limits.lowest - 5e-7)
+    assert held.target == limits.lowest and list(held.points.index) == ["fully_invested"]
+    assert (held.weights.loc["fully_invested"] == frontier.weights.iloc[0]).all()
+    with pytest.raises(ValueError, match="outside"):
+        target_risk_portfolio(inputs, run, frontier, limits.lowest - 2e-6)
+
+
+def test_the_shipped_work_limits_are_the_ones_documented():
+    # Review T1: the two budget tests replace these constants, so their values are pinned here.
+    assert frontier_module.TARGET_RISK_MAX_SOLVES == 20
+    assert frontier_module.TARGET_RISK_MAX_EVALUATIONS == 2000
+    assert TARGET_TOLERANCE == 1e-6
+
+
 def test_target_risk_portfolio_that_misses_its_volatility_raises(monkeypatch):
     inputs = make_inputs(seed=0)
     _, frontier = built(inputs)

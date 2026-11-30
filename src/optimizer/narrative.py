@@ -23,7 +23,7 @@ from optimizer.methods import METHODS, OptimizationError
 from optimizer.methods.max_sharpe import max_return_weights
 from optimizer.metrics import PortfolioResult, RunResult
 
-SAME_WEIGHTS_TOLERANCE = 1e-6
+SAME_WEIGHTS_TOLERANCE = 1e-6  # every weight within 0.0001 points: the same portfolio
 
 # How the highest Sharpe ratio is said in plain words. The one place this wording lives.
 GLOSS = "earned the most above cash for the risk it took"
@@ -117,8 +117,13 @@ def format_percent(value: float) -> str:
     return f"{round(value, 3) + 0.0:.1%}"
 
 
+def same_weights(a, b) -> bool:
+    """Every weight within SAME_WEIGHTS_TOLERANCE, in absolute terms whatever its size."""
+    return np.allclose(a, b, rtol=0, atol=SAME_WEIGHTS_TOLERANCE)
+
+
 def same_mix(a: PortfolioResult, b: PortfolioResult) -> bool:
-    return np.allclose(a.weights, b.weights, atol=SAME_WEIGHTS_TOLERANCE)
+    return same_weights(a.weights, b.weights)
 
 
 def distinct_portfolios(results: list[PortfolioResult]) -> list[list[PortfolioResult]]:
@@ -143,7 +148,7 @@ def cap_sets_the_weights(keys: list[str], inputs: Inputs) -> bool:
         weights = [m.weights(uncapped).to_numpy() for m in METHODS if m.key in keys]
     except OptimizationError:
         return False
-    return not all(np.allclose(w, weights[0], atol=SAME_WEIGHTS_TOLERANCE) for w in weights)
+    return not all(same_weights(w, weights[0]) for w in weights)
 
 
 def joined(names: list[str]) -> str:
@@ -240,7 +245,7 @@ def one_sentence_answer(
             "who": who.format(**values),
             "cause": BECAUSE_OF_THE_CAP if cap_sets_the_weights(solved_keys, inputs) else "",
         }
-        equal = np.allclose(first.weights, 1 / n_assets, atol=SAME_WEIGHTS_TOLERANCE)
+        equal = same_weights(first.weights, 1 / n_assets)
         return sentence((SAME_PORTFOLIO_EQUAL if equal else SAME_PORTFOLIO).format(**values))
 
     def label(group):

@@ -11,7 +11,7 @@ import pytest
 from optimizer import narrative
 from optimizer.data import SNAPSHOT_PATH
 from optimizer.estimators import Inputs, build_inputs
-from optimizer.methods import METHODS, solver
+from optimizer.methods import METHODS, MaxSharpe, OptimizationError, solver
 from optimizer.metrics import RunResult, run_all
 from optimizer.narrative import format_percent, one_sentence_answer
 
@@ -338,6 +338,71 @@ def test_same_weights_from_two_methods_are_one_portfolio_in_the_sentence():
     )
     assert sentence == "Looking back at the 3 methods you selected, " + shared
     assert_reads_well(sentence, most=52)
+
+
+def test_no_cause_is_stated_when_the_methods_cannot_be_computed_without_the_cap(monkeypatch):
+    # Review T1: whether the cap is the cause is only said when it could be checked.
+    inputs = window_inputs(["JPM", "KO", "PG", "XOM"], "2020-05-27", "2021-05-26", 0.30)
+    run = run_all(inputs)
+    pair = ["min_variance", "max_sharpe"]
+    assert narrative.cap_sets_the_weights(pair, inputs) is True
+    assert "because the cap sets the weights" in one_sentence_answer(run, inputs, selected=pair)
+    real = MaxSharpe.weights
+
+    def no_answer_without_the_cap(self, inputs):
+        if inputs.max_weight >= 1:
+            raise OptimizationError("no answer")
+        return real(self, inputs)
+
+    monkeypatch.setattr(MaxSharpe, "weights", no_answer_without_the_cap)
+    assert narrative.cap_sets_the_weights(pair, inputs) is False
+    sentence = one_sentence_answer(run, inputs, selected=pair)
+    assert sentence.startswith(
+        "Minimum variance and Maximum Sharpe land on the same portfolio here: that portfolio"
+    )
+
+
+def test_same_portfolio_means_every_weight_within_the_stated_tolerance():
+    # Review N6 and T1: 0.0001 points on every weight, in absolute terms, also for a large
+    # weight (numpy's default relative tolerance would add a 100,000th of each weight to it).
+    assert narrative.SAME_WEIGHTS_TOLERANCE == 1e-6
+    inputs = preset_inputs(cap=1.0)
+    results = by_key(run_all(inputs))
+    low = results["min_variance"]
+    big, small = low.weights.idxmax(), low.weights[low.weights > 0.01].idxmin()
+    assert low.weights[big] > 0.20  # large enough for a relative tolerance to matter
+
+    def moved(shift):
+        weights = low.weights.copy()
+        weights[big] -= shift
+        weights[small] += shift
+        return replace(low, key="max_sharpe", weights=weights)
+
+    pair = ["min_variance", "max_sharpe"]
+    for shift, same in ((5e-7, True), (9e-7, True), (1.5e-6, False), (3e-6, False)):
+        other = moved(shift)
+        assert narrative.same_mix(low, other) is same
+        sentence = one_sentence_answer(RunResult([low, other], {}), inputs, selected=pair)
+        assert ("land on the same portfolio" in sentence) is same
+
+
+def test_a_best_method_that_earned_exactly_the_rate_did_not_beat_cash():
+    # Review T1: a Sharpe ratio of exactly zero is not "the most above cash".
+    inputs = make_inputs(seed=3, rf=0.12)
+    inputs.mu[:] = [0.02, 0.03, 0.04, 0.05, 0.06, 0.30]
+    full = run_all(inputs)
+    kept = [r for r in full.results if r.sharpe < 0][:2]
+    assert len(kept) == 2
+    level = replace(kept[1], expected_return=inputs.rf, sharpe=0.0)
+    run = RunResult([kept[0], level], {})
+    calm = min(run.results, key=lambda r: r.volatility)
+    sentence = one_sentence_answer(run, inputs, selected=[r.key for r in run.results])
+    assert sentence == (
+        f"Looking back at the 2 methods you selected, {NAMES[calm.key]} was the steadiest mix, "
+        f"with swings (volatility) of about {calm.volatility:.1%} a year, and none of them "
+        "averaged more than cash (12.0% a year)."
+    )
+    assert GLOSS not in sentence
 
 
 @pytest.mark.parametrize("cap", [1.0, 0.9, 0.55])

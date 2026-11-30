@@ -137,8 +137,8 @@ def saved_risk_free() -> RiskFreeRate: ...     # the saved rate, range-checked, 
 
 def saved_prices(tickers: list[str], years: int) -> PriceData: ...
 # the last `years` years of the saved prices (end = the file's last date), no Yahoo call; source "snapshot",
-# no notes when complete, same cleaning as the snapshot path of get_prices; ValueError if a ticker is not saved
-# or the file does not reach back far enough. Used for the ready-made example's first view.
+# no notes when complete, same cleaning as the snapshot path of get_prices; ValueError if no ticker is given, a ticker is
+# not saved, or the file does not reach back far enough. Used for the ready-made example's first view.
 # optimizer.data imports yfinance only when a Yahoo call is made.
 
 @dataclass

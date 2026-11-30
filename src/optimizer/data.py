@@ -83,7 +83,10 @@ class PriceData:
     source: str  # "yahoo" or "snapshot"
     start: date
     end: date
-    dropped: list[str]  # tickers removed for missing data, with reason in notes
+    dropped: list[
+        str
+    ]  # tickers removed (no prices, no full history, too much missing data, or not a
+    # US-dollar stock, ETF or crypto); the reason is in notes
     notes: list[Note]
     # Yahoo's quote type, lower-cased, of each kept ticker in column order: "equity", "etf",
     # "cryptocurrency" or "unknown" (lookup failed). {} for the empty result.
@@ -111,12 +114,15 @@ def clean(
     start: date,
     unsaved: tuple[str, ...] = (),
     crypto: tuple[str, ...] = (),
+    unknown: tuple[str, ...] = (),
 ) -> tuple[pd.DataFrame, list[str], list[Note]]:
     """Apply the data quality rules. Returns (prices, dropped, notes).
 
     `unsaved` lists tickers that are absent from the saved data, so their lack of prices has
     that reason instead of "no prices returned". `crypto` lists the crypto tickers, which do
-    not set the calendar unless every ticker is crypto.
+    not set the calendar unless every ticker is crypto. `unknown` lists tickers whose type could
+    not be looked up: they vote like stocks, but do not by themselves justify saying that crypto
+    was read on the stock calendar.
     """
     raw = raw.reindex(columns=tickers).sort_index()
     dropped, notes, eligible = [], [], []
@@ -155,9 +161,9 @@ def clean(
         causes = ", ".join(f"{t} ({n})" for t, n in gaps[gaps > 0].items())
         dates = _dates(len(kept) - len(complete))
         notes.append(Note(INFO, TEXT_GAPS.format(dates=dates, causes=causes)))
-    if not complete.empty and 0 < sum(t in crypto for t in complete.columns) < len(
-        complete.columns
-    ):
+    kept_crypto = sum(t in crypto for t in complete.columns)
+    confirmed = [t for t in voters if t not in crypto and t not in unknown]
+    if 0 < kept_crypto < len(complete.columns) and confirmed:  # the stock calendar is real
         notes.append(Note(INFO, TEXT_CRYPTO))
     return complete, dropped, notes
 
@@ -174,7 +180,8 @@ def _package(
 ) -> PriceData:
     types = types or {}
     crypto = tuple(t for t, q in types.items() if q == "cryptocurrency")
-    prices, dropped, clean_notes = clean(raw, tickers, start, unsaved, crypto)
+    unknown = tuple(t for t in tickers if not types.get(t))
+    prices, dropped, clean_notes = clean(raw, tickers, start, unsaved, crypto, unknown)
     notes = notes + clean_notes
     if prices.empty:
         notes.append(Note(WARNING, TEXT_NO_USABLE))
