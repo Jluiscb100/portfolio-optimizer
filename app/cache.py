@@ -54,11 +54,29 @@ def risk_free():
     return saved_risk_free()
 
 
+TypesKey = tuple[tuple[str, str], ...]
+
+
+def types_key(asset_types: dict[str, str]) -> TypesKey:
+    """`PriceData.asset_types` in a hashable form, part of the cache keys below: the types
+    decide the annualization (365 days for crypto only, else 252)."""
+    return tuple(sorted(asset_types.items()))
+
+
+def inputs_for(
+    price_frame: pd.DataFrame, rf: float, max_weight: float, covariance: str, types: TypesKey
+):
+    """The one place the app builds inputs, so the table and the sentence cannot differ."""
+    return build_inputs(price_frame, rf, max_weight, covariance, asset_types=dict(types))
+
+
 @st.cache_data(show_spinner="Building the portfolios...")
-def results(price_frame: pd.DataFrame, rf: float, max_weight: float, covariance: str):
+def results(
+    price_frame: pd.DataFrame, rf: float, max_weight: float, covariance: str, types: TypesKey
+):
     """(RunResult, short-period note, {method key: (VaR, CVaR)}). Raises InputError; call
     check_cap first."""
-    inputs = build_inputs(price_frame, rf, max_weight, covariance)
+    inputs = inputs_for(price_frame, rf, max_weight, covariance, types)
     run = run_all(inputs)
     returns = daily_returns(price_frame)
     tail = {r.key: historical_var_cvar(returns, r.weights, level=0.95) for r in run.results}
@@ -77,11 +95,12 @@ def answer(
     rf: float,
     max_weight: float,
     covariance: str,
+    types: TypesKey,
     selected: tuple[str, ...],
 ) -> str:
     """The one-sentence answer, the one place it is built; the selection is part of the key."""
-    run = results(price_frame, rf, max_weight, covariance)[0]
-    inputs = build_inputs(price_frame, rf, max_weight, covariance)
+    run = results(price_frame, rf, max_weight, covariance, types)[0]
+    inputs = inputs_for(price_frame, rf, max_weight, covariance, types)
     if ANSWER_FOLLOWS_SELECTION:
         return one_sentence_answer(run, inputs, selected=list(selected))
     return one_sentence_answer(run, inputs)

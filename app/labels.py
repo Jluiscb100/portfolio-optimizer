@@ -1,5 +1,9 @@
 """On-screen metric labels, and one-line definitions of the metrics and methods, in one place.
 
+For Part 7 (the Data tab): `optimizer.estimators.asset_statistics` must receive
+`inputs.periods_per_year` (365 for a crypto-only selection, else 252), so its per-asset figures
+are annualized like the ones the methods use; build the inputs with `cache.inputs_for`.
+
 The comparison table, the method selector, and the Risk and Methodology tabs of Part 7 take
 their words from here, so they cannot drift apart. Method display names come from the package
 (`METHODS[i].name`); only their definitions live here. Every entry carries the key of its

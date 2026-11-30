@@ -16,6 +16,7 @@ from components.page import day, notice
 from labels import percent
 from optimizer.constraints import CapCheck, check_cap, default_max_weight
 from optimizer.data import DEFAULT_PRESET
+from optimizer.estimators import annualization_note
 
 PRESET_NAME = "Diversified US large caps"
 PERIODS = {"3 years": 3, "5 years": 5, "10 years": 10, "Exact dates": None}
@@ -166,8 +167,11 @@ def cap_chosen() -> None:
     st.session_state["cap_chosen"] = True
 
 
-def model_controls(n_assets: int | None) -> ModelChoice:
+def model_controls(n_assets: int | None, periods_per_year: int) -> ModelChoice:
     """Cap slider with its warning, and "More options".
+
+    periods_per_year is the package's annualization factor for the selection, for the caption
+    under the estimator (the package's own sentence; no figure is typed here).
 
     Until the visitor moves the cap slider it follows the package's default for the number of
     assets that survived (so it is always feasible). Once moved, the visitor's value is kept,
@@ -208,5 +212,5 @@ def model_controls(n_assets: int | None) -> ModelChoice:
                     "estimates and usually gives steadier weights."
                 ),
             )
-            st.caption("Returns are daily simple returns, annualized with 252 trading days.")
+            st.caption(annualization_note(periods_per_year))
     return ModelChoice(cap_percent / 100, covariance, cap)

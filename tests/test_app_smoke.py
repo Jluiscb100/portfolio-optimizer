@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from html import escape, unescape
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 import streamlit as st
@@ -23,7 +24,7 @@ import optimizer.data
 import optimizer.metrics
 import optimizer.narrative
 from optimizer.data import DEFAULT_PRESET, Note, get_prices
-from optimizer.estimators import build_inputs, daily_returns
+from optimizer.estimators import TRADING_DAYS, annualization_note, build_inputs, daily_returns
 from optimizer.methods import METHODS, MaxSharpe, OptimizationError
 from optimizer.metrics import historical_var_cvar, run_all
 from optimizer.narrative import format_percent, one_sentence_answer
@@ -518,10 +519,13 @@ FORMATS = {
 }
 
 
-def package_values(at: AppTest, cap: float) -> dict[str, dict[str, float]]:
-    """{method name: {row label: unrounded value}} computed with the package directly."""
-    prices = example_prices()
-    inputs = build_inputs(prices, at.slider(key="rf").value / 100, cap)
+def package_values(
+    at: AppTest, cap: float, prices: pd.DataFrame | None = None, asset_types=None
+) -> dict[str, dict[str, float]]:
+    """{method name: {row label: unrounded value}} computed with the package directly; the
+    example's saved window unless other prices are given."""
+    prices = example_prices() if prices is None else prices
+    inputs = build_inputs(prices, at.slider(key="rf").value / 100, cap, asset_types=asset_types)
     returns = daily_returns(prices)
     names = {m.key: m.name for m in METHODS}
     values = {}
@@ -1246,6 +1250,84 @@ def test_narrow_text_aligns_left_by_its_own_width_not_the_screens():
     # No screen-width switch for body text is left.
     for block in re.findall(r"@media[^{]*\{(.*?)\n\}", css, flags=re.S):
         assert "text-align" not in block
+
+
+def fake_yahoo(monkeypatch) -> None:
+    """Yahoo replaced offline: a fixed random walk for every ticker (stocks on weekdays only,
+    "-USD" crypto every day), and quote lookups that say crypto for "-USD", else a US stock."""
+
+    def download(tickers, start, end, **kwargs):
+        tickers = [tickers] if isinstance(tickers, str) else list(tickers)
+        days = pd.date_range(start, pd.Timestamp(end) - pd.Timedelta(days=1), freq="D")
+        rng = np.random.default_rng(7)
+        close = {}
+        for i, ticker in enumerate(tickers):
+            steps = rng.normal(0.0003 * (i + 1), 0.02 + 0.005 * i, len(days))
+            walk = pd.Series(100 * np.exp(np.cumsum(steps)), index=days)
+            if not ticker.endswith("-USD"):
+                walk[days.day_of_week >= 5] = np.nan
+            close[ticker] = walk
+        return pd.concat({"Close": pd.DataFrame(close)}, axis=1)
+
+    class Quote:
+        def __init__(self, ticker):
+            kind = "CRYPTOCURRENCY" if ticker.endswith("-USD") else "EQUITY"
+            self.fast_info = {"currency": "USD", "quoteType": kind}
+
+    monkeypatch.setattr(yfinance, "download", download)
+    monkeypatch.setattr(yfinance, "Ticker", Quote)
+
+
+def annualization_caption(at: AppTest) -> str:
+    found = [c.value for c in at.sidebar.caption if c.value.startswith("Returns are daily")]
+    assert len(found) == 1
+    return found[0]
+
+
+@pytest.mark.parametrize(
+    ("tickers", "periods"), [(["BTC-USD", "ETH-USD"], 365), (["AAPL", "BTC-USD"], 252)]
+)
+def test_the_annualization_follows_the_asset_types(monkeypatch, tickers, periods):
+    fake_yahoo(monkeypatch)
+    at = run_app()
+
+    at.multiselect(key="assets").set_value(tickers).run()
+
+    assert not at.exception
+    sidebar = sys.modules["components.sidebar"]
+    today = date.today()
+    data = get_prices(tickers, sidebar.years_back(today, 5), today)  # the app's own window
+    assert data.source == "yahoo"
+    cap = at.slider(key="max_weight").value / 100
+    inputs = build_inputs(
+        data.prices, at.slider(key="rf").value / 100, cap, asset_types=data.asset_types
+    )
+    assert inputs.periods_per_year == periods
+    assert annualization_caption(at) == annualization_note(inputs.periods_per_year)
+    assert f"annualized with {periods} " in annualization_caption(at)
+    check_table(at, package_values(at, cap, data.prices, data.asset_types))
+
+
+def test_the_example_stays_at_252_with_unchanged_figures():
+    at = run_app()
+
+    assert annualization_caption(at) == annualization_note(252)
+    data = optimizer.data.saved_prices(DEFAULT_PRESET, 5)
+    rf = at.slider(key="rf").value / 100
+    typed = build_inputs(data.prices, rf, 0.30, asset_types=data.asset_types)
+    assert typed.periods_per_year == 252
+    untyped = build_inputs(data.prices, rf, 0.30)
+    pd.testing.assert_series_equal(typed.mu, untyped.mu)
+    check_table(at, package_values(at, 0.30))
+
+
+def test_the_caption_has_no_typed_figure_without_prices():
+    at = run_app()
+    at.multiselect(key="assets").set_value([]).run()
+
+    assert annualization_caption(at) == annualization_note(TRADING_DAYS)
+    source = (HOME.parent / "components" / "sidebar.py").read_text(encoding="utf-8")
+    assert "252" not in source and "365" not in source
 
 
 def test_the_heading_anchors_are_hidden():

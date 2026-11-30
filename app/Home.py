@@ -12,7 +12,11 @@ for path in (str(APP_DIR), str(APP_DIR.parent / "src")):
 
 import cache  # noqa: E402
 from components import answer, page, selection, sidebar, table  # noqa: E402
-from optimizer.estimators import InputError  # noqa: E402
+from optimizer.estimators import (  # noqa: E402
+    TRADING_DAYS,
+    InputError,
+    annualization_factor,
+)
 
 st.set_page_config(page_title="Portfolio Optimizer", layout="wide")
 page.apply_styles()
@@ -28,7 +32,11 @@ def show_results(data_line_slot) -> None:
     else:
         data = None
     has_prices = data is not None and not data.prices.empty
-    model = sidebar.model_controls(data.prices.shape[1] if has_prices else None)
+    types = cache.types_key(data.asset_types) if has_prices else ()
+    # The package's rule for the selection (365 for crypto only, else 252), for the caption;
+    # the inputs below apply the same rule to the same types.
+    periods = annualization_factor(dict(types)) if has_prices else TRADING_DAYS
+    model = sidebar.model_controls(data.prices.shape[1] if has_prices else None, periods)
 
     if has_prices:
         where = "example" if choice.saved_example else data.source
@@ -57,7 +65,7 @@ def show_results(data_line_slot) -> None:
 
     try:
         run, short_period, tail = cache.results(
-            data.prices, choice.rf, model.max_weight, model.covariance
+            data.prices, choice.rf, model.max_weight, model.covariance, types
         )
     except InputError as error:
         page.notice("These prices cannot be used yet", str(error))
@@ -65,7 +73,7 @@ def show_results(data_line_slot) -> None:
 
     selected = selection.selected_methods()  # the ticked methods; the selector is drawn below
     sentence = cache.answer(
-        data.prices, choice.rf, model.max_weight, model.covariance, tuple(selected)
+        data.prices, choice.rf, model.max_weight, model.covariance, types, tuple(selected)
     )
     answer.render(sentence, short_period)
     table.render(run, tail, selection.render())
