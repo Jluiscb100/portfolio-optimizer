@@ -16,10 +16,9 @@ from optimizer.estimators import InputError  # noqa: E402
 
 st.set_page_config(page_title="Portfolio Optimizer", layout="wide")
 page.apply_styles()
-page.header()
 
 
-def show_results() -> None:
+def show_results(data_line_slot) -> None:
     choice = sidebar.data_controls(cache.risk_free())
     dates_ok = choice.start < choice.end
     if choice.saved_example:
@@ -31,11 +30,10 @@ def show_results() -> None:
     has_prices = data is not None and not data.prices.empty
     model = sidebar.model_controls(data.prices.shape[1] if has_prices else None)
 
-    # The data line, then the short disclosure, read before anything else in every state.
     if has_prices:
         where = "example" if choice.saved_example else data.source
-        page.data_line(data.prices.shape[1], data.start, data.end, where)
-    page.educational_line()
+        with data_line_slot:
+            page.data_line(data.prices.shape[1], data.start, data.end, where)
 
     if not choice.tickers:
         page.no_assets()
@@ -73,5 +71,14 @@ def show_results() -> None:
     table.render(run, tail, selection.render())
 
 
-show_results()
+# The frame is drawn before the results, so the short disclosure and the footer are on the page
+# in every state, also when the results stop on an unexpected error (Streamlit then adds its
+# own redacted error box at the end of the page). The data line is filled in above the
+# disclosure once the prices are known.
+page.header()
+data_line_slot = st.container()
+page.educational_line()
+results_area = st.container()
 page.footer()
+with results_area:
+    show_results(data_line_slot)

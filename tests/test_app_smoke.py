@@ -6,6 +6,7 @@ asks Yahoo, which fails, so the data layer falls back to the saved snapshot of t
 portfolio, and the risk-free rate to its saved value, as they do when Yahoo is down.
 """
 
+import dataclasses
 import re
 import sys
 from datetime import date, timedelta
@@ -19,11 +20,13 @@ import yfinance
 from streamlit.testing.v1 import AppTest
 
 import optimizer.data
+import optimizer.metrics
+import optimizer.narrative
 from optimizer.data import DEFAULT_PRESET, Note, get_prices
 from optimizer.estimators import build_inputs, daily_returns
 from optimizer.methods import METHODS, MaxSharpe, OptimizationError
 from optimizer.metrics import historical_var_cvar, run_all
-from optimizer.narrative import one_sentence_answer
+from optimizer.narrative import format_percent, one_sentence_answer
 
 HOME = Path(__file__).parent.parent / "app" / "Home.py"
 METHOD_NAMES = [
@@ -493,14 +496,25 @@ def test_a_cap_the_visitor_chose_is_kept():
     assert "cannot be met with 3 assets" in page_text(at)  # the visitor's value, not reset
 
 
+def two_decimal_percent(value: float) -> str:
+    """Two decimals, never "-0.00%" (the same rule as the package's format_percent)."""
+    text = f"{value:.2%}"
+    return text[1:] if text.startswith("-") and not text.strip("-0.%") else text
+
+
+def two_decimals(value: float) -> str:
+    text = f"{value:.2f}"
+    return text[1:] if text.startswith("-") and not text.strip("-0.") else text
+
+
 FORMATS = {
-    "Average return": ("expected_return", "{:.1%}", "higher"),
-    "Volatility": ("volatility", "{:.1%}", "lower"),
-    "Sharpe": ("sharpe", "{:.2f}", "higher"),
-    "Effective N": ("effective_n", "{:.1f}", None),
-    "Largest weight": ("max_weight", "{:.1%}", "lower"),
-    "1-day VaR (95%)": ("var", "{:.2%}", "lower"),
-    "1-day CVaR (95%)": ("cvar", "{:.2%}", "lower"),
+    "Average return": ("expected_return", format_percent, "higher"),
+    "Volatility": ("volatility", format_percent, "lower"),
+    "Sharpe": ("sharpe", two_decimals, "higher"),
+    "Effective N": ("effective_n", "{:.1f}".format, None),
+    "Largest weight": ("max_weight", format_percent, "lower"),
+    "1-day VaR (95%)": ("var", two_decimal_percent, "lower"),
+    "1-day CVaR (95%)": ("cvar", two_decimal_percent, "lower"),
 }
 
 
@@ -524,7 +538,7 @@ def expected_highlight(values: dict[str, dict[str, float]], label: str) -> set[s
         return set()
     row = {name: v[label] for name, v in values.items()}
     best = (max if better == "higher" else min)(row.values())
-    return {name for name, v in row.items() if fmt.format(v) == fmt.format(best)}
+    return {name for name, v in row.items() if fmt(v) == fmt(best)}
 
 
 def check_table(at: AppTest, values: dict[str, dict[str, float]]) -> None:
@@ -532,7 +546,7 @@ def check_table(at: AppTest, values: dict[str, dict[str, float]]) -> None:
     assert [c["name"] for c in columns] == list(values)
     for label, (_, fmt, _) in FORMATS.items():
         for column in columns:
-            assert column["cells"][label][0] == fmt.format(values[column["name"]][label])
+            assert column["cells"][label][0] == fmt(values[column["name"]][label])
         marked = {c["name"] for c in columns if c["cells"][label][1]}
         assert marked == expected_highlight(values, label), label
 
@@ -661,7 +675,7 @@ DEFINITIONS = {
     "Effective N": "How many equal-sized holdings the mix is worth; higher means more spread out.",
     "Largest weight": "The share of money in the biggest single holding.",
     "1-day VaR (95%)": "On 1 day in 20, the loss was at least this much.",
-    "1-day CVaR (95%)": "The average loss on those worst days, the worst 1 in 20.",
+    "1-day CVaR (95%)": "On the worst 1 day in 20, the loss averaged this much.",
 }
 METHOD_LINES = {
     "equal_weight": "Equal weight: the same share in every asset.",
@@ -957,3 +971,287 @@ def test_the_default_rate_is_the_saved_one_for_every_selection():
 
     assert caption in [c.value for c in at.sidebar.caption]
     assert ("download", "^IRX") not in NETWORK_CALLS  # never asked for the rate
+
+
+# The selection is page-wide state (review findings A1 and A4).
+
+
+def ticked(at: AppTest) -> list[str]:
+    return [m.key for m in METHODS if at.checkbox(key=f"pick-{m.key}").value]
+
+
+def column_names(at: AppTest) -> list[str]:
+    return [c["name"] for c in method_columns(at)]
+
+
+WITHOUT_EQUAL_WEIGHT = METHOD_NAMES[1:]
+
+
+@pytest.mark.parametrize(
+    ("leave", "back"),
+    [
+        (
+            lambda at: at.slider(key="max_weight").set_value(5).run(),
+            lambda at: at.slider(key="max_weight").set_value(30).run(),
+        ),
+        (
+            lambda at: at.multiselect(key="assets").set_value([]).run(),
+            lambda at: at.multiselect(key="assets").set_value(DEFAULT_PRESET).run(),
+        ),
+        (
+            lambda at: exact_dates(at, 0),
+            lambda at: at.button_group[0].set_value("5 years").run(),
+        ),
+        (
+            lambda at: exact_dates(at, 30),  # too little history: an input error
+            lambda at: at.button_group[0].set_value("5 years").run(),
+        ),
+    ],
+    ids=["cap warning", "empty selection", "wrong dates", "input error"],
+)
+def test_the_method_selection_survives_a_state_without_results(leave, back):
+    at = run_app()
+    at.checkbox(key="pick-equal_weight").uncheck().run()
+
+    at = leave(at)
+    assert method_columns(at) == []  # the selector was not drawn in this run
+    at = back(at)
+
+    assert not at.exception
+    assert column_names(at) == WITHOUT_EQUAL_WEIGHT
+    assert ticked(at) == [m.key for m in METHODS][1:]
+
+
+def test_two_boxes_unticked_in_one_run_leave_one_method_on():
+    at = run_app()
+    for key in ["equal_weight", "min_variance", "max_sharpe"]:
+        at.checkbox(key=f"pick-{key}").uncheck().run()
+
+    at.checkbox(key="pick-risk_parity").uncheck()
+    at.checkbox(key="pick-inverse_volatility").uncheck()
+    at.run()  # both changes arrive in the same rerun
+
+    assert not at.exception
+    assert len(ticked(at)) == 1
+    assert column_names(at) == [m.name for m in METHODS if m.key == ticked(at)[0]]
+    assert "No method is selected." not in page_text(at)
+    assert "At least one method stays on." in [c.value for c in at.caption]
+
+
+def test_an_empty_selection_arriving_in_state_goes_back_to_all_five():
+    at = run_app()
+    at.checkbox(key="pick-max_sharpe").uncheck().run()
+
+    at.session_state["po-methods"] = []
+    at.run()
+
+    assert not at.exception
+    assert column_names(at) == METHOD_NAMES
+    assert ticked(at) == [m.key for m in METHODS]
+    assert "No method is selected." not in page_text(at)
+
+
+# The frame of the page: the educational line and the footer in every state (A6 and the
+# owner's footer sentence).
+
+FOOTER_SENTENCE = (
+    "Figures ignore fees, taxes and trading costs, include only assets that still trade today "
+    "(survivorship bias), and rest on simplified model assumptions described in the "
+    '<a href="https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md" '
+    'target="_blank" rel="noopener">methodology</a>.'
+)
+
+
+def footer(at: AppTest) -> str:
+    found = [m.value for m in at.markdown if "po-footer" in m.value]
+    assert len(found) == 1
+    return found[0]
+
+
+def check_frame(at: AppTest) -> None:
+    """The educational line, then the footer with every disclosure, as the last markdown."""
+    assert educational_before(at, "po-footer")
+    assert "po-footer" in at.main.markdown[-1].value
+    text = footer(at)
+    assert FOOTER_SENTENCE in text
+    # After the earlier disclosures, before the data source.
+    assert text.index("guarantee future results.") < text.index(FOOTER_SENTENCE)
+    assert text.index(FOOTER_SENTENCE) < text.index("Prices from Yahoo Finance")
+    assert "Learn more" not in page_text(at)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        lambda at: at,
+        lambda at: at.slider(key="max_weight").set_value(5).run(),
+        lambda at: at.multiselect(key="assets").set_value([]).run(),
+        lambda at: exact_dates(at, 0),
+        lambda at: exact_dates(at, 30),
+        lambda at: at.multiselect(key="assets").set_value(["NOTATICKER"]).run(),
+    ],
+    ids=["results", "cap warning", "empty selection", "wrong dates", "input error", "unusable"],
+)
+def test_the_educational_line_and_the_footer_show_in_every_state(state):
+    at = state(run_app())
+
+    assert not at.exception
+    check_frame(at)
+
+
+def test_the_educational_line_shows_when_the_dates_are_wrong():
+    at = exact_dates(run_app(), 0)
+
+    assert method_columns(at) == []
+    assert "The start date must be before the end date." in page_text(at)
+    assert educational_before(at, "po-notice")
+
+
+def test_the_frame_stays_after_an_unexpected_error(monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("an unexpected failure")
+
+    monkeypatch.setattr(optimizer.metrics, "historical_var_cvar", broken)
+    at = run_app()
+
+    assert len(at.exception) == 1  # Streamlit's own error box, redacted
+    assert "original error message is redacted" in at.exception[0].message
+    assert "an unexpected failure" not in at.exception[0].message + page_text(at)
+    assert method_columns(at) == []
+    check_frame(at)
+
+
+def test_the_footer_link_is_set_in_one_place_apart_from_the_methodology_tab():
+    at = run_app()
+    labels = sys.modules["labels"]
+
+    assert labels.METHODOLOGY_URL is None  # no "Learn more" links yet
+    assert labels.FOOTER_METHODOLOGY_HREF == (
+        "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
+    )
+    assert footer(at).count("<a ") == 2
+    assert footer(at).count('target="_blank" rel="noopener"') == 2
+
+
+# Escaping of text that reaches markup.
+
+
+def test_the_sentence_is_escaped(monkeypatch):
+    def with_markup(run, inputs, selected=None):
+        return "Over this period, <b>BOLD</b> & more."
+
+    monkeypatch.setattr(optimizer.narrative, "one_sentence_answer", with_markup)
+    at = run_app()
+
+    shown = [m.value for m in at.markdown if "po-answer__text" in m.value]
+    escaped = "Over this period, &lt;b&gt;BOLD&lt;/b&gt; &amp; more."
+    assert f'<p class="po-answer__text">{escaped}</p>' in shown[0]
+
+
+def test_a_definition_is_escaped():
+    at = run_app()
+    labels = sys.modules["labels"]
+    labels.METRICS["sharpe"] = dataclasses.replace(
+        labels.METRICS["sharpe"], definition="Return <i>above</i> & beyond."
+    )
+
+    at.run()
+
+    markup = table_markup(at)
+    assert "Return &lt;i&gt;above&lt;/i&gt; &amp; beyond." in markup
+    assert "<i>above</i>" not in markup
+
+
+def test_the_empty_state_and_a_one_line_notice_are_escaped(monkeypatch):
+    at = run_app()
+    page = sys.modules["components.page"]
+
+    def with_markup():
+        page.empty_state("<b>Title</b>", "<i>Text</i>")
+        page.notice("<b>Notice</b>", "<i>One line</i>", detail="<u>Detail</u>")
+
+    monkeypatch.setattr(page, "no_assets", with_markup)
+    at.multiselect(key="assets").set_value([]).run()
+
+    text = page_text(at)
+    for tag, word in [("b", "Title"), ("i", "Text"), ("b", "Notice"), ("i", "One line")]:
+        assert f"&lt;{tag}&gt;{word}&lt;/{tag}&gt;" in text
+        assert f"<{tag}>{word}" not in text
+    assert "&lt;u&gt;Detail&lt;/u&gt;" in text
+
+
+# Numbers as text (A5): one rule for every figure, and never a negative zero.
+
+
+def test_one_decimal_percentages_print_exactly_as_the_sentence_does():
+    run_app()
+    labels = sys.modules["labels"]
+    values = [-0.0004, -0.00049999, -0.0005, -0.00051, 0.0, -0.0, 0.0125, 0.12345, 0.9999]
+    values += [i / 7919 - 0.5 for i in range(7919)]
+
+    for value in values:
+        assert labels.percent(value) == format_percent(value), value
+
+
+def test_no_figure_reads_as_a_negative_zero():
+    run_app()
+
+    for metric in sys.modules["labels"].METRICS.values():
+        for value in [-1e-9, -0.00004, -0.0004, -0.004]:
+            assert not re.fullmatch(r"-[0.]+%?", metric.show(value)), (metric.label, value)
+    sharpe = sys.modules["labels"].METRICS["sharpe"]
+    assert sharpe.show(-0.004) == "0.00" and sharpe.show(-0.006) == "-0.01"
+
+
+def test_the_rate_caption_uses_the_same_rule():
+    run_app()
+    labels = sys.modules["labels"]
+
+    assert labels.percent(0.0415, 2) == "4.15%"
+    assert labels.percent(-0.00001, 2) == "0.00%"
+
+
+# Copy (A8, A9).
+
+
+def test_the_period_help_does_not_promise_the_latest_close():
+    at = run_app()
+
+    help_text = at.button_group[0].help
+    assert "latest close" not in help_text
+    assert help_text == (
+        "How much price history to learn from, up to the most recent prices the app has; the "
+        "exact dates are shown above the results. Pick exact dates to compare two different "
+        "periods."
+    )
+
+
+# Styling that only a browser shows; what a test can hold is the stylesheet (A3, A9).
+
+
+def test_narrow_text_aligns_left_by_its_own_width_not_the_screens():
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+
+    containers = re.search(r"([^{}]+)\{\s*container-type: inline-size;\s*\}", css).group(1)
+    assert {s.strip() for s in containers.split(",")} == {
+        ".po-answer",
+        ".po-notice",
+        ".po-method-notes",
+        ".po-footer",
+    }
+    query = re.search(r"@container \(max-width: 23em\) \{(.*?)\}\s*\}", css, flags=re.S).group(1)
+    for paragraph in ["p.po-answer__text", ".po-notice p", "p.po-method-note", ".po-footer p"]:
+        assert paragraph in query
+    assert "text-align: left;" in query and "hyphens: manual;" in query
+    # No screen-width switch for body text is left.
+    for block in re.findall(r"@media[^{]*\{(.*?)\n\}", css, flags=re.S):
+        assert "text-align" not in block
+
+
+def test_the_heading_anchors_are_hidden():
+    css = STYLE_FILE.read_text(encoding="utf-8")
+
+    assert (
+        '.po-header [data-testid="stHeaderActionElements"],\n'
+        '.po-empty [data-testid="stHeaderActionElements"] {\n  display: none;\n}'
+    ) in css

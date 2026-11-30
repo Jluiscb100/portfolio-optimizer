@@ -37,8 +37,8 @@ def highlighted(metric_key: str, cells: dict[str, float]) -> set[str]:
     if metric.better is None or not cells:
         return set()
     pick = max if metric.better == "higher" else min
-    shown = metric.fmt.format(pick(cells.values()))
-    return {key for key, value in cells.items() if metric.fmt.format(value) == shown}
+    shown = metric.show(pick(cells.values()))
+    return {key for key, value in cells.items() if metric.show(value) == shown}
 
 
 def info(metric_key: str, opens_up: bool) -> str:
@@ -68,7 +68,7 @@ def table(selected: list[str], values: dict[str, dict[str, float]]) -> str:
                 tds.append(f'<td class="po-table__none" aria-label="No result">{NO_VALUE}</td>')
             else:
                 css = ' class="po-hl"' if m.key in marked else ""
-                tds.append(f"<td{css}>{metric.fmt.format(cells[m.key])}</td>")
+                tds.append(f"<td{css}>{metric.show(cells[m.key])}</td>")
         body.append(f'<tr><th scope="row">{label}</th>{"".join(tds)}</tr>')
     return (
         '<div class="po-table-wrap" role="region" aria-label="Comparison of the methods" '

@@ -13,6 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from components.page import day, notice
+from labels import percent
 from optimizer.constraints import CapCheck, check_cap, default_max_weight
 from optimizer.data import DEFAULT_PRESET
 
@@ -99,8 +100,9 @@ def data_controls(risk_free) -> DataChoice:
             required=True,
             key="period",
             help=(
-                "How much price history to learn from, ending at the latest close. Pick exact "
-                "dates to compare two different periods."
+                "How much price history to learn from, up to the most recent prices the app "
+                "has; the exact dates are shown above the results. Pick exact dates to compare "
+                "two different periods."
             ),
         )
         years = PERIODS[period]
@@ -154,7 +156,7 @@ def data_controls(risk_free) -> DataChoice:
             ),
         )
         st.caption(
-            f"Default: 3-month US Treasury bill yield, {risk_free.rate:.2%} on "
+            f"Default: 3-month US Treasury bill yield, {percent(risk_free.rate, 2)} on "
             f"{day(risk_free.as_of)} (saved value)."
         )
     return DataChoice(tuple(tickers), start, end, rf_percent / 100, years, saved_example)

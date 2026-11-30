@@ -71,6 +71,8 @@ class Inputs:
     cov: pd.DataFrame           # annualized covariance
     rf: float                   # risk-free rate
     max_weight: float           # per-asset cap
+    periods_per_year: int = 252 # what mu and cov were annualized with: 365 only when every asset is a
+                                # cryptocurrency, otherwise 252; set by build_inputs from the asset types
 
 class Optimizer(ABC):
     name: str                   # display name
@@ -87,7 +89,12 @@ class InputError(ValueError): ...            # raised by build_inputs: too few d
                                              # asset) or an asset with annualized volatility below MIN_VOLATILITY (1e-5);
                                              # plain-English message; the app catches it
 
-def build_inputs(prices, rf, max_weight, covariance="sample") -> Inputs: ...   # covariance: "sample" or "ledoit_wolf"
+def build_inputs(prices, rf, max_weight, covariance="sample", asset_types=None) -> Inputs: ...
+# covariance: "sample" or "ledoit_wolf"; asset_types: PriceData.asset_types
+
+def annualization_factor(asset_types) -> int: ...   # the one place the rule lives: 365 only when there is at least
+                                                    # one asset and every type is "cryptocurrency"; unknown, mixed, empty or None give 252
+def annualization_note(periods_per_year: int) -> str: ...   # the caption line for the screen
 
 @dataclass
 class PortfolioResult:
@@ -145,6 +152,8 @@ def saved_prices(tickers: list[str], years: int) -> PriceData: ...
 class Frontier:
     points: pd.DataFrame       # one row per point, lowest volatility first; columns volatility, expected_return, sharpe
     weights: pd.DataFrame      # same rows as points; one column per asset; rows sum to 1
+    unchecked_segments: int    # 0 normally; above 0 a stretch of the line could not be confirmed within the 0.5%
+                               # tolerance (a point the solver could not find), and the app should say the line is approximate
     methods: pd.DataFrame      # index = method key (fixed order, solved methods only); columns name, volatility,
                                # expected_return, sharpe; copied from the RunResult so markers and cards agree
 
@@ -190,7 +199,8 @@ class TargetRisk:
     weights: pd.DataFrame      # same rows; one column per asset, shares of the whole; row + cash = 1
 
 def target_risk_portfolio(inputs, run, frontier, target: float) -> TargetRisk: ...
-# long-only, no borrowing; ValueError if the target is outside target_risk_range; OptimizationError with a plain message
+# long-only, no borrowing; ValueError if the target is outside target_risk_range by more than 1e-6 (within that
+# margin it is held at the end); OptimizationError with a plain message
 # when the search exceeds its fixed budget (20 steps or 2000 evaluations), so a slider cannot freeze the page.
 # The cap applies to the invested portion; below the maximum-Sharpe volatility it is maximum Sharpe plus cash.
 

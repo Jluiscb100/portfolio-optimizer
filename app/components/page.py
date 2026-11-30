@@ -7,7 +7,7 @@ from pathlib import Path
 import streamlit as st
 
 from charts.theme import METHOD_COLORS
-from labels import learn_more_href
+from labels import FOOTER_METHODOLOGY_HREF, learn_more_href
 
 STYLE = Path(__file__).resolve().parent.parent / "assets" / "style.css"
 
@@ -164,7 +164,11 @@ def footer() -> None:
         "sell any security, and the example stocks only illustrate the methods. The author "
         "accepts no responsibility for how this tool is used or for decisions made with it. "
         "Results are hypothetical and computed on past data; past performance does not "
-        "guarantee future results.</p>"
+        "guarantee future results. Figures ignore fees, taxes and trading costs, include only "
+        "assets that still trade today (survivorship bias), and rest on simplified model "
+        "assumptions described in the "
+        f'<a href="{escape(FOOTER_METHODOLOGY_HREF)}" target="_blank" rel="noopener">'
+        "methodology</a>.</p>"
         "<p>Prices from Yahoo Finance via yfinance (unofficial), which may contain errors or "
         f'delays. Made by <a href="{OWNER_SITE}" target="_blank" rel="noopener">'
         "Luis Cruz</a>.</p>"

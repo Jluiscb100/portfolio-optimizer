@@ -2,7 +2,7 @@
 
 This page explains how every number in the app is built. It starts with the five methods, one section each, and then covers the data, each metric, the charts, the limits and the disclosures. Each part begins in plain words; the formulas come after, for readers who want them.
 
-You pick a set of assets and a period. The app downloads their prices, measures how each asset behaved over that period (its average return, how much it moved, and how the assets moved together) and builds five portfolios from those measurements, each with a different rule. It does not forecast, it does not simulate possible futures, and it does not tell you what to buy. Everything on the screen describes the period you chose.
+You pick a set of assets and a period. The app gets their daily prices from Yahoo Finance (the ready-made example opens on a saved copy of them, see Data), measures how each asset behaved over that period (its average return, how much it moved, and how the assets moved together) and builds five portfolios from those measurements, each with a different rule. It does not forecast, it does not simulate possible futures, and it does not tell you what to buy. Everything on the screen describes the period you chose.
 
 Every portfolio follows the same three rules: no short selling (every weight is zero or more), fully invested (the weights add up to 100%), and no asset above the maximum weight you set (the cap).
 
@@ -32,7 +32,7 @@ Minimum variance looks for the mix with the smallest swings.
 
 With $w$ the weights, $\Sigma$ the covariance matrix and $w_{\max}$ the cap:
 
-$$\min_{w} \; w^\top \Sigma w \quad \text{subject to} \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
+$$\min_{w} \quad w^\top \Sigma w \quad \text{subject to} \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
 
 ## Maximum Sharpe
 
@@ -46,7 +46,7 @@ Maximum Sharpe looks for the mix with the most return for the risk it takes.
 
 With $\mu$ the average returns and $r_f$ the risk-free rate:
 
-$$\max_{w} \; \frac{w^\top \mu - r_f}{\sqrt{w^\top \Sigma w}} \quad \text{subject to} \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
+$$\max_{w} \quad \frac{w^\top \mu - r_f}{\sqrt{w^\top \Sigma w}} \quad \text{subject to} \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
 
 ## Risk parity
 
@@ -60,9 +60,9 @@ When the cap gets in the way: capped assets stay at the cap, and the free assets
 
 ### Risk parity: formula
 
-Asset $i$'s contribution to the portfolio's variance is $w_i (\Sigma w)_i$. The code solves
+The contribution of asset $i$ to the portfolio's variance is $w_i (\Sigma w)_i$. The code solves
 
-$$\min_{w} \; \tfrac{1}{2} w^\top \Sigma w - \lambda \sum_i \ln w_i \quad \text{subject to} \quad 0 < w_i \le w_{\max}$$
+$$\min_{w} \quad \tfrac{1}{2} w^\top \Sigma w - \lambda \sum_i \ln w_i \quad \text{subject to} \quad 0 < w_i \le w_{\max}$$
 
 with $\lambda$ chosen so that $\sum_i w_i = 1$. At the solution $w_i (\Sigma w)_i = \lambda$ for every asset under the cap, and less for an asset held at the cap. Without a binding cap the solution exists and is unique. With a binding cap, uniqueness is established when no covariance is negative.
 
@@ -101,21 +101,24 @@ Prices are daily adjusted closing prices from Yahoo Finance, read through the op
 **How the data is cleaned.** The same rules apply every time:
 
 1. **Full history.** An asset whose first price is more than 7 days after the start of your period does not cover the period and is removed. The 7 days allow for weekends and holidays.
-2. **A common calendar.** The dates used are those on which more than half of the remaining assets have a price. This keeps one asset that trades on other days, such as a cryptocurrency next to stocks, from distorting the rest. Dates outside that calendar are left out.
-3. **Missing data.** An asset with no price on more than 5% of those dates is removed.
-4. **Nothing is filled in.** If a remaining asset has no price on a date, that date is removed for every asset. No price is ever estimated, carried forward or interpolated.
+2. **The trading days.** The dates used are the trading days of the stocks and ETFs in your selection: the dates on which more than half of them have a price. Dates outside those trading days are left out. When every asset is a cryptocurrency, every calendar day is used. An asset whose type Yahoo Finance cannot confirm is counted with the stocks.
+3. **Missing data.** An asset with no price on more than 5% of those trading days is removed.
+4. **Nothing is filled in.** If a remaining asset has no price on one of those days, that date is removed for every asset. No price is ever estimated, carried forward or interpolated.
 
-After these steps all assets share exactly the same dates. Whenever an asset or a date is removed, the app tells you which one and why.
+After these steps all assets share exactly the same dates. Whenever an asset or a date is removed, the app tells you which one and why, in notes such as "no price on N% of the trading days (limit 5%)" for an asset, or "N dates left out: half or more of your stocks and ETFs had no price on them" for dates.
 
-**The saved fallback.** If Yahoo Finance does not answer, the app uses a saved copy of the prices for its ready-made example and says so on screen. The saved copy only covers the example's assets.
+**Cryptocurrencies next to stocks.** A cryptocurrency trades every day, stocks and ETFs do not. In a mixed selection the cryptocurrency is measured on the stock trading days, and what it did over a weekend or a holiday is included in the next trading day's return, so its first return after a weekend spans three days or more. No asset is removed because others trade on more days; a real gap in an asset's prices still follows the missing-data rules above. The app shows a note when this applies: "Crypto is measured on stock trading days; weekend moves are included in the next trading day's return." One more difference remains: Yahoo Finance's daily closing price for a cryptocurrency is taken at the end of the day in UTC, while a stock closes at about 4 pm New York time, so the two prices of one date are a few hours apart.
 
-**The risk-free rate.** The default is the latest yield of the 13-week US Treasury bill as published by Yahoo Finance, shown with its date. If it cannot be downloaded, a saved value is used, also with its date. You can change the rate with the slider.
+**The ready-made example and the saved prices.** The example the app opens with uses a saved copy of its prices, by design: nothing is downloaded for the first view, and its period ends on the last date in the saved file. The button "Use the latest prices" fetches fresh ones from Yahoo Finance. Any other selection, and the example on dates of your own, is downloaded from Yahoo Finance when you choose it. The saved copy is also the fallback: if Yahoo Finance does not answer, the app uses it and says so on screen. It only covers the example's assets and is refreshed by hand on the first Monday of each month.
+
+**The risk-free rate.** The slider starts at a saved yield of the 3-month (13-week) US Treasury bill, shown with its date, whatever you select. It is not downloaded when you open the app; the saved value is refreshed by hand on the first Monday of each month. You can change the rate with the slider.
 
 ### Known limitations of the data
 
 - The app follows Yahoo Finance's own label for what an asset is. It accepts anything Yahoo reports as an equity, an ETF or a cryptocurrency quoted in US dollars, so some things that are not ordinary stocks come through as equities, for example closed-end funds and business development companies, and are accepted in this version.
 - How Yahoo labels warrants, units and exchange-traded notes has not been checked against live examples, so the app's behaviour for those is not confirmed.
-- Only companies and funds that exist today can be downloaded. See survivorship bias in the disclosures.
+- When Yahoo Finance's lookup of an asset's type fails, the app treats the asset as a stock or ETF for the trading days and shows a "Could not confirm ..." note; it does not guess the type from the ticker.
+- Only companies and funds that exist today can be downloaded. See survivorship bias under Limitations.
 
 ## Period and minimum history
 
@@ -136,25 +139,25 @@ $$r_{i,t} = \frac{P_{i,t}}{P_{i,t-1}} - 1$$
 
 **Why simple returns and not logarithmic ones.** A portfolio's return on a given day is exactly the weighted sum of the simple returns of its assets:
 
-$$r_{p,t} = \sum_{i=1}^{N} w_i \, r_{i,t}$$
+$$r_{p,t} = \sum_{i=1}^{N} w_i r_{i,t}$$
 
 That is not true of logarithmic returns, which add up neatly over time but not across assets. Since everything here is about combining assets into a portfolio, simple returns are the consistent choice: the portfolio's average return and volatility follow from the assets' numbers with no approximation.
 
-**Average return of each asset.** The historical average of its daily returns over the period, annualized by multiplying by 252 (the usual count of trading days in a year). With $T$ daily returns:
+**Average return of each asset.** The historical average of its daily returns over the period, annualized by multiplying by the number of periods in a year, $A$ (252 or 365, as explained below). With $T$ daily returns:
 
-$$\mu_i = 252 \times \frac{1}{T} \sum_{t=1}^{T} r_{i,t}$$
+$$\mu_i = A \times \frac{1}{T} \sum_{t=1}^{T} r_{i,t}$$
 
 The optimization uses this average as the asset's expected return. It is a description of the past, not a forecast, and it is the least reliable of the inputs: a few unusual months can move it a lot.
 
-**Covariance.** How much each asset moves, and how the assets move together. The default is the sample covariance of the daily returns, with divisor $T - 1$, annualized by multiplying by 252:
+**Covariance.** How much each asset moves, and how the assets move together. The default is the sample covariance of the daily returns, with divisor $T - 1$, annualized by multiplying by the same $A$:
 
-$$\Sigma_{ij} = 252 \times \frac{1}{T-1} \sum_{t=1}^{T} \left(r_{i,t} - \bar{r}_i\right)\left(r_{j,t} - \bar{r}_j\right)$$
+$$\Sigma_{ij} = A \times \frac{1}{T-1} \sum_{t=1}^{T} \left(r_{i,t} - \bar{r}_i\right)\left(r_{j,t} - \bar{r}_j\right)$$
 
 An asset's volatility is $\sigma_i = \sqrt{\Sigma_{ii}}$.
 
-**The Ledoit-Wolf option.** Under "More options" you can switch the covariance to the Ledoit-Wolf estimator. It blends the sample covariance with a much simpler one (every asset with the same variance and no co-movement), in a proportion chosen from the data. The result is less sensitive to noise, which helps most when there are many assets and a short period. The app uses scikit-learn's implementation, which computes the covariance with divisor $T$ rather than $T - 1$; it is annualized with 252 in the same way.
+**The Ledoit-Wolf option.** Under "More options" you can switch the covariance to the Ledoit-Wolf estimator. It blends the sample covariance with a much simpler one (every asset with the same variance and no co-movement), in a proportion chosen from the data. The result is less sensitive to noise, which helps most when there are many assets and a short period. The app uses scikit-learn's implementation, which computes the covariance with divisor $T$ rather than $T - 1$; it is annualized with $A$ in the same way.
 
-**Annualizing with 252.** Averages and covariances are multiplied by 252, so volatilities are multiplied by $\sqrt{252}$. The average return is annualized by simple multiplication, without compounding. The same 252 is used for every asset, including assets that trade every day of the year.
+**Annualizing: 252 or 365 periods a year.** Averages and covariances are annualized with 252 periods a year, the usual count of trading days, except when every selected asset is a cryptocurrency, which trades every day: then 365 is used. Volatilities are therefore multiplied by $\sqrt{252}$ or $\sqrt{365}$. A selection that mixes cryptocurrencies with stocks or ETFs is measured on stock trading days (see Data), so 252 applies to every asset in it; so does a selection with an asset whose type Yahoo Finance cannot confirm. The average return is annualized by simple multiplication, without compounding. One-day figures (VaR, CVaR, an asset's worst and best day) are not annualized.
 
 Every method, every metric and every chart uses these same inputs.
 
@@ -192,15 +195,15 @@ The share of money in the biggest single holding, $\max_i w_i$. The app also com
 
 ### 1-day VaR (95%)
 
-On 1 day in 20, the loss was at least this much. It comes from the portfolio's actual daily returns over the period (the weighted sum of its assets' simple returns each day, with the weights held constant): it is the loss at the 5% point of those returns, sorted from worst to best. With $q_{5\%}$ that 5% quantile:
+On 1 day in 20, the loss was at least this much. It comes from the portfolio's actual daily returns over the period (the weighted sum of its assets' simple returns each day, with the weights held constant): it is the loss at the 5% point of those returns, sorted from worst to best. With $q_{0.05}$ that 5% quantile:
 
-$$\text{VaR}_{95\%} = -\,q_{5\%}$$
+$$\text{VaR}_{0.95} = -q_{0.05}$$
 
 ### 1-day CVaR (95%)
 
 The average loss on those worst days, the worst 1 in 20 of the period.
 
-$$\text{CVaR}_{95\%} = -\,\big(\text{average of } r_{p,t} \text{ over the days with } r_{p,t} \le q_{5\%}\big)$$
+$$\text{CVaR}_{0.95} = -\big(\text{average of } r_{p,t} \text{ over the days with } r_{p,t} \le q_{0.05}\big)$$
 
 Both VaR and CVaR are losses shown as positive numbers, over one day. This is the historical method: no distribution is assumed, the days of the period are simply counted. They say what happened in this period, not what the worst case could be.
 
@@ -226,9 +229,9 @@ The efficient frontier is the line of best possible trade-offs: for each level o
 
 It runs from the minimum-variance portfolio up to the portfolio with the highest average return the cap allows (the best assets filled to the cap). Each point of the line is the solution of
 
-$$\min_{w} \; w^\top \Sigma w \quad \text{subject to} \quad w^\top \mu = \mu^{*}, \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
+$$\min_{w} \quad w^\top \Sigma w \quad \text{subject to} \quad w^\top \mu = \mu^{*}, \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
 
-for one level of average return $\mu^{*}$, and the points are joined with straight segments. The app starts with 11 levels equally spaced in average return and then adds a point in the middle of every segment, again and again where the line bends, until no straight segment is further from the true curve than 0.5% of the line's width in volatility. A typical line has 30 to 60 points. When maximum Sharpe has an answer, that portfolio is itself one of the points, so its marker sits exactly on the line.
+for one level of average return $\mu^{*}$, and the points are joined with straight segments. The app starts with 11 levels equally spaced in average return and then adds a point in the middle of every segment, again and again where the line bends, until no straight segment is further from the true curve than 0.5% of the line's width in volatility. The number of points therefore changes from one selection to the next: usually between 20 and 70, and a single point when only one portfolio is possible. If the solver cannot find one of the points, it is left out and the calculation reports that this part of the line could not be checked. When maximum Sharpe has an answer, that portfolio is itself one of the points, so its marker sits exactly on the line.
 
 The frontier uses the same cap as the methods, so a tighter cap gives a shorter, lower line. The methods are marked on the same chart with the same numbers as in the comparison table.
 
@@ -252,23 +255,23 @@ When maximum Sharpe has no answer, because nothing within the cap beats the risk
 
 ## The target-risk portfolio
 
-The slider in the Comparison tab lets you choose a volatility and shows the best portfolio for it. "Best" means the highest average return at that volatility, long-only and without borrowing. Two answers are shown when both exist.
+The slider in the Comparison tab lets you choose a volatility and shows the portfolio that had the highest average return at that volatility over the period you chose, long-only and without borrowing. Two answers are shown when both exist.
 
 **With cash.** Call the volatility of the maximum-Sharpe portfolio $\sigma_T$ and your target $\sigma^{*}$.
 
 - Below $\sigma_T$: hold a share $y = \sigma^{*} / \sigma_T$ in the maximum-Sharpe portfolio and $1 - y$ in cash. This is the point of the capital market line at your target, with average return $r_f + S_{\max} \times \sigma^{*}$.
 - At $\sigma_T$: the maximum-Sharpe portfolio itself, with no cash.
-- Above $\sigma_T$: going further along the line would need borrowing, so the best you can hold is the fully invested portfolio described next, with no cash.
+- Above $\sigma_T$: going further along the line would need borrowing, so the answer is the fully invested portfolio described next, with no cash.
 
 **Fully invested.** The point of the efficient frontier with that volatility, which is the highest average return any fully invested portfolio can have without being more volatile than the target:
 
-$$\max_{w} \; w^\top \mu \quad \text{subject to} \quad \sqrt{w^\top \Sigma w} \le \sigma^{*}, \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
+$$\max_{w} \quad w^\top \mu \quad \text{subject to} \quad \sqrt{w^\top \Sigma w} \le \sigma^{*}, \quad \sum_i w_i = 1, \quad 0 \le w_i \le w_{\max}$$
 
 The code finds it by searching along the frontier for the average return whose lowest-volatility portfolio has exactly the target volatility. This portfolio exists only from the minimum-variance volatility upwards, since no fully invested mix of these assets is steadier than that.
 
 Below $\sigma_T$ the mix with cash has the higher average return of the two; from $\sigma_T$ upwards they are the same portfolio. The cap applies to the invested portion only (each asset's weight within the portfolio of assets, not its share of the total once cash is included), and below the maximum-Sharpe volatility the target-risk portfolio is the maximum-Sharpe portfolio plus cash, as the capital market line shows.
 
-The slider goes from zero (everything in cash) to the volatility of the highest-return portfolio, the right end of the frontier. When maximum Sharpe has no answer, holding cash never helps, and the slider starts at the minimum-variance volatility instead.
+The slider goes from zero (everything in cash) to the volatility of the highest-return portfolio, the right end of the frontier. When maximum Sharpe has no answer there is no mix with cash to show, so the slider covers the fully invested portfolios only and starts at the minimum-variance volatility.
 
 ## The sentence above the results
 
@@ -276,17 +279,24 @@ The sentence above the results is built from fixed wording filled with numbers t
 
 - "Earned the most above cash for the risk it took" means the highest Sharpe ratio among those methods. "Cash" means the risk-free rate, which by default is the US Treasury bill rate described under Data.
 - "The steadiest mix" is the one with the lowest volatility, and "swings" is volatility.
-- "With hindsight", or "Looking back at the methods you selected" when you have ticked only some of them, is a reminder that the portfolios are built and measured on the same period.
-- Methods whose weights agree to within 0.0001% are treated as one portfolio. The sentence says the cap is the reason only when those methods, computed again without the cap, would differ.
+- A comparison says once that it is made looking back: "With hindsight" when all five methods are compared, "Looking back at the 3 methods you selected" (with your own count) when you have ticked only some of them, and, when a method has no result, how many could be computed, as in "Looking back at the 5 methods, of which 4 could be computed". Each is a reminder that the portfolios are built and measured on the same period.
+- When none of the methods compared averaged more than cash, the sentence says so and names only the steadiest mix.
+- Methods whose weights all agree to within 0.0001 percentage points are treated as one portfolio. The sentence says the cap is the reason only when those methods, computed again without the cap, would differ.
 - Percentages are rounded to one decimal.
 
 ## Numerical tolerances
 
-Minimum variance, maximum Sharpe and the frontier (and with it the target-risk portfolio) are solved numerically with SciPy's SLSQP routine, so their answers are exact only up to a small tolerance. For the two methods the solver first tries its tightest stopping tolerance, $10^{-12}$, and moves to $10^{-10}$ and then $10^{-8}$ only if it cannot finish at the tighter one, with at most 1,000 iterations each time. The frontier needs dozens of solves for one line, so its points use $10^{-10}$ and then $10^{-8}$, with at most 200 iterations each time. An answer is accepted only if its weights add up to 1 and stay within zero and the cap to within $10^{-8}$; otherwise the method is reported as having no result rather than showing doubtful numbers. Weights smaller than $10^{-8}$ are solver noise and are set to exactly zero, and the rest is rescaled to add up to 1. A frontier point must hit its target return within $10^{-7}$, and a target-risk portfolio its target volatility within $10^{-6}$. The search for a target-risk portfolio stops after 20 solves; if it has not finished by then, the app says the calculation took too long instead of leaving the page waiting. Risk parity uses its own Newton iteration, stopped at a tolerance of $10^{-10}$.
+Minimum variance, maximum Sharpe and the frontier (and with it the target-risk portfolio) are solved numerically with SciPy's SLSQP routine, so their answers are exact only up to a small tolerance. For the two methods the solver first tries its tightest stopping tolerance, $10^{-12}$, and moves to $10^{-10}$ and then $10^{-8}$ only if it cannot finish at the tighter one, with at most 1,000 iterations each time. The frontier needs dozens of solves for one line, so its points use $10^{-10}$ and then $10^{-8}$, with at most 200 iterations each time. An answer is accepted only if its weights add up to 1 and stay within zero and the cap to within $10^{-8}$; otherwise the method is reported as having no result rather than showing doubtful numbers. Weights smaller than $10^{-8}$ are solver noise and are set to exactly zero, and the rest is rescaled to add up to 1. A frontier point must hit its target return within $10^{-7}$, and a target-risk portfolio its target volatility within $10^{-6}$. The search for a target-risk portfolio is limited to 20 steps and to 2,000 evaluations of the portfolio's variance by the solver; if it reaches either limit before finishing, the app says the calculation took too long instead of leaving the page waiting. Risk parity uses its own Newton iteration, stopped at a tolerance of $10^{-10}$.
 
 ## Limitations
 
-The inputs are historical. The optimization is mean-variance, a parametric approach: it summarizes each asset by its mean, its variance and its covariances with the others, and nothing else about how returns are distributed. Return simulation (Monte Carlo, resampling) is not used in this version. Results are in-sample: the portfolios are built and measured on the same period, so they show what would have worked in that period, which is easier than choosing well in advance.
+**No fees, taxes or trading costs.** Every figure is before costs: no commissions, no bid-ask spreads, no fund or management fees, no taxes. A real portfolio would have earned less.
+
+**Survivorship bias.** Only assets that still trade today can be selected. Companies that went bankrupt, were delisted or were taken over are missing, so a set of today's assets looks better over the past than what an investor could have picked from at the time.
+
+**Simplified model assumptions.** The inputs are historical. The optimization is mean-variance, a parametric approach: it summarizes each asset by its mean, its variance and its covariances with the others, and nothing else about how returns are distributed. It treats those historical averages and covariances as if they described the future, which they do only roughly. Return simulation (Monte Carlo, resampling) is not used in this version.
+
+**Sensitivity to the period.** Results are in-sample: the portfolios are built and measured on the same period, so they show what would have worked in that period, which is easier than choosing well in advance. A different period can give quite different weights, above all for maximum Sharpe, which depends on average returns.
 
 ## Disclosures
 

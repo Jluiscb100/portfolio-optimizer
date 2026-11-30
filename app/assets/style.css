@@ -19,6 +19,7 @@
 }
 
 .stMainBlockContainer .po-empty p,
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-meta,
 [data-testid="stSidebar"] p,
 [data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
   text-align: left;
@@ -26,13 +27,34 @@
   -webkit-hyphens: manual;
 }
 
-/* On a narrow screen every column is narrow. */
-@media (max-width: 640px) {
-  .stMainBlockContainer [data-testid="stMarkdownContainer"] p {
+/* Narrow columns go by their own width, not the screen's: each block that holds body
+   paragraphs is a size container in the font size of its text, and when it is narrower than
+   23em (about 45 characters of that text per line) its paragraphs align left. So the answer
+   card beside an open sidebar, a notice, the method notes and the footer each switch on their
+   own line length, at any screen width. */
+.po-answer,
+.po-notice,
+.po-method-notes,
+.po-footer {
+  container-type: inline-size;
+}
+
+@container (max-width: 23em) {
+  .stMainBlockContainer .po-answer p.po-answer__text,
+  .stMainBlockContainer .po-notice p,
+  .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-method-note,
+  .stMainBlockContainer .po-footer p {
     text-align: left;
     hyphens: manual;
     -webkit-hyphens: manual;
   }
+}
+
+/* Streamlit gives every heading in markdown a "Link to heading" anchor, a stray tab stop on
+   the page title and on the empty state's title. Hidden, it leaves the tab order too. */
+.po-header [data-testid="stHeaderActionElements"],
+.po-empty [data-testid="stHeaderActionElements"] {
+  display: none;
 }
 
 [data-testid="stSidebar"] {
@@ -168,8 +190,9 @@
   padding-left: 1.1rem;
 }
 
-/* The one-sentence answer: the most important line on the page, in the text face; a
-   normal-width paragraph, so it is justified like body text (left under 640px). */
+/* The one-sentence answer: the most important line on the page, in the text face; justified
+   like body text where its line is long enough. The card carries the sentence's font size, so
+   its container query measures in it. */
 .po-answer {
   background: #FFFFFF;
   border: 1px solid #E4E1EC;
@@ -177,6 +200,7 @@
   border-radius: 16px;
   padding: 1.1rem 1.4rem 1.2rem;
   margin: 0 0 1rem;
+  font-size: 1.25rem;
 }
 
 .po-answer__label {
@@ -191,7 +215,7 @@
 
 .stMainBlockContainer .po-answer p.po-answer__text {
   font-family: Inter, sans-serif;
-  font-size: 1.25rem;
+  font-size: 1em;
   font-weight: 500;
   line-height: 1.5;
   color: #1A1A24;
@@ -376,6 +400,7 @@
 /* Method notes and failure reasons, below the table at full width. */
 .po-method-notes {
   margin: 0 0 0.5rem;
+  font-size: 0.9rem;
 }
 
 .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-method-note {
@@ -602,9 +627,6 @@
 
   .po-answer {
     padding: 0.9rem 1rem 1rem;
-  }
-
-  .stMainBlockContainer .po-answer p.po-answer__text {
     font-size: 1.1rem;
   }
 

@@ -12,63 +12,95 @@ from dataclasses import dataclass
 # "Learn more" link on the page at once.
 METHODOLOGY_URL: str | None = None
 
+# Where the footer's "methodology" link points. Until the Methodology tab exists it is the
+# document on GitHub; Part 7 switches it to the tab here, in this one line.
+FOOTER_METHODOLOGY_HREF = (
+    "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
+)
+
+
+# Every number the app writes goes through these two. Rounding first and adding 0.0 turns a
+# negative value that rounds to zero into a plain zero, so nothing reads "-0.0%". `percent` with
+# one decimal is the same expression as `optimizer.narrative.format_percent`, so the table and
+# the sentence always print a value alike (tests/test_app_smoke.py holds them together).
+def percent(value: float, decimals: int = 1) -> str:
+    return f"{round(value, decimals + 2) + 0.0:.{decimals}%}"
+
+
+def number(value: float, decimals: int) -> str:
+    return f"{round(value, decimals) + 0.0:.{decimals}f}"
+
 
 @dataclass(frozen=True)
 class Metric:
     label: str
     definition: str  # one sentence
-    fmt: str
+    is_percent: bool
+    decimals: int
     better: str | None  # "higher", "lower", or None for no highlight
     section: str  # Methodology section key
+
+    def show(self, value: float) -> str:
+        """The value as the table prints it."""
+        if self.is_percent:
+            return percent(value, self.decimals)
+        return number(value, self.decimals)
 
 
 METRICS = {
     "expected_return": Metric(
         "Average return",
         "The historical average of the daily returns over the period, annualized, not a forecast.",
-        "{:.1%}",
+        True,
+        1,
         "higher",
         "average-return",
     ),
     "volatility": Metric(
         "Volatility",
         "How much the value swings in a year; lower is calmer.",
-        "{:.1%}",
+        True,
+        1,
         "lower",
         "volatility",
     ),
     "sharpe": Metric(
         "Sharpe",
         "Return above the risk-free rate for each unit of volatility.",
-        "{:.2f}",
+        False,
+        2,
         "higher",
         "sharpe",
     ),
     "effective_n": Metric(
         "Effective N",
         "How many equal-sized holdings the mix is worth; higher means more spread out.",
-        "{:.1f}",
+        False,
+        1,
         None,
         "effective-n",
     ),
     "max_weight": Metric(
         "Largest weight",
         "The share of money in the biggest single holding.",
-        "{:.1%}",
+        True,
+        1,
         "lower",
         "largest-weight",
     ),
     "var": Metric(
         "1-day VaR (95%)",
         "On 1 day in 20, the loss was at least this much.",
-        "{:.2%}",
+        True,
+        2,
         "lower",
         "var",
     ),
     "cvar": Metric(
         "1-day CVaR (95%)",
-        "The average loss on those worst days, the worst 1 in 20.",
-        "{:.2%}",
+        "On the worst 1 day in 20, the loss averaged this much.",
+        True,
+        2,
         "lower",
         "cvar",
     ),
