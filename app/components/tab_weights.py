@@ -1,8 +1,9 @@
 """The Weights tab: a heatmap table, assets as rows and the selected methods as columns.
 
 The same HTML table as the comparison table (its frame, header cells, sticky first column and
-figures), with each cell shaded by its weight. The cell only states its weight (`--w`, a
-fraction); the scale itself is in the stylesheet, one for every table.
+figures), with each cell shaded by its weight. The table states the max weight per asset
+(`--cap`) and each cell its weight (`--w`), both as fractions; the scale itself, weight over
+cap, is in the stylesheet.
 """
 
 from html import escape
@@ -15,9 +16,9 @@ from labels import (
     WEIGHTS_FIRST_COLUMN,
     WEIGHTS_INTRO,
     WEIGHTS_REGION,
-    WEIGHTS_SHADE,
     percent,
     prints_as_zero,
+    weights_shade,
 )
 from optimizer.methods import METHODS
 
@@ -28,9 +29,10 @@ def cell(weight: float) -> str:
     return f'<td class="po-heat" style="--w: {weight:.4f}">{percent(weight)}</td>'
 
 
-def table(assets: list[str], run, selected: list[str]) -> str:
-    """assets in the order of the selection; run a RunResult; selected the method keys shown.
-    A method with no result keeps its column, with dashes, as in the comparison table."""
+def table(assets: list[str], run, selected: list[str], cap: float) -> str:
+    """assets in the order of the selection; run a RunResult; selected the method keys shown;
+    cap the max weight per asset, where the shade is strongest. A method with no result keeps
+    its column, with dashes, as in the comparison table."""
     methods = [m for m in METHODS if m.key in selected]
     weights = {result.key: result.weights for result in run.results}
     body = []
@@ -41,7 +43,7 @@ def table(assets: list[str], run, selected: list[str]) -> str:
         body.append(f'<tr><th scope="row">{escape(str(asset))}</th>{cells}</tr>')
     return (
         f'<div class="po-table-wrap" role="region" aria-label="{escape(WEIGHTS_REGION)}" '
-        'tabindex="0"><table class="po-table po-table--weights">'
+        f'tabindex="0"><table class="po-table po-table--weights" style="--cap: {cap:.4f}">'
         f'<caption class="po-sr">{escape(WEIGHTS_REGION)}</caption>'
         f"<thead><tr>{head_row(WEIGHTS_FIRST_COLUMN, methods)}</tr></thead>"
         f"<tbody>{''.join(body)}</tbody></table></div>"
@@ -52,6 +54,6 @@ def render(view) -> None:
     """view is a components.tabs.View."""
     st.markdown(WEIGHTS_INTRO)
     html(
-        table(list(view.prices.columns), view.run, view.selected)
-        + f'<p class="po-table-note">{escape(WEIGHTS_SHADE)}</p>'
+        table(list(view.prices.columns), view.run, view.selected, view.max_weight)
+        + f'<p class="po-table-note">{escape(weights_shade(view.max_weight))}</p>'
     )

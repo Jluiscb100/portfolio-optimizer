@@ -45,14 +45,14 @@ CONTRACT_COLORS = {  # docs/CONTRACTS.md
     "min_variance": "#3A8DF2",
     "max_sharpe": "#820AD1",
     "risk_parity": "#0BA376",
-    "inverse_volatility": "#B57F12",  # amber, the owner's addition for this method
+    "inverse_volatility": "#BE8610",  # amber, the owner's addition for this method
 }
 PALETTE = {  # CLAUDE.md, design system
     "#820AD1",
     "#3A8DF2",
     "#1F6FD4",
     "#0BA376",
-    "#B57F12",  # the one method color outside the brand palette
+    "#BE8610",  # the one method color outside the brand palette
     "#08805D",
     "#1A1A24",
     "#6B6878",
@@ -81,7 +81,8 @@ FRONTIER_APPROXIMATE = (
     "The line is approximate in places: some of its points could not be confirmed."
 )
 WEIGHTS_INTRO = "Each cell is the share of the portfolio that a method puts in one asset."
-WEIGHTS_SHADE = "Shade: darker means a larger share of the portfolio, on one scale from 0% to 100%."
+WEIGHTS_SHADE = "Shade: darker means closer to the max weight per asset ({cap})"
+STRONGEST = 0.5  # the strongest tint: violet at half strength, at a weight equal to the cap
 METHOD_HEADER = r'<th scope="col" class="po-method--(\w+)"><span class="po-dot"></span>([^<]+)</th>'
 NO_RESULT = ("–", ' class="po-table__none" aria-label="No result"')
 
@@ -156,6 +157,35 @@ def shade(attrs: str) -> float:
         return float(stated.group(1))
     assert attrs == ' class="po-heat po-heat--zero"'
     return 0.0
+
+
+def table_cap(markup: str) -> float:
+    """The max weight per asset the table hands to the stylesheet (--cap)."""
+    found = re.findall(
+        r'<table class="po-table po-table--weights" style="--cap: (\d\.\d{4})">', markup
+    )
+    assert len(found) == 1
+    return float(found[0])
+
+
+def tint(weight: float, cap: float) -> float:
+    """The violet's strength the stylesheet's rule gives a cell, written out in Python:
+    min(--w / --cap, 1) * 0.5 (the rule itself is pinned in the shade test)."""
+    return min(weight / cap, 1) * STRONGEST
+
+
+def tints(at: AppTest) -> list[tuple[float, float]]:
+    """(printed weight as a fraction, tint) for every cell of the weights table, all columns."""
+    markup = weights_markup(at)
+    cap = table_cap(markup)
+    _, rows = weights_table(markup)
+    cells = [cell for row in rows.values() for cell in row]
+    return [(float(text.rstrip("%")) / 100, tint(shade(attrs), cap)) for text, attrs in cells]
+
+
+def on_white(alpha: float, color: str = "#820AD1") -> list[float]:
+    """A color at this strength over a white cell, as the 0 to 255 values a screen shows."""
+    return [round(alpha * c + (1 - alpha) * 255) for c in rgb(color)]
 
 
 def fake_run(weights: dict[str, pd.Series]) -> SimpleNamespace:
@@ -410,7 +440,7 @@ def test_every_chart_color_is_a_palette_color_and_each_method_has_its_own():
     assert "rgb(" not in json.dumps(frontier)
     # Outside the method traces nothing is drawn in the method-only color.
     others = [t for t in frontier["data"] if "key" not in t["meta"]]
-    assert "#B57F12" not in json.dumps(others) + json.dumps(frontier["layout"]["xaxis"])
+    assert "#BE8610" not in json.dumps(others) + json.dumps(frontier["layout"]["xaxis"])
 
 
 def test_the_method_colors_come_from_one_place():
@@ -423,7 +453,7 @@ def test_the_method_colors_come_from_one_place():
     # The stylesheet: the file sets --method nowhere and never names the method-only amber;
     # the injected sheet's method rules are exactly the map, one per method.
     css = STYLE_FILE.read_text(encoding="utf-8")
-    assert "--method:" not in css and "#B57F12" not in css.upper()
+    assert "--method:" not in css and "#BE8610" not in css.upper()
     sheet = sys.modules["components.page"].stylesheet()
     declared = re.findall(
         r"\.po-method--(\w+), \.st-key-pick-(\w+) \{ --method: (#[0-9A-Fa-f]{6}); \}", sheet
@@ -470,54 +500,116 @@ def test_the_weights_table_is_the_packages_weights():
     assert markup.startswith(
         '<div class="po-table-wrap" role="region" '
         'aria-label="Weights of each asset under the selected methods" tabindex="0">'
-        '<table class="po-table po-table--weights">'
+        '<table class="po-table po-table--weights" style="--cap: 0.3000">'
         '<caption class="po-sr">Weights of each asset under the selected methods</caption>'
         '<thead><tr><th scope="col"><span class="po-sr">Asset</span></th>'
     )
     assert [key for key, _ in re.findall(METHOD_HEADER, markup)] == KEYS
     assert markup.count('<th scope="row">') == 10 and "<script" not in markup
     assert tab_text(at, 1)[0] == WEIGHTS_INTRO
-    assert markup.endswith(f'</table></div><p class="po-table-note">{WEIGHTS_SHADE}</p>')
-    assert one_sentence(WEIGHTS_SHADE) and one_sentence(WEIGHTS_INTRO)
+    caption = "Shade: darker means closer to the max weight per asset (30%)"
+    assert markup.endswith(f'</table></div><p class="po-table-note">{caption}</p>')
+    assert one_sentence(WEIGHTS_INTRO)
 
 
-def test_the_shade_follows_the_weight_on_one_scale_across_columns():
+def test_the_shade_is_straight_in_weight_over_cap_and_one_scale_across_columns():
     at = run_app()
 
-    _, rows = weights_table(weights_markup(at))
-    cells = [cell for row in rows.values() for cell in row]  # every column together
-    weights = [float(text.rstrip("%")) for text, _ in cells]
-    shades = [shade(attrs) for _, attrs in cells]
-    assert len(cells) == 50 and len(set(shades)) > 10
-    for (w1, s1), (w2, s2) in itertools.combinations(zip(weights, shades, strict=True), 2):
+    cells = tints(at)  # every column together
+    assert len(cells) == 50 and len({t for _, t in cells}) > 10
+    for weight, strength in cells:
+        # Straight: the printed weight over the cap, to the printing's rounding (0.05 points).
+        assert strength == pytest.approx(min(weight / 0.30, 1) * STRONGEST, abs=0.0005 / 0.30)
+    for (w1, s1), (w2, s2) in itertools.combinations(cells, 2):
         if w1 > w2:
             assert s1 >= s2  # a larger weight never has a lighter shade
         if w1 == w2:
-            assert abs(s1 - s2) < 0.0011  # equal on screen: the same shade, to the rounding
-    # The cell states its weight and nothing else; the scale is the stylesheet's.
+            assert abs(s1 - s2) < 0.002  # equal on screen: the same shade, to the rounding
+    # The cell states its weight and the table its cap; the proportion is the stylesheet's.
+    _, rows = weights_table(weights_markup(at))
     equal_weight = [row[0] for row in rows.values()]
     assert equal_weight == [("10.0%", ' class="po-heat" style="--w: 0.1000"')] * 10
-    assert max(shades) == pytest.approx(0.30)  # the example's cap, not stretched to the top
+    # The example's largest weights sit at the 30% cap: the strongest tint, not a third of it.
+    assert max(t for _, t in cells) == pytest.approx(STRONGEST, abs=1e-3)
+    assert any(w == 0.30 for w, _ in cells)
 
     found = rules()
     scale = found[".po-table td.po-heat"]
-    # One fixed scale: the violet at half strength times the weight (the fallback), or times
-    # its square root: both rise with the weight and depend on nothing else.
+    # One rule, a straight line: the violet at half strength times weight over cap, at most 1.
     assert re.findall(r"background: ([^;]+);", scale) == [
-        "rgb(130 10 209 / calc(var(--w) * 0.5))",
-        "rgb(130 10 209 / calc(pow(var(--w), 0.5) * 0.5))",
+        "rgb(130 10 209 / calc(min(var(--w) / var(--cap), 1) * 0.5))"
     ]
     assert (130, 10, 209) == rgb("#820AD1")  # the brand violet
-    css = STYLE_FILE.read_text(encoding="utf-8")
-    assert "@supports (opacity: pow(0.25, 0.5)) {" in css
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+    assert "pow(" not in css and "sqrt(" not in css and "<" not in css
     assert [s for s in found if "po-heat" in s] == [
         ".po-table td.po-heat",
         ".po-table td.po-heat--zero",
     ]
-    # The printed weight stays readable on the strongest tint (a weight of 100%).
-    strongest = [0.5 * c + 0.5 * 255 for c in (130, 10, 209)]
-    assert contrast(strongest, rgb("#1A1A24")) >= 4.5
-    assert contrast(rgb("#FFFFFF"), rgb("#6B6878")) >= 4.5  # a zero cell's quieter text
+
+
+def test_a_weight_at_the_cap_gets_the_strongest_tint_and_above_it_no_more():
+    assert tint(0.30, 0.30) == STRONGEST
+    assert tint(0.30001, 0.30) == STRONGEST  # above the cap by rounding: clamped
+    assert tint(0.15, 0.30) == STRONGEST / 2
+    assert tint(0.0, 0.30) == 0
+
+
+def test_the_printed_weight_stays_readable_on_every_shade():
+    # The ink on the strongest tint over a white cell; lighter tints only raise it.
+    strongest = contrast(on_white(STRONGEST), rgb("#1A1A24"))
+    assert strongest >= 4.5
+    assert strongest == pytest.approx(6.33, abs=0.01)
+    assert contrast(rgb("#FFFFFF"), rgb("#1A1A24")) > strongest  # a cell with almost no tint
+    # A "0.0%" cell: secondary grey on white, no fill.
+    assert contrast(rgb("#FFFFFF"), rgb("#6B6878")) >= 4.5
+
+
+def test_changing_the_cap_changes_the_shade_and_the_caption():
+    at = run_app()
+    at.slider(key="max_weight").set_value(15).run()
+
+    assert not at.exception
+    markup = weights_markup(at)
+    assert table_cap(markup) == 0.15
+    caption = "Shade: darker means closer to the max weight per asset (15%)"
+    assert markup.endswith(f'<p class="po-table-note">{caption}</p>')
+    cells = tints(at)
+    # Equal weight is 10% whatever the cap: two thirds of the strongest tint here, a third at 30%.
+    _, rows = weights_table(markup)
+    text, attrs = next(iter(rows.values()))[0]  # equal weight, first asset
+    assert text == "10.0%"
+    assert tint(shade(attrs), 0.15) == pytest.approx(STRONGEST * 10 / 15)
+    assert tint(0.10, 0.30) == pytest.approx(STRONGEST / 3)
+    for weight, strength in cells:
+        assert strength == pytest.approx(min(weight / 0.15, 1) * STRONGEST, abs=0.0005 / 0.15)
+
+
+def test_a_cap_of_100_percent_is_the_whole_scale():
+    at = run_app()
+    at.slider(key="max_weight").set_value(100).run()
+
+    assert not at.exception
+    markup = weights_markup(at)
+    assert table_cap(markup) == 1.0
+    caption = "Shade: darker means closer to the max weight per asset (100%)"
+    assert markup.endswith(f'<p class="po-table-note">{caption}</p>')
+    for weight, strength in tints(at):
+        assert strength == pytest.approx(weight * STRONGEST, abs=0.0005)
+
+
+def test_a_cap_at_one_over_n_puts_every_cell_at_the_strongest_tint():
+    at = run_app()
+    at.slider(key="max_weight").set_value(10).run()  # ten assets: every weight is 10%
+
+    assert not at.exception
+    markup = weights_markup(at)
+    assert markup.endswith(
+        '<p class="po-table-note">Shade: darker means closer to the max weight per asset (10%)</p>'
+    )
+    cells = tints(at)
+    assert len(cells) == 50
+    assert all(w == 0.10 and t == pytest.approx(STRONGEST, abs=1e-3) for w, t in cells)
 
 
 def test_a_weight_that_prints_as_zero_has_no_fill_and_no_dash():
@@ -556,7 +648,7 @@ def test_thirty_assets_are_thirty_rows():
     prices = pd.DataFrame(100 * np.exp(np.cumsum(steps, axis=0)), index=days, columns=assets)
     run = run_all(build_inputs(prices, 0.04, 0.30))
 
-    names, rows = weights_table(tab_weights.table(assets, run, KEYS))
+    names, rows = weights_table(tab_weights.table(assets, run, KEYS, 0.30))
     assert names == METHOD_NAMES and list(rows) == assets
     assert len(run.results) >= 4
     for result in run.results:
@@ -570,7 +662,7 @@ def test_asset_names_are_escaped_in_the_weights_table():
     assets = ["<b>X</b>", "A&B", '" onmouseover="x']
     run = fake_run({"equal_weight": pd.Series([0.5, 0.3, 0.2], index=assets)})
 
-    markup = tab_weights.table(assets, run, ["equal_weight", "max_sharpe"])
+    markup = tab_weights.table(assets, run, ["equal_weight", "max_sharpe"], 0.5)
     assert '<th scope="row">&lt;b&gt;X&lt;/b&gt;</th>' in markup
     assert '<th scope="row">A&amp;B</th>' in markup
     assert '<th scope="row">&quot; onmouseover=&quot;x</th>' in markup
@@ -601,7 +693,6 @@ def test_the_chart_wording_is_the_one_in_labels():
         FRONTIER_IN_SAMPLE,
         FRONTIER_APPROXIMATE,
         WEIGHTS_INTRO,
-        WEIGHTS_SHADE,
         *FRONTIER_INTRO.replace(". ", ".\n").split("\n"),
     ]:
         assert one_sentence(sentence), sentence
@@ -618,7 +709,11 @@ def test_the_chart_wording_is_the_one_in_labels():
     weights = weights_markup(at)
     assert f'<span class="po-sr">{labels.WEIGHTS_FIRST_COLUMN}</span>' in weights
     assert f'aria-label="{labels.WEIGHTS_REGION}"' in weights
-    assert f'<p class="po-table-note">{labels.WEIGHTS_SHADE}</p>' in weights
+    # The caption is the template with the slider's cap, as the slider shows it.
+    assert labels.weights_shade(0.30) == WEIGHTS_SHADE.format(cap="30%")
+    assert labels.weights_shade(0.05) == WEIGHTS_SHADE.format(cap="5%")
+    assert labels.weights_shade(1.0) == WEIGHTS_SHADE.format(cap="100%")
+    assert f'<p class="po-table-note">{labels.weights_shade(0.30)}</p>' in weights
     assert "bar" not in (labels.WEIGHTS_INTRO + labels.WEIGHTS_SHADE).lower()
     alts = [e.proto.alt for e in at.get("plotly_chart")]
     assert alts == [labels.FRONTIER_ALT]
@@ -730,17 +825,22 @@ def rgb(color: str) -> tuple[int, ...]:
 
 
 def test_every_method_color_is_strong_enough_for_a_mark_where_it_sits():
-    run_app()
+    at = run_app()
     colors = sys.modules["charts.theme"].METHOD_COLORS
-    # Dots, points and lines sit on white (cards, table, chart) and on the page background;
-    # 3 to 1 is the threshold for a graphical mark. No method color is used for text.
+    # A method color is a dot (table headers, legend, selector) or a point on the chart, and
+    # those sit on white (cards, tables, chart, sidebar) or on the page background: 3 to 1 is
+    # the threshold for a graphical mark. No method color is used for text.
     for key, color in colors.items():
         for surface in ["#FFFFFF", "#FBFAFC"]:
             assert contrast(rgb(color), rgb(surface)) >= 3, (key, surface)
-    amber = colors["inverse_volatility"]
-    assert contrast(rgb(amber), rgb("#F0EEF5")) >= 3  # also on the table's highlight fill
     css = STYLE_FILE.read_text(encoding="utf-8")
     assert "color: var(--method)" not in css.replace("background: var(--method)", "")
+    # The highlight fill (#F0EEF5) is on figure cells only, where no dot is drawn: no method
+    # color sits on it, so it is not one of the surfaces above.
+    table = "".join(m.value for m in at.markdown if 'class="po-table"' in m.value)
+    highlighted = re.findall(r'<td class="po-hl">.*?</td>', table)
+    assert highlighted and not any("po-dot" in cell or "po-method" in cell for cell in highlighted)
+    assert [s for s in rules() if "po-hl" in s] == [".po-table td.po-hl"]
 
 
 def rules() -> dict[str, str]:

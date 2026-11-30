@@ -636,7 +636,7 @@ def test_the_style_element_is_exactly_the_stylesheet():
     stylesheet = sys.modules["components.page"].stylesheet()
     assert injected_style(at) == f"<style>{stylesheet}</style>"
     assert stylesheet.startswith(STYLE_FILE.read_text(encoding="utf-8"))
-    for color in ["#6B6878", "#3A8DF2", "#820AD1", "#0BA376", "#B57F12"]:
+    for color in ["#6B6878", "#3A8DF2", "#820AD1", "#0BA376", "#BE8610"]:
         assert color in stylesheet
 
 

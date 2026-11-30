@@ -195,8 +195,15 @@ FRONTIER_ALT = (
 TOP_HOLDINGS = "Largest holdings"  # in the line's hover: the biggest weights at that point
 
 WEIGHTS_INTRO = "Each cell is the share of the portfolio that a method puts in one asset."
-# Under the weights table. The scale is fixed (the same weight has the same shade in every
-# table, whatever the cap or the selection), which is what "one scale" says.
-WEIGHTS_SHADE = "Shade: darker means a larger share of the portfolio, on one scale from 0% to 100%."
+# Under the weights table. The scale runs from no fill at 0% to the strongest tint at the max
+# weight per asset, so the shade says how close a weight is to the limit; `weights_shade` fills
+# in the cap as the slider shows it.
+WEIGHTS_SHADE = "Shade: darker means closer to the max weight per asset ({cap})"
+
+
+def weights_shade(cap: float) -> str:
+    return WEIGHTS_SHADE.format(cap=percent(cap, 0))
+
+
 WEIGHTS_FIRST_COLUMN = "Asset"  # the first column's header, for screen readers
 WEIGHTS_REGION = "Weights of each asset under the selected methods"  # the table's name

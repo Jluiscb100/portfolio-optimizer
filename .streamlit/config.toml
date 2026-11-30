@@ -13,7 +13,7 @@ paddingTop = "1.5rem"
 font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
 headingFont = "'Space Grotesk':https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap"
 # Method colors in their fixed order (docs/CONTRACTS.md), for any native Streamlit chart.
-chartCategoricalColors = ["#6B6878", "#3A8DF2", "#820AD1", "#0BA376", "#B57F12"]
+chartCategoricalColors = ["#6B6878", "#3A8DF2", "#820AD1", "#0BA376", "#BE8610"]
 
 [theme.sidebar]
 backgroundColor = "#FFFFFF"

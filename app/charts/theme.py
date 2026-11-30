@@ -23,9 +23,10 @@ LINE = "#E4E1EC"
 LINE_LIGHT = "#F0EEF5"
 ALERT = "#B45309"
 ALERT_BACKGROUND = "#FDF3E7"
-# Inverse volatility only: an amber dark enough for a dot, a line or a bar (3:1 or more on
-# white, on the page background and on the table's highlight fill), far from the two blues.
-AMBER = "#B57F12"
+# Inverse volatility only: an amber dark enough for a dot, a point or a legend entry (3:1 or
+# more on white and on the page background, the only surfaces a method color sits on), far
+# from the two blues.
+AMBER = "#BE8610"
 
 HEADING_FONT = "Space Grotesk, Inter, sans-serif"
 BODY_FONT = "Inter, sans-serif"
