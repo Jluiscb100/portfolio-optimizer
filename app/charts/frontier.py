@@ -14,7 +14,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from charts.theme import INK, METHOD_COLORS, SURFACE, apply, hover_row, percent_axis
-from labels import FRONTIER_NAME, METRICS, TOP_HOLDINGS, percent
+from labels import FRONTIER_NAME, METRICS, TOP_HOLDINGS, percent, prints_as_zero
 
 HEIGHT = 460
 # Axes fit the line and the points with a margin; they do not start at zero, because the
@@ -45,7 +45,7 @@ def holdings(weights: pd.Series) -> str:
     return "<br>".join(
         hover_row(escape(str(asset)), percent(weight))
         for asset, weight in top.items()
-        if percent(weight) != percent(0)
+        if not prints_as_zero(weight)
     )
 
 

@@ -424,6 +424,40 @@
   color: #6B6878;
 }
 
+/* The weights table: the comparison table's frame and cells, with assets as rows and each
+   cell shaded by its weight. One fixed scale for every table: no fill at 0% and the strongest
+   tint, half-strength violet, at 100%, so a weight has the same shade whatever the cap or the
+   selection. The tint follows the square root of the weight, which keeps small weights
+   apart; the plain proportion is the fallback where pow() is unknown. Ink on the strongest
+   tint has a contrast of 6.3 to 1. The weight itself comes from the cell's own style (--w, a
+   fraction), and the number is always printed, so the shade never carries anything alone. */
+.po-table--weights th,
+.po-table--weights td {
+  padding-top: 0.42rem;
+  padding-bottom: 0.42rem;
+}
+
+.po-table--weights tbody th {
+  color: #1A1A24;
+  font-weight: 600;
+}
+
+.po-table td.po-heat {
+  background: rgb(130 10 209 / calc(var(--w) * 0.5));
+}
+
+@supports (opacity: pow(0.25, 0.5)) {
+  .po-table td.po-heat {
+    background: rgb(130 10 209 / calc(pow(var(--w), 0.5) * 0.5));
+  }
+}
+
+/* A weight that prints as zero: quieter, and no fill. */
+.po-table td.po-heat--zero {
+  color: #6B6878;
+  background: none;
+}
+
 /* Method notes and failure reasons, below the table at full width. */
 .po-method-notes {
   margin: 0 0 0.5rem;
@@ -609,8 +643,7 @@
 }
 
 /* A chart's frame: the same card as the table. The legend sits inside it, above the plot. */
-.st-key-po-chart-frontier,
-.st-key-po-chart-weights {
+.st-key-po-chart-frontier {
   background: #FFFFFF;
   border: 1px solid #E4E1EC;
   border-radius: 16px;

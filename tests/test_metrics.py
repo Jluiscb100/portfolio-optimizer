@@ -140,7 +140,6 @@ print(json.dumps({"solved": solved, "before": before, "after": "sklearn" in sys.
     returns = daily_returns(snapshot)
     reference = LedoitWolf().fit(returns.to_numpy()).covariance_ * 252
     assert np.allclose(out["cov"], reference, rtol=1e-12, atol=0)
-    assert reference[0, 0] == pytest.approx(0.0782519, abs=5e-8)  # AAPL's variance, pinned
 
 
 def test_asset_statistics(prices):
@@ -260,21 +259,15 @@ def test_a_mixed_selection_and_the_saved_example_stay_at_252(snapshot_prices):
         pd.testing.assert_frame_equal(inputs.cov, plain.cov, check_exact=True)
 
 
-def test_defaults_are_the_figures_reviewed_before_the_annualization_rule(snapshot_prices):
-    # The preset table of the Part 4 and Part 5 reviews (5 years, 4.00%, cap 30%, sample).
+def test_the_default_is_252_periods_a_year(snapshot_prices):
+    # The figures this default gives on the example, as reviewed before the annualization rule,
+    # are pinned in tests/test_example_figures.py.
     assert Inputs.__dataclass_fields__["periods_per_year"].default == 252
     inputs = build_inputs(snapshot_prices, rf=0.04, max_weight=0.30)
     assert inputs.periods_per_year == 252
-    table = {
-        r.key: f"{r.expected_return:.4%} / {r.volatility:.4%}" for r in run_all(inputs).results
-    }
-    assert table == {
-        "equal_weight": "14.7606% / 13.2869%",
-        "min_variance": "16.2159% / 12.2227%",
-        "max_sharpe": "21.7697% / 14.0477%",
-        "risk_parity": "15.1062% / 12.8371%",
-        "inverse_volatility": "14.8720% / 12.9067%",
-    }
+    returns = daily_returns(snapshot_prices)
+    assert np.allclose(inputs.mu, returns.mean() * 252, rtol=1e-12, atol=0)
+    assert np.allclose(inputs.cov, returns.cov() * 252, rtol=1e-12, atol=0)
     # Inputs built by hand, without the new field, are 252 too.
     assert Inputs(inputs.mu, inputs.cov, 0.04, 0.30).periods_per_year == 252
 

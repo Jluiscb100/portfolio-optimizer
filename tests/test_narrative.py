@@ -140,21 +140,37 @@ def assert_reads_well(sentence, most=45):
         assert word not in sentence.lower()
 
 
-# The preset and the normal case ---------------------------------------------------------------
+# The normal case ------------------------------------------------------------------------------
 
 
-def test_normal_case_on_the_preset():
-    inputs = preset_inputs()
+# Five different portfolios with figures fixed here, so that whole sentences can be written out
+# without depending on the saved prices (the example's own sentences are pinned in
+# tests/test_example_figures.py). TIED has two methods that show the same Sharpe ratio.
+TABLE_RETURN = dict(zip(KEYS, [0.1476, 0.1622, 0.2177, 0.1511, 0.1487], strict=True))
+TABLE_VOLATILITY = dict(zip(KEYS, [0.1329, 0.1222, 0.1408, 0.1284, 0.1291], strict=True))
+TABLE_SHARPE = dict(zip(KEYS, [0.81, 1.0, 1.26, 0.87, 0.84], strict=True))
+TIED = TABLE_SHARPE | {"max_sharpe": 1.234, "risk_parity": 1.231}
+
+
+def table():
+    """Inputs and a run of five different portfolios that carry the figures above."""
+    inputs = make_inputs(seed=0)
     run = run_all(inputs)
+    assert len(portfolios_of(run.results)) == 5
+    fields = {"expected_return": TABLE_RETURN, "volatility": TABLE_VOLATILITY}
+    return inputs, with_fields(run, sharpe=TABLE_SHARPE, **fields)
+
+
+def test_normal_case():
+    inputs, run = table()
     sentence = one_sentence_answer(run, inputs)
-    best, calm = by_key(run)["max_sharpe"], by_key(run)["min_variance"]
     assert sentence == (
         "With hindsight, Maximum Sharpe earned the most above cash for the risk it took, "
-        f"averaging {best.expected_return:.1%} a year with swings (volatility) of about "
-        f"{best.volatility:.1%}, while Minimum variance was the steadiest mix, with swings of "
-        f"about {calm.volatility:.1%}."
+        "averaging 21.8% a year with swings (volatility) of about 14.1%, while Minimum "
+        "variance was the steadiest mix, with swings of about 12.2%."
     )
-    assert numbers_in(sentence) == ["21.8%", "14.0%", "12.2%"]
+    best, calm = by_key(run)["max_sharpe"], by_key(run)["min_variance"]
+    assert numbers_in(sentence) == [*figures(best), f"{calm.volatility:.1%}"]
     assert_reads_well(sentence)
     assert 25 <= len(sentence.split()) <= 40
 
@@ -207,18 +223,10 @@ def test_the_best_trade_off_is_measured_above_cash():
 
 # Ties at the precision the table shows --------------------------------------------------------
 
-PRESET_SHARPE = {
-    "equal_weight": 0.81,
-    "min_variance": 1.0,
-    "max_sharpe": 1.234,
-    "risk_parity": 1.231,
-    "inverse_volatility": 0.84,
-}
-
 
 def test_two_methods_that_show_the_same_sharpe_are_named_together():
-    inputs = preset_inputs(rf=0.04153)
-    run = with_fields(run_all(inputs), sharpe=PRESET_SHARPE)
+    inputs, full = table()
+    run = with_fields(full, sharpe=TIED)
     assert top_keys(run.results) == ["max_sharpe", "risk_parity"]
     sentence = one_sentence_answer(run, inputs)
     assert sentence == (
@@ -252,9 +260,9 @@ def test_two_methods_that_show_the_same_sharpe_are_named_together():
     ],
 )
 def test_a_tie_is_decided_on_the_ratios_as_the_table_prints_them(first, second, tied):
-    inputs = preset_inputs()
-    sharpe = PRESET_SHARPE | {"max_sharpe": first, "risk_parity": second}
-    run = with_fields(run_all(inputs), sharpe=sharpe)
+    inputs, full = table()
+    sharpe = TIED | {"max_sharpe": first, "risk_parity": second}
+    run = with_fields(full, sharpe=sharpe)
     assert (format_sharpe(first) == format_sharpe(second)) is tied
     sentence = one_sentence_answer(run, inputs)
     assert best_named(sentence) == (["max_sharpe", "risk_parity"] if tied else ["max_sharpe"])
@@ -290,10 +298,9 @@ def test_the_sharpe_format_is_the_tables():
 
 
 def test_three_or_more_tied_are_named_without_figures():
-    inputs = preset_inputs()
-    full = run_all(inputs)
+    inputs, full = table()
     calm = by_key(full)["min_variance"]
-    three = PRESET_SHARPE | {"inverse_volatility": 1.226}
+    three = TIED | {"inverse_volatility": 1.226}
     sentence = one_sentence_answer(with_fields(full, sharpe=three), inputs)
     assert sentence == (
         "With hindsight, Maximum Sharpe, Risk parity and Inverse volatility tied for the most "
@@ -323,10 +330,9 @@ def test_three_or_more_tied_are_named_without_figures():
 
 
 def test_two_tied_when_the_steadiest_is_one_of_them_or_both():
-    inputs = preset_inputs(rf=0.04153)
-    full = run_all(inputs)
+    inputs, full = table()
     kept = ["max_sharpe", "risk_parity"]
-    run = with_fields(full, sharpe=PRESET_SHARPE)
+    run = with_fields(full, sharpe=TIED)
     sentence = one_sentence_answer(run, inputs, selected=kept)
     assert sentence == (
         "Looking back at the 2 methods you selected, Maximum Sharpe and Risk parity tied for "
@@ -337,7 +343,7 @@ def test_two_tied_when_the_steadiest_is_one_of_them_or_both():
     assert_reads_well(sentence, most=51)
     # Both print the same volatility too: their swings were just given, so they are not repeated.
     swings = {"max_sharpe": 0.1281, "risk_parity": 0.1284}
-    run = with_fields(full, sharpe=PRESET_SHARPE, volatility=swings)
+    run = with_fields(full, sharpe=TIED, volatility=swings)
     sentence = one_sentence_answer(run, inputs, selected=kept)
     assert sentence == (
         "Looking back at the 2 methods you selected, Maximum Sharpe and Risk parity tied for "
@@ -380,8 +386,8 @@ def test_methods_that_share_one_portfolio_are_not_a_tie():
 
 
 def test_a_tie_inside_a_selection_with_a_failed_method():
-    inputs = preset_inputs(rf=0.04153)
-    full = with_fields(run_all(inputs), sharpe=PRESET_SHARPE)
+    inputs, full = table()
+    full = with_fields(full, sharpe=TIED)
     run = RunResult([r for r in full.results if r.key != "min_variance"], {"min_variance": "x"})
     sentence = one_sentence_answer(
         run, inputs, selected=["equal_weight", "min_variance", "max_sharpe", "risk_parity"]
@@ -409,8 +415,7 @@ def test_a_tie_inside_a_selection_with_a_failed_method():
 
 def test_a_method_that_did_not_beat_cash_is_never_among_the_best():
     # 0.004 and -0.004 both show 0.00 in the table. Above cash is judged on the true value.
-    inputs = preset_inputs()
-    full = run_all(inputs)
+    inputs, full = table()
     kept = ["max_sharpe", "risk_parity"]
     run = with_fields(full, sharpe={"max_sharpe": 0.004, "risk_parity": -0.004})
     assert shown_sharpe(0.004) == shown_sharpe(-0.004) == "0.00"
@@ -426,8 +431,7 @@ def test_a_method_that_did_not_beat_cash_is_never_among_the_best():
 
 
 def test_portfolios_that_show_the_same_lowest_volatility_are_the_steadiest_together():
-    inputs = preset_inputs()
-    full = run_all(inputs)
+    inputs, full = table()
     best = by_key(full)["max_sharpe"]
     start = (
         f"With hindsight, Maximum Sharpe {GLOSS}, averaging {best.expected_return:.1%} a year "
@@ -500,31 +504,24 @@ def test_no_selection_means_all_five_in_any_order_or_container():
         assert one_sentence_answer(run, inputs, selected=KEYS + KEYS[:2]) == everything
 
 
-def test_three_methods_selected_on_the_preset():
-    inputs = preset_inputs()
-    run = run_all(inputs)
-    results = by_key(run)
+def test_three_methods_selected():
+    inputs, run = table()
     sentence = one_sentence_answer(
         run, inputs, selected=["inverse_volatility", "equal_weight", "max_sharpe"]
     )
     assert sentence == (
         "Looking back at the 3 methods you selected, Maximum Sharpe earned the most above "
         "cash for the risk it took, averaging 21.8% a year with swings (volatility) of about "
-        f"14.0%, while Inverse volatility was the steadiest mix, with swings of about "
-        f"{results['inverse_volatility'].volatility:.1%}."
+        "14.1%, while Inverse volatility was the steadiest mix, with swings of about 12.9%."
     )
     assert_reads_well(sentence)
     # Without maximum Sharpe and minimum variance the comparison is among the other three,
     # and risk parity is both the best trade-off and the steadiest of them.
     kept = ["equal_weight", "risk_parity", "inverse_volatility"]
-    best = max((results[k] for k in kept), key=lambda r: r.sharpe)
-    calm = min((results[k] for k in kept), key=lambda r: r.volatility)
-    assert best.key == calm.key == "risk_parity"
     sentence = one_sentence_answer(run, inputs, selected=kept)
     assert sentence == (
         f"Looking back at the 3 methods you selected, Risk parity both {GLOSS} and was the "
-        f"steadiest mix, averaging {best.expected_return:.1%} a year with swings (volatility) "
-        f"of about {best.volatility:.1%}."
+        "steadiest mix, averaging 15.1% a year with swings (volatility) of about 12.8%."
     )
 
 
@@ -553,8 +550,7 @@ def test_one_method_selected_that_has_no_result():
 
 
 def test_a_failed_method_inside_and_outside_the_selection():
-    inputs = preset_inputs()
-    full = run_all(inputs)
+    inputs, full = table()
     results = by_key(full)
     run = RunResult([r for r in full.results if r.key != "min_variance"], {"min_variance": "x"})
     # Inside: both facts in one sentence, and the failed method is not named.
@@ -731,13 +727,18 @@ def test_no_cause_is_stated_when_the_methods_cannot_be_computed_without_the_cap(
     )
 
 
+def large_holdings():
+    """Inputs and a minimum-variance result given weights with two large holdings."""
+    inputs = make_inputs(seed=0)
+    weights = pd.Series([0.40, 0.25, 0.20, 0.10, 0.04, 0.01], index=inputs.mu.index)
+    return inputs, replace(by_key(run_all(inputs))["min_variance"], weights=weights)
+
+
 def test_same_portfolio_means_every_weight_within_the_stated_tolerance():
     # Review N6 and T1: 0.0001 points on every weight, in absolute terms, also for a large
     # weight (numpy's default relative tolerance would add a 100,000th of each weight to it).
     assert narrative.SAME_WEIGHTS_TOLERANCE == 1e-6
-    inputs = preset_inputs(cap=1.0)
-    results = by_key(run_all(inputs))
-    low = results["min_variance"]
+    inputs, low = large_holdings()
     big, small = low.weights.idxmax(), low.weights[low.weights > 0.01].idxmin()
     assert low.weights[big] > 0.20  # large enough for a relative tolerance to matter
 
@@ -762,8 +763,7 @@ def test_the_tolerance_does_not_grow_with_the_size_of_a_holding():
     assert narrative.same_weights([0.5, 0.3, 0.2], [0.5 + 2e-6, 0.3 - 2e-6, 0.2]) is False
     assert narrative.same_weights([0.5, 0.3, 0.2], [0.5 + 9e-7, 0.3 - 9e-7, 0.2]) is True
     assert narrative.same_weights([1.0, 0.0], [1.0 - 5e-6, 5e-6]) is False
-    inputs = preset_inputs(cap=1.0)
-    low = by_key(run_all(inputs))["min_variance"]
+    inputs, low = large_holdings()
     big, second = low.weights.nlargest(2).index
     assert low.weights[second] > 0.10  # a relative tolerance would allow 2e-6 here
     pair = ["min_variance", "max_sharpe"]
@@ -874,7 +874,8 @@ def test_same_portfolio_without_equal_weights_names_no_split():
     inputs = window_inputs(["JPM", "KO", "PG", "XOM"], "2020-05-27", "2021-05-26", 0.30)
     run = run_all(inputs)
     sentence = one_sentence_answer(run, inputs, selected=["min_variance", "max_sharpe"])
-    assert "in each of" not in sentence and numbers_in(sentence) == ["33.9%", "18.7%"]
+    shared = by_key(run)["min_variance"]
+    assert "in each of" not in sentence and numbers_in(sentence) == list(figures(shared))
 
 
 # A single asset -------------------------------------------------------------------------------
@@ -1033,8 +1034,8 @@ SWEEP = {
         {},
     ),
     "single": (window_inputs(["UNH"], "2024-11-21", "2025-11-25", 1.0), {}),
-    "two-tied": (preset_inputs(), {"sharpe": PRESET_SHARPE}),
-    "three-tied": (preset_inputs(), {"sharpe": PRESET_SHARPE | {"min_variance": 1.229}}),
+    "two-tied": (make_inputs(seed=0), {"sharpe": TIED}),
+    "three-tied": (make_inputs(seed=0), {"sharpe": TIED | {"min_variance": 1.229}}),
     "all-tied": (
         make_inputs(seed=0),
         {
@@ -1043,18 +1044,18 @@ SWEEP = {
         },
     ),
     "steadiest-tied": (
-        preset_inputs(),
+        make_inputs(seed=0),
         {"volatility": {"min_variance": 0.1222, "risk_parity": 0.1224, "equal_weight": 0.1218}},
     ),
     "both-tied": (
-        preset_inputs(),
+        make_inputs(seed=0),
         {
-            "sharpe": PRESET_SHARPE,
+            "sharpe": TIED,
             "volatility": {"min_variance": 0.1282, "risk_parity": 0.1284, "max_sharpe": 0.1281},
         },
     ),
     "tied-around-zero": (
-        preset_inputs(),
+        make_inputs(seed=0),
         {"sharpe": dict(zip(KEYS, [0.004, -0.004, 0.001, -0.2, 0.0], strict=True))},
     ),
     "tied-with-a-shared-portfolio": (

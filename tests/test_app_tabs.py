@@ -7,9 +7,13 @@ and compared with the package's own results, computed here independently.
 import base64
 import dataclasses
 import inspect
+import itertools
 import json
 import re
 import sys
+import tomllib
+from html import unescape
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -41,13 +45,14 @@ CONTRACT_COLORS = {  # docs/CONTRACTS.md
     "min_variance": "#3A8DF2",
     "max_sharpe": "#820AD1",
     "risk_parity": "#0BA376",
-    "inverse_volatility": "#1F6FD4",
+    "inverse_volatility": "#B57F12",  # amber, the owner's addition for this method
 }
 PALETTE = {  # CLAUDE.md, design system
     "#820AD1",
     "#3A8DF2",
     "#1F6FD4",
     "#0BA376",
+    "#B57F12",  # the one method color outside the brand palette
     "#08805D",
     "#1A1A24",
     "#6B6878",
@@ -75,12 +80,14 @@ FRONTIER_IN_SAMPLE = (
 FRONTIER_APPROXIMATE = (
     "The line is approximate in places: some of its points could not be confirmed."
 )
-WEIGHTS_INTRO = "Each bar is the share of the portfolio that a method puts in one asset."
-WEIGHTS_NONE = "None of the selected methods has weights to show for these settings."
+WEIGHTS_INTRO = "Each cell is the share of the portfolio that a method puts in one asset."
+WEIGHTS_SHADE = "Shade: darker means a larger share of the portfolio, on one scale from 0% to 100%."
+METHOD_HEADER = r'<th scope="col" class="po-method--(\w+)"><span class="po-dot"></span>([^<]+)</th>'
+NO_RESULT = ("–", ' class="po-table__none" aria-label="No result"')
 
 
 def chart(at: AppTest, key: str) -> dict | None:
-    """The Plotly figure the app drew under `key` ("frontier" or "weights"), or None."""
+    """The Plotly figure the app drew under `key` ("frontier"), or None."""
     found = [e.proto for e in at.get("plotly_chart") if e.proto.id.endswith(f"-{key}")]
     assert len(found) <= 1
     return json.loads(found[0].spec) if found else None
@@ -121,6 +128,39 @@ def legend(at: AppTest, index: int) -> list[str]:
     found = [v for v in tab_text(at, index) if 'class="po-legend"' in v]
     assert len(found) <= 1
     return re.findall(r"</span>([^<]+)</span>", found[0]) if found else []
+
+
+def weights_markup(at: AppTest) -> str:
+    found = [v for v in tab_text(at, 1) if "po-table--weights" in v]
+    assert len(found) == 1
+    return found[0]
+
+
+def weights_table(markup: str) -> tuple[list[str], dict[str, list[tuple[str, str]]]]:
+    """(method names of the columns, {asset: [(cell text, cell attributes), ...]}) of a weights
+    table, in page order."""
+    names = [unescape(name) for _, name in re.findall(METHOD_HEADER, markup)]
+    rows = {}
+    for asset, cells in re.findall(r'<tr><th scope="row">([^<]*)</th>(<td.*?)</tr>', markup):
+        tds = re.findall(r"<td([^>]*)>([^<]*)</td>", cells)
+        assert len(tds) == len(names)
+        rows[unescape(asset)] = [(text, attrs) for attrs, text in tds]
+    return names, rows
+
+
+def shade(attrs: str) -> float:
+    """The weight a cell hands to the stylesheet's scale; 0 for a cell with no fill."""
+    stated = re.search(r' style="--w: (\d\.\d{4})"$', attrs)
+    if stated:
+        assert attrs == f' class="po-heat"{stated.group(0)}'
+        return float(stated.group(1))
+    assert attrs == ' class="po-heat po-heat--zero"'
+    return 0.0
+
+
+def fake_run(weights: dict[str, pd.Series]) -> SimpleNamespace:
+    """What the weights table reads of a RunResult."""
+    return SimpleNamespace(results=[SimpleNamespace(key=k, weights=w) for k, w in weights.items()])
 
 
 # The frame.
@@ -195,7 +235,7 @@ def test_the_markers_are_the_tables_numbers_for_the_selected_methods():
     assert legend(at, 0) == ["Efficient frontier", *METHOD_NAMES]
 
 
-def test_unticking_a_method_removes_its_marker_and_its_bars():
+def test_unticking_a_method_removes_its_marker_and_its_weights_column():
     at = run_app()
     before = chart(at, "frontier")["layout"]
 
@@ -205,15 +245,17 @@ def test_unticking_a_method_removes_its_marker_and_its_bars():
     left = [k for k in KEYS if k != "max_sharpe"]
     figure = chart(at, "frontier")
     assert list(traces(figure, "method")) == list(traces(figure, "halo")) == left
-    assert list(traces(chart(at, "weights"), "method")) == left
-    assert "Maximum Sharpe" not in legend(at, 0) + legend(at, 1)
+    names, rows = weights_table(weights_markup(at))
+    assert names == [NAMES[k] for k in left]  # its column is gone from the weights table
+    assert all(len(cells) == 4 for cells in rows.values())
+    assert "Maximum Sharpe" not in legend(at, 0)
     # The line and the axes do not move with the selection.
     assert len(traces(figure, "frontier")) == 1
     for axis in ["xaxis", "yaxis"]:
         assert figure["layout"][axis]["range"] == before[axis]["range"]
 
 
-def test_a_failed_method_has_no_marker_and_no_bars(monkeypatch):
+def test_a_failed_method_has_no_marker_and_a_column_of_dashes(monkeypatch):
     def fail(self, inputs):
         raise OptimizationError("Test reason.")
 
@@ -223,12 +265,17 @@ def test_a_failed_method_has_no_marker_and_no_bars(monkeypatch):
     assert not at.exception
     left = [k for k in KEYS if k != "max_sharpe"]
     assert list(traces(chart(at, "frontier"), "method")) == left
-    assert list(traces(chart(at, "weights"), "method")) == left
-    assert "Maximum Sharpe" not in legend(at, 0) + legend(at, 1)
-    assert len(method_columns(at)) == 5  # the table still shows its column, with dashes
+    assert "Maximum Sharpe" not in legend(at, 0)
+    # The weights table keeps its column, with dashes, like the comparison table.
+    names, rows = weights_table(weights_markup(at))
+    assert names == METHOD_NAMES and len(rows) == 10
+    for cells in rows.values():
+        assert cells[2] == NO_RESULT
+        assert all(text.endswith("%") for text, _ in cells[:2] + cells[3:])
+    assert len(method_columns(at)) == 5
 
 
-def test_only_a_failed_method_selected_shows_a_sentence_instead_of_bars(monkeypatch):
+def test_only_a_failed_method_selected_still_draws_both_tabs(monkeypatch):
     def fail(self, inputs):
         raise OptimizationError("Test reason.")
 
@@ -238,8 +285,10 @@ def test_only_a_failed_method_selected_shows_a_sentence_instead_of_bars(monkeypa
         at.checkbox(key=f"pick-{key}").uncheck().run()
 
     assert not at.exception
-    assert chart(at, "weights") is None
-    assert tab_text(at, 1) == [f'<p class="po-chart-note">{WEIGHTS_NONE}</p>']
+    names, rows = weights_table(weights_markup(at))
+    assert names == ["Maximum Sharpe"]
+    assert list(rows) == list(example_prices().columns)
+    assert all(cells == [NO_RESULT] for cells in rows.values())
     figure = chart(at, "frontier")  # the line is still drawn, with no point on it
     assert len(traces(figure, "frontier")) == 1 and traces(figure, "method") == {}
 
@@ -286,7 +335,7 @@ def test_a_frontier_error_is_a_calm_notice_and_the_rest_of_the_page_stays(monkey
     assert "Plain reason &lt;b&gt;from the package&lt;/b&gt;." in text[0]
     assert "solver words" not in page_text(at)
     assert len(method_columns(at)) == 5
-    assert list(traces(chart(at, "weights"), "method")) == KEYS
+    assert weights_table(weights_markup(at))[0] == METHOD_NAMES
 
 
 def test_an_unconfirmed_stretch_of_the_line_is_said_under_the_chart(monkeypatch):
@@ -329,11 +378,11 @@ def test_the_axes_are_percentages_fitted_to_the_data():
     assert layout["showlegend"] is False and layout["dragmode"] is False
 
 
-def test_the_charts_keep_streamlits_theme_off_and_hide_the_mode_bar():
+def test_the_chart_keeps_streamlits_theme_off_and_hides_the_mode_bar():
     at = run_app()
 
     protos = [e.proto for e in at.get("plotly_chart")]
-    assert len(protos) == 2
+    assert len(protos) == 1  # the frontier; the weights are a table
     for proto in protos:
         assert proto.theme == ""  # theme=None
         assert json.loads(proto.config)["displayModeBar"] is False
@@ -343,74 +392,195 @@ def test_the_charts_keep_streamlits_theme_off_and_hide_the_mode_bar():
         assert layout["template"]["layout"]["paper_bgcolor"] == "#FFFFFF"
 
 
-def test_every_color_is_a_palette_color_and_each_method_has_its_own():
+def test_every_chart_color_is_a_palette_color_and_each_method_has_its_own():
     at = run_app()
     theme = sys.modules["charts.theme"]
 
     assert theme.METHOD_COLORS == CONTRACT_COLORS
-    frontier, weights = chart(at, "frontier"), chart(at, "weights")
+    assert len(set(theme.METHOD_COLORS.values())) == 5
+    frontier = chart(at, "frontier")
     for kind in ["method", "halo"]:
         for key, trace in traces(frontier, kind).items():
             assert trace["marker"]["color"] == theme.METHOD_COLORS[key]
-    for key, trace in traces(weights, "method").items():
-        assert trace["marker"]["color"] == theme.METHOD_COLORS[key]
+    for key, trace in traces(frontier, "method").items():
+        assert trace["hoverlabel"]["bordercolor"] == theme.METHOD_COLORS[key]
     assert traces(frontier, "frontier")["line"]["line"]["color"] == "#1A1A24"
-    for figure in [frontier, weights]:
-        used = set(re.findall(r"#[0-9A-Fa-f]{6}\b", json.dumps(figure)))
-        assert used and used <= PALETTE
-        assert "rgb(" not in json.dumps(figure)
+    used = set(re.findall(r"#[0-9A-Fa-f]{6}\b", json.dumps(frontier)))
+    assert used and used <= PALETTE
+    assert "rgb(" not in json.dumps(frontier)
+    # Outside the method traces nothing is drawn in the method-only color.
+    others = [t for t in frontier["data"] if "key" not in t["meta"]]
+    assert "#B57F12" not in json.dumps(others) + json.dumps(frontier["layout"]["xaxis"])
 
 
-# The weights chart.
+def test_the_method_colors_come_from_one_place():
+    # A method color written anywhere else (a stylesheet rule, the config, a chart module)
+    # would drift from METHOD_COLORS; each of these fails if one is.
+    at = run_app()
+    theme = sys.modules["charts.theme"]
+    app = STYLE_FILE.parent.parent
+
+    # The stylesheet: the file sets --method nowhere and never names the method-only amber;
+    # the injected sheet's method rules are exactly the map, one per method.
+    css = STYLE_FILE.read_text(encoding="utf-8")
+    assert "--method:" not in css and "#B57F12" not in css.upper()
+    sheet = sys.modules["components.page"].stylesheet()
+    declared = re.findall(
+        r"\.po-method--(\w+), \.st-key-pick-(\w+) \{ --method: (#[0-9A-Fa-f]{6}); \}", sheet
+    )
+    assert declared == [(key, key, color) for key, color in theme.METHOD_COLORS.items()]
+    assert sheet.count("--method:") == len(theme.METHOD_COLORS)
+    # Every dot is painted with its method's variable, and nothing else paints one.
+    dot_rules = [body for selector, body in rules().items() if "po-dot" in selector]
+    assert any("background: var(--method);" in body for body in dot_rules)
+    assert not any(re.search(r"background: (?!var\(--method\))", body) for body in dot_rules)
+    assert not [m.value for m in at.markdown if "po-dot" in m.value and 'po-dot" style' in m.value]
+    # The config's list for native charts repeats the map, in order.
+    config = tomllib.loads((app.parent / ".streamlit" / "config.toml").read_text())
+    assert config["theme"]["chartCategoricalColors"] == list(theme.METHOD_COLORS.values())
+    # No chart or component names a color itself: hex values live in theme.py only (the
+    # stylesheet has the brand palette, checked above for the method-only color).
+    for source in [*app.glob("charts/*.py"), *app.glob("components/*.py"), app / "Home.py"]:
+        if source.name != "theme.py":
+            assert not re.findall(r"#[0-9A-Fa-f]{6}\b", source.read_text(encoding="utf-8")), source
+    # A changed color reaches the stylesheet and the chart with no other edit.
+    theme.METHOD_COLORS["risk_parity"] = "#123456"
+    at.run()
+    assert "--method: #123456" in sys.modules["components.page"].stylesheet()
+    assert traces(chart(at, "frontier"), "method")["risk_parity"]["marker"]["color"] == "#123456"
 
 
-def test_the_bars_are_the_packages_weights():
+# The weights table.
+
+
+def test_the_weights_table_is_the_packages_weights():
     at = run_app()
     _, run = package_run(at)
 
-    figure = chart(at, "weights")
-    bars = traces(figure, "method")
-    assert list(bars) == KEYS
-    assets = list(example_prices().columns)  # as in the selection
-    for result in run.results:
-        bar = bars[result.key]
-        assert bar["type"] == "bar" and bar["orientation"] == "h"
-        assert bar["y"] == assets == list(result.weights.index)
-        np.testing.assert_allclose(numbers(bar["x"]), result.weights, rtol=1e-12, atol=0)
-        assert bar["customdata"] == [format_percent(w) for w in result.weights]
-        assert NAMES[result.key] in bar["hovertemplate"] and "%{customdata}" in bar["hovertemplate"]
-    layout = figure["layout"]
-    assert layout["barmode"] == "group" and layout["hovermode"] == "y unified"
-    assert layout["xaxis"]["title"]["text"] == "Weight"
-    assert layout["xaxis"]["range"][0] == 0  # bars start at zero
-    assert layout["xaxis"]["range"][1] > max(r.weights.max() for r in run.results)
-    assert layout["yaxis"]["autorange"] == "reversed"  # the first asset on top
-    assert legend(at, 1) == METHOD_NAMES
+    markup = weights_markup(at)
+    names, rows = weights_table(markup)
+    assert names == METHOD_NAMES  # the selected methods, in the fixed order
+    assert list(rows) == list(example_prices().columns)  # the assets, as in the selection
+    for column, result in enumerate(run.results):
+        for asset, weight in result.weights.items():
+            text, attrs = rows[asset][column]
+            assert text == format_percent(weight)  # the table's formatter
+            assert shade(attrs) == (0.0 if text == "0.0%" else round(weight, 4))
+    # A real table with the comparison table's frame and header cells.
+    assert markup.startswith(
+        '<div class="po-table-wrap" role="region" '
+        'aria-label="Weights of each asset under the selected methods" tabindex="0">'
+        '<table class="po-table po-table--weights">'
+        '<caption class="po-sr">Weights of each asset under the selected methods</caption>'
+        '<thead><tr><th scope="col"><span class="po-sr">Asset</span></th>'
+    )
+    assert [key for key, _ in re.findall(METHOD_HEADER, markup)] == KEYS
+    assert markup.count('<th scope="row">') == 10 and "<script" not in markup
     assert tab_text(at, 1)[0] == WEIGHTS_INTRO
+    assert markup.endswith(f'</table></div><p class="po-table-note">{WEIGHTS_SHADE}</p>')
+    assert one_sentence(WEIGHTS_SHADE) and one_sentence(WEIGHTS_INTRO)
 
 
-def test_the_weights_chart_grows_with_the_assets_instead_of_squeezing_them():
+def test_the_shade_follows_the_weight_on_one_scale_across_columns():
+    at = run_app()
+
+    _, rows = weights_table(weights_markup(at))
+    cells = [cell for row in rows.values() for cell in row]  # every column together
+    weights = [float(text.rstrip("%")) for text, _ in cells]
+    shades = [shade(attrs) for _, attrs in cells]
+    assert len(cells) == 50 and len(set(shades)) > 10
+    for (w1, s1), (w2, s2) in itertools.combinations(zip(weights, shades, strict=True), 2):
+        if w1 > w2:
+            assert s1 >= s2  # a larger weight never has a lighter shade
+        if w1 == w2:
+            assert abs(s1 - s2) < 0.0011  # equal on screen: the same shade, to the rounding
+    # The cell states its weight and nothing else; the scale is the stylesheet's.
+    equal_weight = [row[0] for row in rows.values()]
+    assert equal_weight == [("10.0%", ' class="po-heat" style="--w: 0.1000"')] * 10
+    assert max(shades) == pytest.approx(0.30)  # the example's cap, not stretched to the top
+
+    found = rules()
+    scale = found[".po-table td.po-heat"]
+    # One fixed scale: the violet at half strength times the weight (the fallback), or times
+    # its square root: both rise with the weight and depend on nothing else.
+    assert re.findall(r"background: ([^;]+);", scale) == [
+        "rgb(130 10 209 / calc(var(--w) * 0.5))",
+        "rgb(130 10 209 / calc(pow(var(--w), 0.5) * 0.5))",
+    ]
+    assert (130, 10, 209) == rgb("#820AD1")  # the brand violet
+    css = STYLE_FILE.read_text(encoding="utf-8")
+    assert "@supports (opacity: pow(0.25, 0.5)) {" in css
+    assert [s for s in found if "po-heat" in s] == [
+        ".po-table td.po-heat",
+        ".po-table td.po-heat--zero",
+    ]
+    # The printed weight stays readable on the strongest tint (a weight of 100%).
+    strongest = [0.5 * c + 0.5 * 255 for c in (130, 10, 209)]
+    assert contrast(strongest, rgb("#1A1A24")) >= 4.5
+    assert contrast(rgb("#FFFFFF"), rgb("#6B6878")) >= 4.5  # a zero cell's quieter text
+
+
+def test_a_weight_that_prints_as_zero_has_no_fill_and_no_dash():
+    at = run_app()
+    _, run = package_run(at)
+
+    _, rows = weights_table(weights_markup(at))
+    by_key = {r.key: r for r in run.results}
+    zeros = by_key["max_sharpe"].weights[lambda w: w < 0.0005]
+    assert len(zeros) >= 2  # maximum Sharpe leaves assets out on the example
+    for asset in zeros.index:
+        assert rows[asset][2] == ("0.0%", ' class="po-heat po-heat--zero"')
+    assert not any(text == "–" for cells in rows.values() for text, _ in cells)
+    zero = rules()[".po-table td.po-heat--zero"]
+    assert "background: none;" in zero and "color: #6B6878;" in zero
+    # Just above the line a cell has its fill; just below it prints as zero.
+    tab_weights = sys.modules["components.tab_weights"]
+    assert tab_weights.cell(0.00049) == '<td class="po-heat po-heat--zero">0.0%</td>'
+    assert tab_weights.cell(0.0005) == '<td class="po-heat" style="--w: 0.0005">0.1%</td>'
+    assert tab_weights.cell(1.0) == '<td class="po-heat" style="--w: 1.0000">100.0%</td>'
+    # "Prints as zero" is decided on the number, by the formatter's own rounding.
+    labels = sys.modules["labels"]
+    for value in [-0.0004, 0.0, 0.0004, 0.00049999, 0.0005, 0.00051, 0.001, 0.3, 1.0]:
+        assert labels.prints_as_zero(value) == (format_percent(value) == "0.0%"), value
+    for value in [i / 7919 * 0.004 - 0.002 for i in range(7919)]:
+        assert labels.prints_as_zero(value) == (format_percent(value) == "0.0%"), value
+
+
+def test_thirty_assets_are_thirty_rows():
     run_app()  # loads the app's modules
-    weights_chart = sys.modules["charts.weights"]
+    tab_weights = sys.modules["components.tab_weights"]
     rng = np.random.default_rng(3)
     days = pd.bdate_range("2024-01-01", periods=300)
-    heights = {}
-    for n in [10, 30]:
-        steps = rng.normal(0.0004, 0.012, (len(days), n))
-        prices = pd.DataFrame(
-            100 * np.exp(np.cumsum(steps, axis=0)),
-            index=days,
-            columns=[f"A{i:02d}" for i in range(n)],
-        )
-        run = run_all(build_inputs(prices, 0.04, 0.30))
-        figure = weights_chart.figure(run, KEYS)
-        assert [len(t.y) for t in figure.data] == [n] * len(run.results)
-        assert list(figure.data[0].y) == list(prices.columns)
-        heights[n] = figure.layout.height
-        per_bar = (heights[n] - weights_chart.FRAME) / (n * len(run.results))
-        assert per_bar >= 6  # every bar keeps a readable thickness
-    assert 500 <= heights[10] <= 800 and heights[10] < heights[30] <= 1400
-    assert weights_chart.figure(run, ["equal_weight"]).layout.height < heights[30] / 2
+    steps = rng.normal(0.0004, 0.012, (len(days), 30))
+    assets = [f"A{i:02d}" for i in range(30)]
+    prices = pd.DataFrame(100 * np.exp(np.cumsum(steps, axis=0)), index=days, columns=assets)
+    run = run_all(build_inputs(prices, 0.04, 0.30))
+
+    names, rows = weights_table(tab_weights.table(assets, run, KEYS))
+    assert names == METHOD_NAMES and list(rows) == assets
+    assert len(run.results) >= 4
+    for result in run.results:
+        column = KEYS.index(result.key)
+        assert [rows[a][column][0] for a in assets] == [format_percent(w) for w in result.weights]
+
+
+def test_asset_names_are_escaped_in_the_weights_table():
+    run_app()
+    tab_weights = sys.modules["components.tab_weights"]
+    assets = ["<b>X</b>", "A&B", '" onmouseover="x']
+    run = fake_run({"equal_weight": pd.Series([0.5, 0.3, 0.2], index=assets)})
+
+    markup = tab_weights.table(assets, run, ["equal_weight", "max_sharpe"])
+    assert '<th scope="row">&lt;b&gt;X&lt;/b&gt;</th>' in markup
+    assert '<th scope="row">A&amp;B</th>' in markup
+    assert '<th scope="row">&quot; onmouseover=&quot;x</th>' in markup
+    assert "<b>" not in markup and 'onmouseover="' not in markup
+    names, rows = weights_table(markup)
+    assert names == ["Equal weight", "Maximum Sharpe"] and list(rows) == assets
+    assert [text for text, _ in rows["A&B"]] == ["30.0%", "–"]
+    # Every tag in the table is one the app wrote: nothing else opens an element.
+    tags = {"div", "table", "caption", "thead", "tbody", "tr", "th", "td", "span"}
+    assert set(re.findall(r"<(\w+)", markup)) == tags
 
 
 # Wording.
@@ -425,13 +595,13 @@ def test_the_chart_wording_is_the_one_in_labels():
     assert labels.FRONTIER_SINGLE_POINT == FRONTIER_SINGLE_POINT
     assert labels.FRONTIER_IN_SAMPLE == FRONTIER_IN_SAMPLE
     assert labels.FRONTIER_APPROXIMATE == FRONTIER_APPROXIMATE
-    assert labels.WEIGHTS_INTRO == WEIGHTS_INTRO and labels.WEIGHTS_NONE == WEIGHTS_NONE
+    assert labels.WEIGHTS_INTRO == WEIGHTS_INTRO and labels.WEIGHTS_SHADE == WEIGHTS_SHADE
     for sentence in [
         FRONTIER_SINGLE_POINT,
         FRONTIER_IN_SAMPLE,
         FRONTIER_APPROXIMATE,
         WEIGHTS_INTRO,
-        WEIGHTS_NONE,
+        WEIGHTS_SHADE,
         *FRONTIER_INTRO.replace(". ", ".\n").split("\n"),
     ]:
         assert one_sentence(sentence), sentence
@@ -441,18 +611,22 @@ def test_the_chart_wording_is_the_one_in_labels():
     assert tab_text(at, 0)[0] == labels.FRONTIER_INTRO
     assert FRONTIER_APPROXIMATE not in page_text(at)  # nothing unconfirmed on the example
     assert tab_text(at, 0)[-1] == f'<p class="po-chart-note">{labels.FRONTIER_IN_SAMPLE}</p>'
-    frontier, weights = chart(at, "frontier"), chart(at, "weights")
+    frontier = chart(at, "frontier")
     assert traces(frontier, "frontier")["line"]["name"] == labels.FRONTIER_NAME
     assert frontier["layout"]["xaxis"]["title"]["text"] == labels.label("volatility")
     assert frontier["layout"]["yaxis"]["title"]["text"] == labels.label("expected_return")
-    assert weights["layout"]["xaxis"]["title"]["text"] == labels.WEIGHTS_AXIS
+    weights = weights_markup(at)
+    assert f'<span class="po-sr">{labels.WEIGHTS_FIRST_COLUMN}</span>' in weights
+    assert f'aria-label="{labels.WEIGHTS_REGION}"' in weights
+    assert f'<p class="po-table-note">{labels.WEIGHTS_SHADE}</p>' in weights
+    assert "bar" not in (labels.WEIGHTS_INTRO + labels.WEIGHTS_SHADE).lower()
     alts = [e.proto.alt for e in at.get("plotly_chart")]
-    assert alts == [labels.FRONTIER_ALT, labels.WEIGHTS_ALT]
+    assert alts == [labels.FRONTIER_ALT]
 
 
 def test_the_chart_and_tab_code_writes_no_sentence_of_its_own():
     app = STYLE_FILE.parent.parent
-    files = ["charts/frontier.py", "charts/weights.py", "components/tabs.py"]
+    files = ["charts/frontier.py", "components/tabs.py"]
     files += ["components/tab_comparison.py", "components/tab_weights.py"]
     for name in files:
         source = (app / name).read_text(encoding="utf-8")
@@ -532,10 +706,41 @@ def test_a_failed_minimum_variance_leaves_the_page_standing(monkeypatch):
     assert chart(at, "frontier") is None
     assert "The chart could not be drawn" in tab_text(at, 0)[0]
     assert "No answer for minimum variance." in tab_text(at, 0)[0]
-    assert "min_variance" not in traces(chart(at, "weights"), "method")
+    _, rows = weights_table(weights_markup(at))
+    assert all(cells[1] == NO_RESULT for cells in rows.values())
 
 
 # Styling a test can hold: the stylesheet's rules.
+
+
+def contrast(a, b) -> float:
+    """WCAG contrast ratio of two sRGB colors given as 0 to 255 triples."""
+
+    def luminance(color):
+        linear = [c / 255 for c in color]
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in linear]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    high, low = sorted([luminance(a), luminance(b)], reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def rgb(color: str) -> tuple[int, ...]:
+    return tuple(bytes.fromhex(color.lstrip("#")))
+
+
+def test_every_method_color_is_strong_enough_for_a_mark_where_it_sits():
+    run_app()
+    colors = sys.modules["charts.theme"].METHOD_COLORS
+    # Dots, points and lines sit on white (cards, table, chart) and on the page background;
+    # 3 to 1 is the threshold for a graphical mark. No method color is used for text.
+    for key, color in colors.items():
+        for surface in ["#FFFFFF", "#FBFAFC"]:
+            assert contrast(rgb(color), rgb(surface)) >= 3, (key, surface)
+    amber = colors["inverse_volatility"]
+    assert contrast(rgb(amber), rgb("#F0EEF5")) >= 3  # also on the table's highlight fill
+    css = STYLE_FILE.read_text(encoding="utf-8")
+    assert "color: var(--method)" not in css.replace("background: var(--method)", "")
 
 
 def rules() -> dict[str, str]:
@@ -588,7 +793,7 @@ def test_the_chart_frames_and_the_legend_are_styled():
     at = run_app()
     found = rules()
 
-    frame = found[".st-key-po-chart-frontier, .st-key-po-chart-weights"]
+    frame = found[".st-key-po-chart-frontier"]
     assert "border-radius: 16px;" in frame and "background: #FFFFFF;" in frame
     assert "flex-wrap: wrap;" in found[".po-legend"]  # wraps on a phone
     markup = "".join(tab_text(at, 0))

@@ -35,6 +35,11 @@ def percent(value: float, decimals: int = 1) -> str:
     return f"{round(value, decimals + 2) + 0.0:.{decimals}%}"
 
 
+def prints_as_zero(value: float, decimals: int = 1) -> bool:
+    """Whether `percent` writes this value as zero ("0.0%"): the same rounding, as a number."""
+    return round(value, decimals + 2) == 0
+
+
 def number(value: float, decimals: int) -> str:
     return f"{round(value, decimals) + 0.0:.{decimals}f}"
 
@@ -189,7 +194,9 @@ FRONTIER_ALT = (
 )
 TOP_HOLDINGS = "Largest holdings"  # in the line's hover: the biggest weights at that point
 
-WEIGHTS_INTRO = "Each bar is the share of the portfolio that a method puts in one asset."
-WEIGHTS_AXIS = "Weight"
-WEIGHTS_NONE = "None of the selected methods has weights to show for these settings."
-WEIGHTS_ALT = "Bar chart of the weight each selected method gives to each asset."
+WEIGHTS_INTRO = "Each cell is the share of the portfolio that a method puts in one asset."
+# Under the weights table. The scale is fixed (the same weight has the same shade in every
+# table, whatever the cap or the selection), which is what "one scale" says.
+WEIGHTS_SHADE = "Shade: darker means a larger share of the portfolio, on one scale from 0% to 100%."
+WEIGHTS_FIRST_COLUMN = "Asset"  # the first column's header, for screen readers
+WEIGHTS_REGION = "Weights of each asset under the selected methods"  # the table's name

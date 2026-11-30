@@ -8,7 +8,8 @@ replace this template with its own.
 import plotly.graph_objects as go
 import plotly.io as pio
 
-# Brand palette (context/brand-identity.md, summarized in CLAUDE.md). No other colors.
+# Brand palette (context/brand-identity.md, summarized in CLAUDE.md), plus the one method
+# color the owner added (AMBER). No other colors.
 VIOLET = "#820AD1"  # brand and actions
 BLUE = "#3A8DF2"  # fill
 BLUE_TEXT = "#1F6FD4"  # blue in text weight
@@ -22,17 +23,22 @@ LINE = "#E4E1EC"
 LINE_LIGHT = "#F0EEF5"
 ALERT = "#B45309"
 ALERT_BACKGROUND = "#FDF3E7"
+# Inverse volatility only: an amber dark enough for a dot, a line or a bar (3:1 or more on
+# white, on the page background and on the table's highlight fill), far from the two blues.
+AMBER = "#B57F12"
 
 HEADING_FONT = "Space Grotesk, Inter, sans-serif"
 BODY_FONT = "Inter, sans-serif"
 
-# One fixed color per method across every chart (docs/CONTRACTS.md).
+# One fixed color per method across every chart, the table, the selector and the legends
+# (docs/CONTRACTS.md). The one place they are set: the stylesheet's method rules are written
+# from this map (components/page.py) and .streamlit/config.toml repeats it for native charts.
 METHOD_COLORS = {
     "equal_weight": SECONDARY,
     "min_variance": BLUE,
     "max_sharpe": VIOLET,
     "risk_parity": AQUA,
-    "inverse_volatility": BLUE_TEXT,
+    "inverse_volatility": AMBER,
 }
 
 TEMPLATE_NAME = "portfolio"
