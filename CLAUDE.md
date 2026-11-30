@@ -105,6 +105,8 @@ uv export --no-dev --no-emit-project --no-hashes -o requirements.txt   # after c
 uv run python scripts/refresh_snapshot.py                # refresh the saved prices of the example (writes only that file)
 uv run python scripts/refresh_risk_free.py               # refresh the saved T-bill rate (writes only that file)
 # Both refresh scripts are run by hand on the first Monday of each month (v1); the example and the rate slider use the saved files.
+# After a refresh: run the tests, update the pinned example figures in tests/test_example_figures.py (the only tests that
+# depend on the saved data), run the tests again, then commit the two data files and that test file together.
 ```
 
 ## Public repo hygiene

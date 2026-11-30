@@ -12,6 +12,8 @@ Methodology section, for the "Learn more" links.
 
 from dataclasses import dataclass
 
+from optimizer.narrative import SHARPE_DECIMALS
+
 # The Methodology tab's address. None until the tab exists (Part 7); setting it turns on every
 # "Learn more" link on the page at once.
 METHODOLOGY_URL: str | None = None
@@ -25,8 +27,10 @@ FOOTER_METHODOLOGY_HREF = (
 
 # Every number the app writes goes through these two. Rounding first and adding 0.0 turns a
 # negative value that rounds to zero into a plain zero, so nothing reads "-0.0%". `percent` with
-# one decimal is the same expression as `optimizer.narrative.format_percent`, so the table and
-# the sentence always print a value alike (tests/test_app_smoke.py holds them together).
+# one decimal is the same expression as `optimizer.narrative.format_percent`, and `number` at
+# the package's SHARPE_DECIMALS the same as `optimizer.narrative.format_sharpe`, so the table,
+# the charts and the sentence always print a value alike (tests/test_app_smoke.py holds them
+# together).
 def percent(value: float, decimals: int = 1) -> str:
     return f"{round(value, decimals + 2) + 0.0:.{decimals}%}"
 
@@ -72,7 +76,7 @@ METRICS = {
         "Sharpe",
         "Return above the risk-free rate for each unit of volatility.",
         False,
-        2,
+        SHARPE_DECIMALS,  # the package's: the sentence decides ties at this precision
         "higher",
         "sharpe",
     ),

@@ -66,7 +66,7 @@ def figure(run, selected: list[str]) -> go.Figure:
         barmode="group",
         bargap=gap / (gap + max(len(drawn), 1) * bar),
         bargroupgap=0.12,
-        barcornerradius=3,
+        barcornerradius=2,
         hovermode="y unified",
         dragmode=False,
         xaxis=dict(
