@@ -1,6 +1,6 @@
 """One call to scipy SLSQP shared by the methods that optimize."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import numpy as np
 from scipy.optimize import minimize
@@ -20,22 +20,28 @@ def solve(
     gradient: Callable[[np.ndarray], np.ndarray],
     start: np.ndarray,
     max_weight: float,
+    extra_constraints: Sequence[dict] = (),
+    ftols: Sequence[float] = FTOLS,
+    max_iterations: int = MAX_ITERATIONS,
 ) -> np.ndarray:
     """Minimize `objective` over long-only, fully invested, capped weights.
 
-    Raises OptimizationError when SLSQP reports failure or its answer breaks a constraint,
-    so a bad solution is never returned as if it were good.
+    `extra_constraints` are further scipy constraint dictionaries (the frontier's target
+    return). `ftols` and `max_iterations` are the stopping tolerances to try, in order, and
+    the iteration limit for each; the methods use the defaults. Raises OptimizationError when
+    SLSQP reports failure or its answer breaks a constraint, so a bad solution is never
+    returned as if it were good.
     """
     cap = min(max_weight, 1.0)
-    for ftol in FTOLS:
+    for ftol in ftols:
         result = minimize(
             objective,
             start,
             jac=gradient,
             method="SLSQP",
             bounds=bounds(len(start), max_weight),
-            constraints=[FULLY_INVESTED],
-            options={"ftol": ftol, "maxiter": MAX_ITERATIONS},
+            constraints=[FULLY_INVESTED, *extra_constraints],
+            options={"ftol": ftol, "maxiter": max_iterations},
         )
         if result.success:
             break

@@ -594,3 +594,126 @@ The test passes a temporary `path` to each `refresh` and checks that the other f
 - Yahoo from the Cloud, and what `^IRX` returns during market hours on a trading day (today is a Sunday).
 - A real Yahoo failure for this one symbol while prices work: forced in process, not observed.
 - CI on GitHub: after the push.
+
+
+---
+
+# Data layer for the Part 6 gate build · review of 30 Nov 2026
+
+Reviewed: `src/optimizer/data.py` and `tests/test_data.py` on branch `wip/parts-5-6` (started at `8530488`, finished at `ff8a46b`; `data.py` is the same in both), against `main` at `78cc898`. Started from the code; no earlier notes were used. Nothing in the repo was changed by this part of the review except this section. Experiments that change code ran in a copy outside the repo.
+
+## Verdict: PASS for merging to `main`
+
+The owner's rules hold on every path I could reach: note kinds come from the reason, never from the wording; stocks, ETFs and US-dollar crypto are accepted and everything else is rejected with one note; a mixed selection keeps every asset on the stock calendar; stocks-only results are exactly what `main` gives; the saved-data entry points make no Yahoo call. Four findings, none blocking: D1 is a consequence of the rule as the owner wrote it and is his to decide, D2 is a false sentence in a rare case, D3 and D4 are about the saved file.
+
+## What I ran
+
+| Check | Result |
+|---|---|
+| `uv run ruff check`, `uv run ruff format --check` | clean |
+| `tests/test_data.py`, `tests/test_package.py`, `tests/test_app_smoke.py`, `tests/test_note_presentation.py` with every way out of the machine refused and counted (socket connects other than loopback, DNS, `curl_cffi` and `requests` sessions) | 190 passed, 0 outbound attempts |
+| Real Yahoo, new module against the module on `main` (`git show 78cc898:src/optimizer/data.py` in the scratch folder) | below |
+| Synthetic frames through `_package` for the cases real tickers do not offer | below |
+| `git diff --stat 78cc898 -- data scripts` | empty: both data files and both scripts are byte-identical to `main`; `git status` clean after every test run |
+
+## 1. Note kinds
+
+Every note is created as `Note(kind, text)` with a constant kind at the place where the reason is known (`data.py:105, 150, 157, 161, 180, 187, 287, 316-320, 341, 345, 348, 352`). Nothing in `data.py` reads the text of a note. Against the owner's table: removals of every reason, the three "Could not confirm" notes, "Data ends on", the three saved-data notes, "Yahoo Finance returned no prices", "No ticker has usable prices" and "No tickers were given" are warnings; "left out" (both wordings), "removed because a price was missing" and the crypto line are info. The rewritten `tests/test_note_presentation.py` checks this table on the rendered page for every template (see the app report of the same date).
+
+## 2. Asset types, against real Yahoo
+
+One lookup of twelve tickers (2.3 s cold, including the import of `yfinance`; the ten example tickers 0.96 s and 0.98 s warm):
+
+| Ticker | Yahoo says | Result |
+|---|---|---|
+| AAPL, TSM (ADR) | USD, EQUITY | kept, `equity` |
+| SPY, TLT (bond), SH (inverse) | USD, ETF | kept, `etf` |
+| BTC-USD | USD, CRYPTOCURRENCY | kept, `cryptocurrency` |
+| ^GSPC | USD, INDEX | removed, type reason |
+| GC=F | USD, FUTURE | removed, type reason |
+| EURUSD=X | USD, CURRENCY | removed, type reason |
+| VFIAX | USD, MUTUALFUND | removed, type reason |
+| WALMEX.MX | MXN, EQUITY | removed, currency reason |
+| ZZZZQQ (typo) | nothing | "ZZZZQQ removed: no prices returned.", no "Could not confirm" note |
+
+One request with all twelve gave (1255, 6), one note per removed ticker in request order, then the crypto line. `asset_types` held the six kept tickers in column order. `risk_free_default` still reads `^IRX` (`data.py:367`), which the type rule never sees.
+
+## 3. Mixed calendar, against real Yahoo (five years to 27 Nov 2026)
+
+| Selection | New module | Module on `main` | Frames |
+|---|---|---|---|
+| AAPL, MSFT, BTC-USD | (1255, 3), crypto line | (1255, 3), "572 dates left out" | identical |
+| AAPL, BTC-USD, ETH-USD | (1255, 3), all kept, crypto line | (1827, 2), AAPL removed | differ, as the owner wanted |
+| BTC-USD, ETH-USD | (1827, 2), no note | (1827, 2) | identical |
+| AAPL, MSFT, KO | (1255, 3) | (1255, 3) | identical |
+| AAPL, MSFT, ARM (late listing) | (1255, 2), ARM removed | same | identical |
+| AAPL, MSFT, SUI20947-USD (crypto listed in 2023) | (1255, 2), crypto removed for no full history | same | identical |
+| KO and five crypto assets | (1255, 6), all kept | (1827, 5), KO removed | differ, as the owner wanted |
+| AAPL, MSFT, TM, BTC-USD | (1255, 4) | (1255, 4) | identical |
+| The example, 3, 5 and 10 years, from Yahoo | (754, 10), (1255, 10), (2514, 10) | same | exactly equal (`assert_frame_equal(check_exact=True)`) |
+| The example, 3, 5 and 10 years, snapshot path (download forced empty) | (754, 10), (1255, 10), (2513, 10) | same | exactly equal |
+
+For AAPL, BTC-USD, ETH-USD the index of the frame equals the index of AAPL alone, with no weekend row. The fold is exactly price to price: the first three Monday returns of BTC-USD on the frame equal Monday's close over Friday's close from the raw daily series to the last digit (for example -0.05626342862927458 on 6 Dec 2021), and the growth over the whole period is the same on the frame and on the raw series (1.0356327112 both). On a synthetic series the Monday return equals Saturday, Sunday and Monday compounded. Nothing is lost.
+
+Synthetic cases (two years of daily prices, stocks with no weekend prices):
+
+| Case | Result |
+|---|---|
+| One stock, four crypto | all five kept on 523 trading days, crypto line |
+| Crypto with 3 gaps on trading days | kept; "3 dates removed because a price was missing for: C1 (3)." (info) and the crypto line |
+| Crypto with 60 gaps on trading days | "C1 removed: no price on 11.5% of the trading days (limit 5%)."; no crypto line |
+| The only stock is a late listing | stock removed for no full history; the crypto assets keep their daily calendar (731 rows) |
+| Crypto listed after the window starts | crypto removed for no full history; the stock keeps its calendar |
+| Crypto only, both types unknown | daily calendar, no crypto line |
+| Stocks with one extra Saturday for one of them | "1 date left out: half or more of your stocks and ETFs had no price on it (prices existed for: S3)." |
+| Crypto only with dates left out | the "your assets" wording (also in the tests) |
+| Empty request | `asset_types` is `{}`, one warning |
+
+## 4. `saved_prices` and `saved_risk_free`
+
+- No Yahoo call: with `yfinance.download` and `yfinance.Ticker` replaced by counters, three calls of `saved_prices` and one of `saved_risk_free` counted 0; in a fresh interpreter neither `yfinance` nor `sklearn` is in `sys.modules` afterwards.
+- Frames exactly equal to the snapshot path of `get_prices` for 3, 5 and 10 years; `source` "snapshot"; no notes (the snapshot path of `get_prices` carries the fallback warning, `saved_prices` does not); `asset_types` all "equity" in column order.
+- Errors: "Not in the saved data: NVDA."; "No tickers were given."; "The saved data starts on 2016-11-29, so it does not cover 11 years.". Lower case and duplicates are normalised.
+- The window rule is the app's (`pd.DateOffset(years=...)` back from the last saved date).
+- The lazy import: no caller or test refers to `data.yf` any more; the full suite passes.
+
+## 5. Scripts and data files
+
+Both scripts and both data files are byte-identical to `main`. Tests cannot write to `data/snapshots/`: the working tree was clean after every run, including the rewritten note test, which writes its damaged copy of the prices to a temporary folder.
+
+## 6. Findings
+
+**D1 (medium-low; data-engineer; the owner decides). When Yahoo's type lookup fails for crypto assets, a visitor's stock can still be removed.** `data.py:134`, with `:176`. An unknown type votes on the calendar as non-crypto, which is the owner's rule as written. Consequence: one stock and two crypto assets whose lookup returned nothing (or a lookup that failed for all three) gives a daily calendar and "S1 removed: no price on 28.5% of the trading days (limit 5%).", the outcome the owner called a defect. It needs the lookup to fail while the download works, so it is rare, and the page also shows "Could not confirm that C1 is a stock, an ETF or crypto ..." for each. Reproduce offline: `data._package(frame, ["S1", "C1", "C2"], start, end, "yahoo", [], types={"S1": "equity"})` with S1 priced on weekdays only. Options for the owner: accept it for v1; or treat a ticker of unknown type that has weekend prices as crypto for the calendar only.
+
+**D2 (low; data-engineer). The crypto line can appear in a crypto-only selection and is then false.** `data.py:158-161`. The note is added when some but not all kept tickers are known crypto. Two crypto assets, one with an unknown type: the unknown one sets a daily calendar (731 rows, 208 on weekends) and the page still says "Crypto is measured on stock trading days; weekend moves are included in the next trading day's return." Reproduce: `_package(frame, ["C1", "C2"], ..., types={"C2": "cryptocurrency"})` with both priced every day. No test covers a mix of known crypto and unknown types.
+
+**D3 (low; data-engineer). The saved file's first date and the tolerance of `saved_prices` are tied only by luck.** `scripts/refresh_snapshot.py:14-15` starts the file ten years before the day the script runs; `saved_prices(..., 10)` starts ten years before the file's last close and raises `ValueError` if the file starts more than 7 days later (`data.py:258`). The distance is the days since the last close (up to 4) plus the days to the first trading day after the start (up to 3): 7 at worst, exactly the tolerance. One unusual market closure and the example's "10 years" view raises an uncaught error on the public page. No test runs `saved_prices(DEFAULT_PRESET, 10)` on what the script would write. Suggested: start the file two weeks earlier, and let the script check its own output with `saved_prices` for 3, 5 and 10 years before it writes.
+
+**D4 (low; same cause as D3).** The saved 10-year window has 2513 rows from 29 Nov 2016; Yahoo gives 2514 from 28 Nov 2016 for the same request. On "10 years", pressing "Use the latest prices" therefore changes the first date and the figures slightly even when no price has changed. The data line shows the true dates in both cases.
+
+**D5 (note; data-engineer).** `data.py:86`: the comment on `PriceData.dropped` still says "for missing data"; `docs/CONTRACTS.md` has the full list.
+
+## 7. `docs/CONTRACTS.md` against the code
+
+`Note`, `PriceData` with `asset_types` and the calendar paragraph, `RiskFreeRate`, `risk_free_default`, `saved_risk_free` and `saved_prices` match the code. Two small gaps for the orchestrator: `saved_prices` also raises `ValueError` when no ticker is given; and the package layout still lists `components/` as "sidebar, cards, tabs" although the cards are gone.
+
+## 8. Not verified
+
+- Yahoo's lookup and download from Streamlit Community Cloud (D1 matters more if the lookup is often refused there).
+- Warrants, units and ETNs (already logged as not verified).
+- A real partial failure of the lookup: forced in process, not observed.
+
+## 9. Mutations (data)
+
+Each change was made in a copy outside the repo and `tests/test_data.py`, `tests/test_note_presentation.py` and `tests/test_app_smoke.py` were run against it.
+
+Caught: a rejection downgraded to info (6 in the data tests, 1 in the note test); the type checked after the currency (1); an unknown type rejected (6, and 26 in the other two files); crypto voting on the calendar (5); the crypto line shown for a crypto-only selection (3) or when the crypto asset was dropped (1); `saved_prices` calling the lookup (1, and 7 app tests); the fallback warning attached to `saved_prices` (3, and 4 app tests); an unknown type counted as crypto (1); "Data ends on" downgraded to info (1, and 1); the crypto line made a warning (2, and 1); a "Could not confirm" note downgraded to info (2, and 1); saved data typed "unknown" (1); the crypto-only wording never used (1, and 2); mutual funds accepted (1); ETFs rejected (5); the `saved_prices` window off by a year (4, and 9 app tests); a partial result for a ticker that is not saved (1); `yfinance` imported at the top of the module (1); another symbol for the risk-free rate (2); the singular form dropped (2).
+
+Two gaps:
+
+| Change | Result | Owner |
+|---|---|---|
+| The kind of the "left out" note taken from its text (`Note(INFO if "left out" in text else WARNING, text)`) | `tests/test_data.py` passes; only `tests/test_note_presentation.py` fails (2 tests). The data tests' own rewording check keeps the phrase or does not reach this note | data-engineer |
+| `asset_types` also listing dropped tickers | no test fails; `docs/CONTRACTS.md` says kept tickers only | data-engineer |
+
+Also not covered by a test: D1 and D2 above (a mix of known crypto and unknown types).

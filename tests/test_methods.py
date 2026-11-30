@@ -202,9 +202,15 @@ def test_max_sharpe_cap_can_force_an_asset_below_the_risk_free_rate():
 
 def test_max_sharpe_refuses_when_every_expected_return_is_below_the_risk_free_rate():
     inputs = make_inputs(n=5, seed=7, rf=0.20)
-    with pytest.raises(OptimizationError, match="risk-free rate of 20.00%"):
+    with pytest.raises(OptimizationError, match="risk-free rate of 20.00%") as caught:
         MaxSharpe().weights(inputs)
+    # The message is shown on screen, where the term is "average return", never "expected".
+    assert str(caught.value) == (
+        "No portfolio within the cap has an average return above the risk-free rate of 20.00%, "
+        "so the Sharpe ratio cannot be maximized."
+    )
     run = run_all(inputs)
+    assert run.failures["max_sharpe"] == str(caught.value)
     assert [r.key for r in run.results] == [k for k in KEYS if k != "max_sharpe"]
     assert list(run.failures) == ["max_sharpe"]
 
@@ -299,7 +305,12 @@ def test_inverse_volatility_cap_holds_after_renormalizing():
     assert w["A"] == pytest.approx(0.35) and w["B"] == pytest.approx(0.35)
     # The uncapped assets keep their 1/volatility proportions.
     assert w["C"] / w["D"] == pytest.approx(vol[3] / vol[2])
-    assert "The 35% cap binds on A, B:" in InverseVolatility().note(w, inputs)
+    assert "The 35% cap binds on A, B: they are held at the cap" in InverseVolatility().note(
+        w, inputs
+    )
+    inputs.max_weight = 0.40  # now only A is above the cap
+    w = InverseVolatility().weights(inputs)
+    assert "The 40% cap binds on A: it is held at the cap" in InverseVolatility().note(w, inputs)
 
 
 # --- hard cases -----------------------------------------------------------------------------
@@ -700,3 +711,10 @@ def test_risk_parity_with_a_cap_and_a_very_calm_asset(stocks, daily_volatility, 
     assert w["CALM"] == pytest.approx(cap, abs=1e-9)
     assert_capped_risk_parity(w, inputs.cov, cap)
     assert np.allclose(w, capped_by_coordinate_descent(inputs.cov, cap), atol=1e-6)
+
+
+def test_risk_parity_without_a_bracket_for_the_level_raises(monkeypatch):
+    monkeypatch.setattr(risk_parity, "MAX_BRACKET_STEPS", 0)
+    with pytest.raises(OptimizationError) as caught:
+        RiskParity().weights(make_inputs(cap=0.2))
+    assert caught.value.detail == "no bracket for the level lambda"

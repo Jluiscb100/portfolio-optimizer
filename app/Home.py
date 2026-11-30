@@ -3,13 +3,90 @@ from pathlib import Path
 
 import streamlit as st
 
-# Make the package importable on Streamlit Community Cloud without installing it.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+# Make the app's modules and the package importable on Streamlit Community Cloud without
+# installing it. Checked first so reruns do not add the same paths again.
+APP_DIR = Path(__file__).resolve().parent
+for path in (str(APP_DIR), str(APP_DIR.parent / "src")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
 
-import optimizer  # noqa: E402
+import cache  # noqa: E402
+from components import answer, page, selection, sidebar, table  # noqa: E402
+from optimizer.estimators import (  # noqa: E402
+    TRADING_DAYS,
+    InputError,
+    annualization_factor,
+)
 
 st.set_page_config(page_title="Portfolio Optimizer", layout="wide")
+page.apply_styles()
 
-st.title("Portfolio Optimizer")
-st.write("This app is under construction. Check back soon.")
-st.caption(f"Package version {optimizer.__version__}")
+
+def show_results(data_line_slot) -> None:
+    choice = sidebar.data_controls(cache.risk_free())
+    dates_ok = choice.start < choice.end
+    if choice.saved_example:
+        data = cache.saved_example(choice.tickers, choice.years)
+    elif choice.tickers and dates_ok:
+        data = cache.prices(choice.tickers, choice.start, choice.end)
+    else:
+        data = None
+    has_prices = data is not None and not data.prices.empty
+    types = cache.types_key(data.asset_types) if has_prices else ()
+    # The package's rule for the selection (365 for crypto only, else 252), for the caption;
+    # the inputs below apply the same rule to the same types.
+    periods = annualization_factor(dict(types)) if has_prices else TRADING_DAYS
+    model = sidebar.model_controls(data.prices.shape[1] if has_prices else None, periods)
+
+    if has_prices:
+        where = "example" if choice.saved_example else data.source
+        with data_line_slot:
+            page.data_line(data.prices.shape[1], data.start, data.end, where)
+
+    if not choice.tickers:
+        page.no_assets()
+        return
+    if not dates_ok:
+        page.notice("Check the dates", "The start date must be before the end date.")
+        return
+    if not has_prices:
+        page.nothing_usable(data.notes)
+        return
+
+    page.data_notes(data.notes)
+
+    if not model.cap.feasible:
+        page.notice(
+            "The cap is too low for these assets",
+            model.cap.message,
+            detail="Raise the max weight per asset to see the five portfolios.",
+        )
+        return
+
+    try:
+        run, short_period, tail = cache.results(
+            data.prices, choice.rf, model.max_weight, model.covariance, types
+        )
+    except InputError as error:
+        page.notice("These prices cannot be used yet", str(error))
+        return
+
+    selected = selection.selected_methods()  # the ticked methods; the selector is drawn below
+    sentence = cache.answer(
+        data.prices, choice.rf, model.max_weight, model.covariance, types, tuple(selected)
+    )
+    answer.render(sentence, short_period)
+    table.render(run, tail, selection.render())
+
+
+# The frame is drawn before the results, so the short disclosure and the footer are on the page
+# in every state, also when the results stop on an unexpected error (Streamlit then adds its
+# own redacted error box at the end of the page). The data line is filled in above the
+# disclosure once the prices are known.
+page.header()
+data_line_slot = st.container()
+page.educational_line()
+results_area = st.container()
+page.footer()
+with results_area:
+    show_results(data_line_slot)

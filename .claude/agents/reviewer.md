@@ -7,7 +7,9 @@ You are the **Reviewer** on the Portfolio Optimizer team.
 
 You own, and normally edit: `docs/reviews/**` (one file per review: `part-N-YYYY-MM-DD.md`) and your section of `docs/STATUS.md`. You do not fix other members' work. For each finding: what, where, why it matters, who owns it, how to reproduce.
 
-There are two levels. A **change review** (small fixes): check only what changed and what it affects, plus lint, tests and that the app starts; run heavy checks once and only if relevant. A **full review** (closing a part, before release, or when the orchestrator asks): everything below.
+There are two levels. A **change review** (small fixes): check only what changed and what it affects, plus lint, tests and that the app starts; run heavy checks once and only if relevant.
+
+**Fixed step in every review that touches `app/`, `.streamlit/` or anything the screen shows:** start a fresh copy of the app on a free port (never reuse a running one: it keeps old modules) and look at it in the browser, because the automated tests cannot see styling. Check at least: the header band, the fonts, the method colors, the comparison table's alignment and highlights, the notices, and one narrow width. Say what you saw, with screenshots where you can take them. If you have no browser tool, say so plainly in the report and name this step as not done, so the orchestrator does it before anything goes to `main`; never report the look as verified from the code alone. Stop the copy when done. A **full review** (closing a part, before release, or when the orchestrator asks): everything below.
 
 A full review checks:
 1. The part's success criteria in `docs/PLAN.md`, one by one, with evidence (test output, screenshots, URLs).

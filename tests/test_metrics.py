@@ -9,12 +9,17 @@ from sklearn.covariance import LedoitWolf
 
 from optimizer.data import SNAPSHOT_PATH
 from optimizer.estimators import (
+    ANNUALIZATION_NOTES,
+    CALENDAR_DAYS,
     MIN_RETURNS,
     MIN_RETURNS_PER_ASSET,
     MIN_VOLATILITY,
-    SHORT_PERIOD_RETURNS,
+    SHORT_PERIOD_DAYS,
+    TRADING_DAYS,
     InputError,
     Inputs,
+    annualization_factor,
+    annualization_note,
     asset_statistics,
     build_inputs,
     daily_returns,
@@ -102,6 +107,42 @@ def test_ledoit_wolf_covariance(prices):
     assert np.abs(cov.to_numpy()[off]).sum() < np.abs(sample[off]).sum()
 
 
+def test_scikit_learn_is_loaded_only_for_the_ledoit_wolf_option():
+    # A fresh interpreter: the default path (sample covariance, the five methods) must never
+    # import scikit-learn, which costs a noticeable part of a second when the app starts.
+    import json
+    import subprocess
+    import sys
+
+    script = """
+import json, sys
+import pandas as pd
+from optimizer.estimators import build_inputs
+from optimizer.metrics import run_all
+prices = pd.read_csv(sys.argv[1], index_col=0, parse_dates=True).iloc[-1255:]
+inputs = build_inputs(prices, 0.04, 0.30, covariance="sample")
+solved = len(run_all(inputs).results)
+before = sorted(m for m in sys.modules if m.split(".")[0] == "sklearn")
+shrunk = build_inputs(prices, 0.04, 0.30, covariance="ledoit_wolf")
+print(json.dumps({"solved": solved, "before": before, "after": "sklearn" in sys.modules,
+                  "cov": shrunk.cov.to_numpy().tolist()}))
+"""
+    done = subprocess.run(
+        [sys.executable, "-c", script, str(SNAPSHOT_PATH)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    out = json.loads(done.stdout)
+    assert out["solved"] == 5 and out["before"] == [] and out["after"] is True
+    # The option still gives the numbers it gave with the import at the top of the module.
+    snapshot = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True).iloc[-1255:]
+    returns = daily_returns(snapshot)
+    reference = LedoitWolf().fit(returns.to_numpy()).covariance_ * 252
+    assert np.allclose(out["cov"], reference, rtol=1e-12, atol=0)
+    assert reference[0, 0] == pytest.approx(0.0782519, abs=5e-8)  # AAPL's variance, pinned
+
+
 def test_asset_statistics(prices):
     returns = daily_returns(prices)
     stats = asset_statistics(returns, rf=0.02)
@@ -118,6 +159,209 @@ def test_asset_statistics(prices):
     inputs = build_inputs(prices, rf=0.02, max_weight=1.0)
     assert np.allclose(stats["mean"], inputs.mu)
     assert np.allclose(stats["std"] ** 2, np.diag(inputs.cov))
+
+
+# --- annualization by asset type (owner decision) ---------------------------------------------
+
+CRYPTO_TYPES = {"BTC-USD": "cryptocurrency", "ETH-USD": "cryptocurrency"}
+
+
+@pytest.fixture
+def crypto_prices():
+    """Two synthetic assets with a price on every calendar day, as crypto has (400 days)."""
+    rng = np.random.default_rng(7)
+    index = pd.date_range("2025-01-01", periods=400, freq="D")
+    daily = rng.normal(0.001, [0.03, 0.045], size=(400, 2))
+    return pd.DataFrame(
+        100 * np.cumprod(1 + daily, axis=0), index=index, columns=list(CRYPTO_TYPES)
+    )
+
+
+@pytest.mark.parametrize(
+    ("asset_types", "factor"),
+    [
+        ({"BTC-USD": "cryptocurrency"}, 365),
+        (CRYPTO_TYPES, 365),
+        (CRYPTO_TYPES | {"AAPL": "equity"}, 252),
+        (CRYPTO_TYPES | {"SPY": "etf"}, 252),
+        (CRYPTO_TYPES | {"XYZ": "unknown"}, 252),
+        ({"BTC-USD": "unknown"}, 252),
+        ({"AAPL": "equity", "SPY": "etf"}, 252),
+        ({"BTC-USD": "Cryptocurrency"}, 252),  # only the data layer's own spelling counts
+        ({"BTC-USD": None}, 252),
+        ({}, 252),  # all() of nothing is True: no asset must not mean "all crypto"
+        (None, 252),
+    ],
+)
+def test_annualization_factor_is_365_only_when_every_asset_is_crypto(asset_types, factor):
+    assert annualization_factor(asset_types) == factor
+    assert (TRADING_DAYS, CALENDAR_DAYS) == (252, 365)
+
+
+def test_crypto_only_inputs_are_annualized_with_365(crypto_prices):
+    plain = build_inputs(crypto_prices, rf=0.04, max_weight=1.0)
+    crypto = build_inputs(crypto_prices, rf=0.04, max_weight=1.0, asset_types=CRYPTO_TYPES)
+    assert plain.periods_per_year == 252 and crypto.periods_per_year == 365
+    assert np.allclose(crypto.mu / plain.mu, 365 / 252, rtol=1e-12)
+    assert np.allclose(crypto.cov / plain.cov, 365 / 252, rtol=1e-12)
+    volatility = np.sqrt(np.diag(crypto.cov)) / np.sqrt(np.diag(plain.cov))
+    assert np.allclose(volatility, np.sqrt(365 / 252), rtol=1e-12)
+    # The numbers themselves, by hand from the daily returns.
+    values = (crypto_prices / crypto_prices.shift(1) - 1).iloc[1:].to_numpy()
+    assert np.allclose(crypto.mu, values.mean(axis=0) * 365)
+    assert np.allclose(np.sqrt(np.diag(crypto.cov)), values.std(axis=0, ddof=1) * np.sqrt(365))
+    shrunk = build_inputs(crypto_prices, 0.04, 1.0, "ledoit_wolf", asset_types=CRYPTO_TYPES)
+    assert shrunk.periods_per_year == 365
+    assert np.allclose(shrunk.cov, LedoitWolf().fit(values).covariance_ * 365)
+    # Everything computed from the inputs inherits the factor: the same weights (scaling the
+    # covariance does not move minimum variance), a volatility larger by sqrt(365 / 252).
+    ours, theirs = run_all(crypto).results[1], run_all(plain).results[1]
+    assert ours.key == "min_variance" and np.allclose(ours.weights, theirs.weights, atol=1e-6)
+    assert ours.volatility / theirs.volatility == pytest.approx(np.sqrt(365 / 252), rel=1e-6)
+
+
+@pytest.mark.parametrize(
+    "asset_types",
+    [
+        None,
+        {},
+        {"BTC-USD": "cryptocurrency"},  # ETH-USD is a column with no type
+        {"BTC-USD": "cryptocurrency", "ETH-USD": "unknown"},
+        {"BTC-USD": "cryptocurrency", "ETH-USD": "equity"},
+        CRYPTO_TYPES | {"AAPL": "equity"},  # a type for a ticker that is not a column
+        {"AAPL": "equity", "MSFT": "equity"},  # types for other tickers altogether
+    ],
+)
+def test_build_inputs_uses_252_unless_every_column_is_confirmed_crypto(crypto_prices, asset_types):
+    plain = build_inputs(crypto_prices, rf=0.04, max_weight=1.0)
+    inputs = build_inputs(crypto_prices, rf=0.04, max_weight=1.0, asset_types=asset_types)
+    assert inputs.periods_per_year == 252
+    pd.testing.assert_series_equal(inputs.mu, plain.mu, check_exact=True)
+    pd.testing.assert_frame_equal(inputs.cov, plain.cov, check_exact=True)
+
+
+def test_build_inputs_with_an_extra_crypto_type_is_still_all_crypto(crypto_prices):
+    extra = CRYPTO_TYPES | {"SOL-USD": "cryptocurrency"}
+    inputs = build_inputs(crypto_prices, rf=0.04, max_weight=1.0, asset_types=extra)
+    assert inputs.periods_per_year == 365
+
+
+def test_a_mixed_selection_and_the_saved_example_stay_at_252(snapshot_prices):
+    # The saved example as the data layer describes it: every asset an "equity".
+    stocks = {ticker: "equity" for ticker in snapshot_prices.columns}
+    plain = build_inputs(snapshot_prices, rf=0.04, max_weight=0.30)
+    typed = build_inputs(snapshot_prices, rf=0.04, max_weight=0.30, asset_types=stocks)
+    mixed = build_inputs(
+        snapshot_prices, rf=0.04, max_weight=0.30, asset_types=stocks | {"AAPL": "cryptocurrency"}
+    )
+    for inputs in (typed, mixed):
+        assert inputs.periods_per_year == 252
+        pd.testing.assert_series_equal(inputs.mu, plain.mu, check_exact=True)
+        pd.testing.assert_frame_equal(inputs.cov, plain.cov, check_exact=True)
+
+
+def test_defaults_are_the_figures_reviewed_before_the_annualization_rule(snapshot_prices):
+    # The preset table of the Part 4 and Part 5 reviews (5 years, 4.00%, cap 30%, sample).
+    assert Inputs.__dataclass_fields__["periods_per_year"].default == 252
+    inputs = build_inputs(snapshot_prices, rf=0.04, max_weight=0.30)
+    assert inputs.periods_per_year == 252
+    table = {
+        r.key: f"{r.expected_return:.4%} / {r.volatility:.4%}" for r in run_all(inputs).results
+    }
+    assert table == {
+        "equal_weight": "14.7606% / 13.2869%",
+        "min_variance": "16.2159% / 12.2227%",
+        "max_sharpe": "21.7697% / 14.0477%",
+        "risk_parity": "15.1062% / 12.8371%",
+        "inverse_volatility": "14.8720% / 12.9067%",
+    }
+    # Inputs built by hand, without the new field, are 252 too.
+    assert Inputs(inputs.mu, inputs.cov, 0.04, 0.30).periods_per_year == 252
+
+
+def test_asset_statistics_follow_the_factor_of_the_inputs(crypto_prices):
+    returns = daily_returns(crypto_prices)
+    inputs = build_inputs(crypto_prices, rf=0.04, max_weight=1.0, asset_types=CRYPTO_TYPES)
+    stats = asset_statistics(returns, rf=0.04, periods_per_year=inputs.periods_per_year)
+    assert np.allclose(stats["mean"], inputs.mu, rtol=1e-12)
+    assert np.allclose(stats["std"] ** 2, np.diag(inputs.cov), rtol=1e-12)
+    assert np.allclose(stats["sharpe"], (inputs.mu - 0.04) / np.sqrt(np.diag(inputs.cov)))
+    # The single-day figures are not annualized: the same with either factor.
+    default = asset_statistics(returns, rf=0.04)
+    pd.testing.assert_frame_equal(stats[["min", "max"]], default[["min", "max"]], check_exact=True)
+    assert np.allclose(stats["mean"] / default["mean"], 365 / 252)
+    assert np.allclose(stats["std"] / default["std"], np.sqrt(365 / 252))
+
+
+def test_one_day_var_and_cvar_do_not_depend_on_the_factor(crypto_prices):
+    returns = daily_returns(crypto_prices)
+    tails = []
+    for asset_types in (None, CRYPTO_TYPES):
+        inputs = build_inputs(crypto_prices, rf=0.04, max_weight=1.0, asset_types=asset_types)
+        weights = pd.Series(0.5, index=inputs.mu.index)  # equal weight, whatever the factor
+        tails.append(historical_var_cvar(returns, weights))
+    assert tails[0] == tails[1]
+    portfolio = returns.to_numpy() @ np.array([0.5, 0.5])
+    assert tails[0][0] == pytest.approx(-np.quantile(portfolio, 0.05))
+
+
+def test_the_volatility_floor_is_annualized_with_the_same_factor():
+    # MIN_VOLATILITY is annual: 6.3e-7 a day with 252 periods, 5.2e-7 a day with 365. An asset
+    # moving 5.8e-7 a day sits between the two.
+    index = pd.date_range("2025-01-01", periods=400, freq="D")
+    rng = np.random.default_rng(1)
+    steps = np.where(np.arange(400) % 2 == 0, 1.0, -1.0)
+    prices = pd.DataFrame(
+        {
+            "BTC-USD": 100 * np.cumprod(1 + rng.normal(0, 0.03, 400)),
+            "STILL-USD": np.cumprod(1 + 5.8e-7 * steps),
+        },
+        index=index,
+    )
+    assert 5.8e-7 * np.sqrt(252) < MIN_VOLATILITY < 5.8e-7 * np.sqrt(365)
+    with pytest.raises(InputError, match="for STILL-USD in this period"):
+        build_inputs(prices, rf=0.04, max_weight=1.0)
+    types = {"BTC-USD": "cryptocurrency", "STILL-USD": "cryptocurrency"}
+    assert build_inputs(prices, 0.04, 1.0, asset_types=types).periods_per_year == 365
+
+
+def test_minimum_history_and_the_short_period_note_ignore_the_factor(crypto_prices):
+    with pytest.raises(InputError, match="at least 60 daily returns are needed"):
+        build_inputs(crypto_prices.iloc[:60], 0.04, 1.0, asset_types=CRYPTO_TYPES)
+    build_inputs(crypto_prices.iloc[:61], 0.04, 1.0, asset_types=CRYPTO_TYPES)
+    assert short_period_note(daily_returns(crypto_prices)) is None  # 399 days
+    assert short_period_note(daily_returns(crypto_prices.iloc[:300])) is not None
+
+
+def test_annualization_note_takes_its_number_from_the_factor():
+    assert annualization_note(252) == (
+        "Returns are daily simple returns, annualized with 252 trading days."
+    )
+    assert annualization_note(365) == (
+        "Returns are daily simple returns, annualized with 365 days, because every asset here "
+        "is a cryptocurrency, which trades every day."
+    )
+    assert set(ANNUALIZATION_NOTES) == {TRADING_DAYS, CALENDAR_DAYS}
+    for text in ANNUALIZATION_NOTES.values():
+        assert not any(character.isdigit() for character in text) and "—" not in text
+
+
+def test_no_other_252_or_365_in_the_package():
+    # The two numbers are written once, in estimators.py; everything else reads the factor.
+    # Numbers in the code are looked at, not comments or docstrings.
+    import tokenize
+
+    package = Path(__file__).parents[1] / "src" / "optimizer"
+    found = []
+    for path in sorted(package.rglob("*.py")):
+        with path.open("rb") as source:
+            for token in tokenize.tokenize(source.readline):
+                if token.type == tokenize.NUMBER and token.string in ("252", "365"):
+                    found.append((path.name, token.line.split("#")[0].strip()))
+    assert found == [
+        ("estimators.py", "TRADING_DAYS = 252"),
+        ("estimators.py", "CALENDAR_DAYS = 365"),
+    ]
 
 
 # --- metrics --------------------------------------------------------------------------------
@@ -366,22 +610,66 @@ def test_build_inputs_volatility_floor_is_the_same_one(snapshot_prices):
 # --- short period warning (owner decision) --------------------------------------------------
 
 
-def test_short_period_note_on_both_sides_of_the_threshold(snapshot_prices):
-    returns = daily_returns(snapshot_prices)
-    assert SHORT_PERIOD_RETURNS == 240
-    assert short_period_note(returns.iloc[-239:]) == "Short period: results are less reliable."
-    assert short_period_note(returns.iloc[-240:]) is None
-    assert short_period_note(returns) is None
-    assert short_period_note(returns.iloc[-60:]) == "Short period: results are less reliable."
+def dated(first, last, freq="B"):
+    """Daily returns (values do not matter) on business days or on every day."""
+    return pd.DataFrame({"A": 0.0}, index=pd.date_range(first, last, freq=freq))
 
 
-def test_short_period_note_one_year_is_not_short_and_eleven_months_is():
-    # Every one-year and every eleven-month window in ten years of trading dates.
+def test_short_period_note_measures_the_dates_not_the_count():
+    note = "Short period: results are less reliable."
+    assert SHORT_PERIOD_DAYS == 350
+    # Both sides of the threshold: 349 and 350 days from the first to the last return.
+    assert short_period_note(dated("2025-01-01", "2025-12-16", "D")) == note
+    assert short_period_note(dated("2025-01-01", "2025-12-17", "D")) is None
+    # An asset that trades every day: nine months is short although it has 273 returns...
+    nine_months = dated("2025-01-01", "2025-09-30", "D")
+    assert len(nine_months) == 273 and short_period_note(nine_months) == note
+    # ...and a full year of stocks that lost twenty dates in the data layer is not short.
+    year = dated("2025-01-02", "2025-12-31")
+    thinned = year.drop(year.index[20:220:10])
+    assert len(thinned) == 240 and short_period_note(thinned) is None
+    assert short_period_note(year.iloc[:0]) == note  # no returns at all
+
+
+@pytest.mark.parametrize("calendar", ["stocks", "every day"])
+def test_short_period_note_one_year_is_not_short_and_eleven_months_is(calendar):
+    # Every fifth calendar day of nine years as the end date; the returns start on the second
+    # price date of the window, as daily_returns gives them.
     dates = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True).index
-    for end in dates[dates >= dates[0] + pd.DateOffset(months=13)][::5]:
-        year = pd.DataFrame(index=dates[(dates >= end - pd.DateOffset(years=1)) & (dates <= end)])
-        months = pd.DataFrame(
-            index=dates[(dates >= end - pd.DateOffset(months=11)) & (dates <= end)]
-        )
-        assert short_period_note(year.iloc[1:]) is None, end  # the first price has no return
-        assert short_period_note(months.iloc[1:]) is not None, end
+    if calendar == "every day":
+        dates = pd.date_range(dates[0], dates[-1])
+    for end in pd.date_range(dates[0] + pd.DateOffset(months=13), dates[-1])[::5]:
+        for back in (pd.DateOffset(years=1), pd.Timedelta(days=364)):
+            window = dates[(dates >= end - back) & (dates <= end)]
+            assert short_period_note(pd.DataFrame(index=window[1:])) is None, end
+        window = dates[(dates >= end - pd.DateOffset(months=11)) & (dates <= end)]
+        assert short_period_note(pd.DataFrame(index=window[1:])) is not None, end
+
+
+def test_short_period_note_on_the_snapshot(snapshot_prices):
+    returns = daily_returns(snapshot_prices)
+    assert short_period_note(returns) is None
+    assert short_period_note(returns.iloc[-240:]) == "Short period: results are less reliable."
+
+
+# --- gaps listed in the review (S5) ----------------------------------------------------------
+
+
+def test_portfolio_result_refuses_a_negative_weight_under_the_cap(hand):
+    inputs, _ = hand
+    inputs.max_weight = 1.5  # so that only the lower bound is broken
+    with pytest.raises(OptimizationError, match="do not add up to 100%"):
+        portfolio_result("x", pd.Series([1.2, -0.2], index=["A", "B"]), inputs)
+
+
+@pytest.mark.parametrize("field", ["rf", "mu", "cov"])
+def test_portfolio_result_refuses_inputs_that_are_not_finite(hand, field):
+    inputs, weights = hand
+    if field == "rf":
+        inputs.rf = np.nan
+    elif field == "mu":
+        inputs.mu.iloc[0] = np.inf
+    else:
+        inputs.cov.iloc[0, 1] = inputs.cov.iloc[1, 0] = np.nan
+    with pytest.raises(OptimizationError, match="undefined"):
+        portfolio_result("x", weights, inputs)

@@ -49,7 +49,19 @@ class PriceData:
     start: date                 # first date actually in prices (the requested start if prices is empty)
     end: date                   # last date actually in prices (the requested end if prices is empty)
     dropped: list[str]          # tickers removed (missing data, no full history, not US-dollar), reason in notes
-    notes: list[str]            # plain-English messages the app can show
+    notes: list[Note]           # plain-English messages the app can show
+    asset_types: dict[str, str] # kept tickers in column order: "equity", "etf", "cryptocurrency", or "unknown" if
+                                # the lookup failed; saved data is "equity"; {} for the empty result
+
+# Calendar: the trading days come from the non-crypto tickers that pass the full-history rule (all tickers if every
+# one is crypto; an unknown type counts as non-crypto). Crypto is read on those dates, so its weekend moves fold into
+# the next trading day's return. No asset is removed because others trade on more days.
+
+@dataclass
+class Note:
+    kind: str                   # "info" or "warning"; the app decides how to show a note by kind only,
+                                # never by matching its text, so rewording a note cannot change its presentation
+    text: str                   # the sentence shown on screen
 
 # When no ticker survives, prices is an empty frame of shape (0, 0): test prices.empty.
 
@@ -59,6 +71,8 @@ class Inputs:
     cov: pd.DataFrame           # annualized covariance
     rf: float                   # risk-free rate
     max_weight: float           # per-asset cap
+    periods_per_year: int = 252 # what mu and cov were annualized with: 365 only when every asset is a
+                                # cryptocurrency, otherwise 252; set by build_inputs from the asset types
 
 class Optimizer(ABC):
     name: str                   # display name
@@ -75,7 +89,12 @@ class InputError(ValueError): ...            # raised by build_inputs: too few d
                                              # asset) or an asset with annualized volatility below MIN_VOLATILITY (1e-5);
                                              # plain-English message; the app catches it
 
-def build_inputs(prices, rf, max_weight, covariance="sample") -> Inputs: ...   # covariance: "sample" or "ledoit_wolf"
+def build_inputs(prices, rf, max_weight, covariance="sample", asset_types=None) -> Inputs: ...
+# covariance: "sample" or "ledoit_wolf"; asset_types: PriceData.asset_types
+
+def annualization_factor(asset_types) -> int: ...   # the one place the rule lives: 365 only when there is at least
+                                                    # one asset and every type is "cryptocurrency"; unknown, mixed, empty or None give 252
+def annualization_note(periods_per_year: int) -> str: ...   # the caption line for the screen
 
 @dataclass
 class PortfolioResult:
@@ -119,6 +138,78 @@ class RiskFreeRate:
     source: str                        # "yahoo" or "snapshot"
 
 def risk_free_default() -> RiskFreeRate: ...   # latest 13-week US Treasury bill yield from Yahoo; saved value if Yahoo fails
+
+def saved_risk_free() -> RiskFreeRate: ...     # the saved rate, range-checked, source "snapshot", no Yahoo call;
+                                               # the app's slider default for every selection
+
+def saved_prices(tickers: list[str], years: int) -> PriceData: ...
+# the last `years` years of the saved prices (end = the file's last date), no Yahoo call; source "snapshot",
+# no notes when complete, same cleaning as the snapshot path of get_prices; ValueError if no ticker is given, a ticker is
+# not saved, or the file does not reach back far enough. Used for the ready-made example's first view.
+# optimizer.data imports yfinance only when a Yahoo call is made.
+
+@dataclass
+class Frontier:
+    points: pd.DataFrame       # one row per point, lowest volatility first; columns volatility, expected_return, sharpe
+    weights: pd.DataFrame      # same rows as points; one column per asset; rows sum to 1
+    unchecked_segments: int    # 0 normally; above 0 a stretch of the line could not be confirmed within the 0.5%
+                               # tolerance (a point the solver could not find), and the app should say the line is approximate
+    methods: pd.DataFrame      # index = method key (fixed order, solved methods only); columns name, volatility,
+                               # expected_return, sharpe; copied from the RunResult so markers and cards agree
+
+def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = 11) -> Frontier: ...
+# n_points is the first pass; the line is refined where it bends, so the row count varies (up to 200) and can be 1
+# (cap at 1/N); the maximum-Sharpe portfolio is a row when it has a result; n_points below 2 raises ValueError
+# long-only, fully invested, same cap as the methods; from minimum variance to the highest feasible return;
+# raises OptimizationError only if minimum variance itself has no answer
+
+def default_max_weight(n_assets: int) -> float: ...
+# the slider's default cap: the larger of 30% and 1/N plus 5 points, rounded to a whole percent, never above 100%
+
+@dataclass
+class Cloud:
+    points: pd.DataFrame       # one row per random portfolio: volatility, expected_return, sharpe
+    weights: pd.DataFrame      # same rows; one column per asset; rows sum to 1, within the cap
+
+def random_cloud(inputs: Inputs, n_portfolios: int = 5000, seed: int = 0) -> Cloud: ...
+# random long-only capped portfolios evaluated with the same mu and cov; NOT a simulation of returns
+
+@dataclass
+class CapitalMarketLine:
+    points: pd.DataFrame       # index risk_free, tangency, end; columns volatility, expected_return; empty if no line
+    slope: float | None        # the maximum Sharpe ratio
+    reason: str | None         # plain English when there is no line (maximum Sharpe has no answer)
+
+def capital_market_line(inputs, run, frontier, max_volatility=None) -> CapitalMarketLine: ...
+# the stretch from tangency to end would need borrowing: the app draws it as theory
+
+@dataclass
+class TargetRiskRange:
+    lowest: float              # slider minimum
+    fully_invested_from: float # minimum-variance volatility
+    tangency: float | None     # maximum-Sharpe volatility
+    highest: float             # slider maximum
+
+def target_risk_range(frontier: Frontier) -> TargetRiskRange: ...
+
+@dataclass
+class TargetRisk:
+    target: float
+    points: pd.DataFrame       # index with_cash and/or fully_invested; columns volatility, expected_return, sharpe, cash
+    weights: pd.DataFrame      # same rows; one column per asset, shares of the whole; row + cash = 1
+
+def target_risk_portfolio(inputs, run, frontier, target: float) -> TargetRisk: ...
+# long-only, no borrowing; ValueError if the target is outside target_risk_range by more than 1e-6 (within that
+# margin it is held at the end); OptimizationError with a plain message
+# when the search exceeds its fixed budget (20 steps or 2000 evaluations), so a slider cannot freeze the page.
+# The cap applies to the invested portion; below the maximum-Sharpe volatility it is maximum Sharpe plus cash.
+
+def format_percent(value: float) -> str: ...   # narrative: one decimal, never "-0.0%"; the sentence's own formatting
+
+def one_sentence_answer(run: RunResult, inputs: Inputs, selected: Sequence[str] | None = None) -> str: ...
+# selected: the ticked method keys, any order; None means all five; empty gives "No method is selected.";
+# an unknown key raises ValueError
+# templates filled with computed values only; always returns one sentence, never raises on failed methods
 ```
 
 `Inputs` lives in `estimators.py`, `PortfolioResult` and `RunResult` in `metrics.py`.

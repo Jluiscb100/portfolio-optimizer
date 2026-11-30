@@ -1,0 +1,176 @@
+"""Page frame: styles, header, data line, notices, empty states and footer."""
+
+from datetime import date
+from html import escape
+from pathlib import Path
+
+import streamlit as st
+
+from charts.theme import METHOD_COLORS
+from labels import FOOTER_METHODOLOGY_HREF, learn_more_href
+
+STYLE = Path(__file__).resolve().parent.parent / "assets" / "style.css"
+
+OWNER_SITE = "https://jluiscb100.github.io/portfolio/"
+
+
+def html(markup: str) -> None:
+    """Render trusted markup built in this app; every dynamic value is escaped by the caller."""
+    st.markdown(markup, unsafe_allow_html=True)
+
+
+def stylesheet() -> str:
+    """The app's CSS: the file plus the method colors from charts/theme.py."""
+    method_rules = "".join(
+        f".po-method--{key}, .st-key-pick-{key} {{ --method: {color}; }}"
+        for key, color in METHOD_COLORS.items()
+    )
+    return STYLE.read_text(encoding="utf-8") + method_rules
+
+
+def apply_styles() -> None:
+    # Style-only st.html goes through DOMPurify in the browser; it must contain no "<" besides
+    # the style tags themselves, or the whole element is dropped (see stylesheet tests).
+    st.html(f"<style>{stylesheet()}</style>")
+
+
+def learn_more(section: str) -> str:
+    """A "Learn more" link to a Methodology section, or nothing while the tab does not exist."""
+    href = learn_more_href(section)
+    return f' <a class="po-learn" href="{escape(href)}">Learn more</a>' if href else ""
+
+
+def info_control(
+    name: str, definition: str, tip_id: str, section: str, opens_up: bool = False
+) -> str:
+    """A small focusable info button with a one-line definition, for metrics and methods.
+
+    Open and closed is the state of an empty native popover (`popover="auto"`) that the button
+    targets, so the browser itself handles it with no JavaScript: a click, a tap, Enter or Space
+    on the button toggles it, and Escape or a click or tap anywhere else closes it. The visible
+    bubble is a sibling, positioned by the stylesheet, shown while that state is open and the
+    control has focus or the pointer (see style.css), and also on hover alone. The definition
+    is the button's description for assistive technology. A type="button" outside any form or
+    label has no other action, so activating it changes nothing else on the page.
+    """
+    side = " po-info--up" if opens_up else ""
+    state_id = f"{tip_id}-open"
+    return (
+        f'<span class="po-info{side}">'
+        f'<button type="button" class="po-info__button" popovertarget="{state_id}" '
+        f'aria-label="About {escape(name)}" aria-describedby="{tip_id}">'
+        '<span aria-hidden="true">i</span></button>'
+        f'<span class="po-info__open" id="{state_id}" popover="auto"></span>'
+        f'<span class="po-info__tip" role="tooltip" id="{tip_id}">'
+        f"{escape(definition)}{learn_more(section)}</span></span>"
+    )
+
+
+def header() -> None:
+    html(
+        '<div class="po-header"><h1>Portfolio Optimizer</h1>'
+        '<p class="po-lead">Pick a few assets and compare five ways to split money between '
+        "them, side by side, on the same history.</p></div>"
+    )
+
+
+def day(d: date) -> str:
+    return f"{d.day} {d:%b %Y}"
+
+
+SOURCES = {
+    "yahoo": "Yahoo Finance",
+    "example": "the example's saved prices from Yahoo Finance",  # by design, for a fast start
+    "snapshot": "saved data (Yahoo Finance was unavailable)",
+}
+
+
+def data_line(n_assets: int, start: date, end: date, source: str) -> None:
+    """source is PriceData.source, or "example" for the example on its saved prices."""
+    where = SOURCES[source]
+    assets = "1 asset" if n_assets == 1 else f"{n_assets} assets"
+    html(
+        f'<p class="po-meta"><strong>{assets}</strong> · daily prices from '
+        f"<strong>{day(start)}</strong> to <strong>{day(end)}</strong> · {where}</p>"
+    )
+
+
+EDUCATIONAL = (
+    "Educational tool. Not investment advice. Past performance does not guarantee future results."
+)
+
+
+def educational_line() -> None:
+    """The short disclosure, just above where the results go (docs/PLAN.md section 3)."""
+    html(f'<p class="po-edu"><span class="po-edu__mark"></span>{EDUCATIONAL}</p>')
+
+
+def notice(title: str, body: str | list[str] = "", kind: str = "alert", detail: str = "") -> None:
+    """A calm inline message. kind is "alert" (needs attention) or "info" (good to know)."""
+    if isinstance(body, list) and len(body) > 1:
+        text = "<ul>" + "".join(f"<li>{escape(line)}</li>" for line in body) + "</ul>"
+    else:
+        line = body[0] if isinstance(body, list) else body
+        text = f"<p>{escape(line)}</p>" if line else ""
+    if detail:
+        text += f'<p class="po-notice__detail">{escape(detail)}</p>'
+    html(
+        f'<div class="po-notice po-notice--{kind}">'
+        f'<span class="po-notice__title">{escape(title)}</span>{text}</div>'
+    )
+
+
+def data_notes(notes) -> None:
+    """The data layer's notes, shown by their kind only, never by their wording.
+
+    "info" notes go in one quiet notice, "warning" notes in one alert; any other kind is
+    treated as a warning.
+    """
+    info = [n.text for n in notes if n.kind == "info"]
+    warnings = [n.text for n in notes if n.kind != "info"]
+    if warnings:
+        notice("A note on the data", warnings)
+    if info:
+        notice("Good to know", info, kind="info")
+
+
+def empty_state(title: str, text: str) -> None:
+    html(f'<div class="po-empty"><h3>{escape(title)}</h3><p>{escape(text)}</p></div>')
+
+
+def no_assets() -> None:
+    empty_state(
+        "Pick at least one asset",
+        "Type a ticker in the panel on the left, or go back to the ready-made example.",
+    )
+
+
+def nothing_usable(notes) -> None:
+    """Empty state when tickers were chosen but none survived; the notes say why."""
+    empty_state(
+        "None of these tickers could be used",
+        "The notes below say why for each one. Change the selection or the dates, or go back "
+        "to the ready-made example.",
+    )
+    data_notes(notes)
+
+
+def footer() -> None:
+    # Short form of the disclosures (docs/PLAN.md section 7). The full text goes in the
+    # Methodology tab in Part 7.
+    html(
+        '<div class="po-footer">'
+        "<p>For education only. This is not investment advice or a recommendation to buy or "
+        "sell any security, and the example stocks only illustrate the methods. The author "
+        "accepts no responsibility for how this tool is used or for decisions made with it. "
+        "Results are hypothetical and computed on past data; past performance does not "
+        "guarantee future results. Figures ignore fees, taxes and trading costs, include only "
+        "assets that still trade today (survivorship bias), and rest on simplified model "
+        "assumptions described in the "
+        f'<a href="{escape(FOOTER_METHODOLOGY_HREF)}" target="_blank" rel="noopener">'
+        "methodology</a>.</p>"
+        "<p>Prices from Yahoo Finance via yfinance (unofficial), which may contain errors or "
+        f'delays. Made by <a href="{OWNER_SITE}" target="_blank" rel="noopener">'
+        "Luis Cruz</a>.</p>"
+        "</div>"
+    )

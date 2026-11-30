@@ -7,12 +7,18 @@ Run: uv run python scripts/refresh_snapshot.py
 from datetime import date, timedelta
 from pathlib import Path
 
+import pandas as pd
+
 from optimizer.data import DEFAULT_PRESET, SNAPSHOT_PATH, download_yahoo
+
+MARGIN_DAYS = 14
 
 
 def refresh(path: Path = SNAPSHOT_PATH) -> None:
     end = date.today()
-    start = end - timedelta(days=round(365.25 * 10))
+    # Ten years counted as `saved_prices` counts them, plus a margin, so the file covers a 10-year
+    # window even when the last close is a few days old and the first day is a weekend
+    start = (pd.Timestamp(end) - pd.DateOffset(years=10)).date() - timedelta(days=MARGIN_DAYS)
     prices = download_yahoo(DEFAULT_PRESET, start, end).dropna(how="all")
     missing = [t for t in DEFAULT_PRESET if t not in prices.columns]
     if missing or prices.isna().any().any() or len(prices) < 2400:

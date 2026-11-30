@@ -1,0 +1,661 @@
+/* Brand styling on top of the theme in .streamlit/config.toml. Palette only (CLAUDE.md). */
+
+.stApp {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The space under the toolbar comes from theme.paddingTop in config.toml, which Streamlit
+   adds to the toolbar's height, so the header band is never cut. */
+.stMainBlockContainer {
+  max-width: 1280px;
+}
+
+/* Body paragraphs are justified with hyphenation; the page declares lang="en".
+   Exception (CLAUDE.md): cards and other narrow columns align left. */
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p {
+  text-align: justify;
+  hyphens: auto;
+  -webkit-hyphens: auto;
+}
+
+.stMainBlockContainer .po-empty p,
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-meta,
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+  text-align: left;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+}
+
+/* Narrow columns go by their own width, not the screen's: each block that holds body
+   paragraphs is a size container in the font size of its text, and when it is narrower than
+   23em (about 45 characters of that text per line) its paragraphs align left. So the answer
+   card beside an open sidebar, a notice, the method notes and the footer each switch on their
+   own line length, at any screen width. */
+.po-answer,
+.po-notice,
+.po-method-notes,
+.po-footer {
+  container-type: inline-size;
+}
+
+@container (max-width: 23em) {
+  .stMainBlockContainer .po-answer p.po-answer__text,
+  .stMainBlockContainer .po-notice p,
+  .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-method-note,
+  .stMainBlockContainer .po-footer p {
+    text-align: left;
+    hyphens: manual;
+    -webkit-hyphens: manual;
+  }
+}
+
+/* Streamlit gives every heading in markdown a "Link to heading" anchor, a stray tab stop on
+   the page title and on the empty state's title. Hidden, it leaves the tab order too. */
+.po-header [data-testid="stHeaderActionElements"],
+.po-empty [data-testid="stHeaderActionElements"] {
+  display: none;
+}
+
+[data-testid="stSidebar"] {
+  border-right: 1px solid #E4E1EC;
+}
+
+/* Assets box: show every chip row; Streamlit caps it at four and a half rows. */
+[data-testid="stSidebar"] [data-testid="stMultiSelect"] div:has(> [data-testid="stMultiSelectTagsContainer"]) {
+  max-height: none;
+}
+
+[data-testid="stSidebar"] [data-testid="stMultiSelectTagsContainer"] {
+  overflow-y: visible;
+  padding-bottom: 0.25rem;
+}
+
+[data-testid="stSidebar"] h2 {
+  font-size: 1.15rem;
+  margin-bottom: 0;
+}
+
+/* Header band: the one gradient on the page. */
+.po-header {
+  background: linear-gradient(100deg, #820AD1 0%, #3A8DF2 100%);
+  border-radius: 20px;
+  padding: 1.75rem 2rem;
+  color: #FFFFFF;
+  margin-bottom: 1.25rem;
+}
+
+.po-header h1 {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  color: #FFFFFF;
+  font-size: 2.1rem;
+  font-weight: 700;
+  margin: 0;
+  padding: 0;
+  letter-spacing: -0.01em;
+}
+
+.stMainBlockContainer .po-header p.po-lead {
+  color: #FFFFFF;
+  font-size: 1.05rem;
+  margin: 0.4rem 0 0;
+  max-width: 46rem;
+  opacity: 0.95;
+  text-align: left;
+}
+
+.po-meta {
+  color: #6B6878;
+  font-size: 0.9rem;
+  margin: 0 0 0.5rem;
+}
+
+/* The short disclosure above the results: small, but ink on white, never hidden. */
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-edu {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  background: #FFFFFF;
+  border: 1px solid #E4E1EC;
+  border-radius: 10px;
+  padding: 0.5rem 0.8rem;
+  margin: 0 0 1rem;
+  color: #1A1A24;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  text-align: left;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+}
+
+.po-edu__mark {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #820AD1;
+  flex: none;
+  transform: translateY(-0.05rem);
+}
+
+.po-meta strong {
+  color: #1A1A24;
+  font-weight: 600;
+}
+
+/* Notices: calm, inline, in the alert colors or as a quiet note. */
+.po-notice {
+  border-radius: 12px;
+  padding: 0.8rem 1rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.po-notice p {
+  margin: 0;
+}
+
+.po-notice--alert {
+  background: #FDF3E7;
+  border-left: 4px solid #B45309;
+  color: #1A1A24;
+}
+
+.po-notice--alert .po-notice__title {
+  color: #B45309;
+}
+
+.po-notice--info {
+  background: #FFFFFF;
+  border: 1px solid #E4E1EC;
+  color: #1A1A24;
+}
+
+.po-notice__title {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-weight: 600;
+  display: block;
+  margin-bottom: 0.15rem;
+  text-align: left;
+}
+
+.po-notice p.po-notice__detail {
+  color: #6B6878;
+  font-size: 0.88rem;
+  margin-top: 0.3rem;
+}
+
+.po-notice ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+
+/* The one-sentence answer: the most important line on the page, in the text face; justified
+   like body text where its line is long enough. The card carries the sentence's font size, so
+   its container query measures in it. */
+.po-answer {
+  background: #FFFFFF;
+  border: 1px solid #E4E1EC;
+  border-left: 4px solid #820AD1;
+  border-radius: 16px;
+  padding: 1.1rem 1.4rem 1.2rem;
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+}
+
+.po-answer__label {
+  color: #820AD1;
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  display: block;
+}
+
+.stMainBlockContainer .po-answer p.po-answer__text {
+  font-family: Inter, sans-serif;
+  font-size: 1em;
+  font-weight: 500;
+  line-height: 1.5;
+  color: #1A1A24;
+  max-width: 62ch;
+  margin: 0.35rem 0 0;
+}
+
+.po-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--method);
+  flex: none;
+  display: inline-block;
+}
+
+.po-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Method selector: checkboxes keyed pick-(method key), each with its color dot.
+   Never write a less-than sign in this file: st.html sanitizes with DOMPurify, which drops
+   the whole style element when its text looks like markup (tests/test_app_smoke.py). */
+.st-key-po-selector {
+  margin-bottom: 0.25rem;
+  row-gap: 0.15rem !important;
+  column-gap: 1.25rem !important;
+}
+
+.st-key-po-selector [data-testid="stElementContainer"] {
+  margin: 0;
+}
+
+/* Method info controls sit beside each checkbox, outside its label, so activating one never
+   toggles the box. Their bubbles are anchored to the whole selector rather than to the icon:
+   every wrapper between the icon and the selector is static, so the bubble opens from the
+   selector's left edge, just below it, at most the selector's width. It cannot leave a 390px
+   screen whichever method it belongs to, and the selector's stacking level keeps it above the
+   table that follows. */
+.st-key-po-selector {
+  position: relative;
+  z-index: 6;
+}
+
+.st-key-po-selector [class*="st-key-po-pick-"],
+.st-key-po-selector [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"]),
+.st-key-po-selector [data-testid="stMarkdown"],
+.st-key-po-selector [data-testid="stMarkdownContainer"],
+.st-key-po-selector .po-info {
+  position: static;
+}
+
+.st-key-po-selector .po-info {
+  margin: 0;
+}
+
+.st-key-po-selector .po-info__tip {
+  left: 0;
+  top: calc(100% + 0.3rem);
+  max-width: min(24rem, 100%);
+}
+
+.st-key-po-selector [data-testid="stCheckbox"] [data-testid="stMarkdownContainer"] p::before {
+  content: "";
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  margin-right: 0.4rem;
+  background: var(--method);
+}
+
+/* Comparison table: metrics as rows, methods as columns. The wrapper scrolls sideways on a
+   narrow screen while the metric column stays put; the page itself never scrolls sideways. */
+.po-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  background: #FFFFFF;
+  border: 1px solid #E4E1EC;
+  border-radius: 16px;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.po-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+.po-table th,
+.po-table td {
+  padding: 0.6rem 0.9rem;
+  border: none;
+  border-bottom: 1px solid #F0EEF5;
+  white-space: nowrap;
+}
+
+.po-table tbody tr:last-child th,
+.po-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.po-table thead th {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: #1A1A24;
+  text-align: right;
+  border-bottom: 1px solid #E4E1EC;
+  vertical-align: bottom;
+}
+
+.po-table thead th .po-dot {
+  margin-right: 0.4rem;
+}
+
+.po-table tbody th {
+  font-weight: 500;
+  color: #6B6878;
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+.po-table td {
+  text-align: right;
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-weight: 500;
+  font-size: 1rem;
+  color: #1A1A24;
+}
+
+.po-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #FFFFFF;
+  text-align: left;
+  box-shadow: 1px 0 0 #F0EEF5;
+}
+
+/* A soft shadow inside the right edge of the metric column says "the numbers go on, scroll
+   sideways". It is inset, so it never paints over a highlighted cell, and the bubbles inside
+   the column paint above it. Where scroll timelines exist it shows only while the frame can
+   scroll: a timeline on a frame with nothing to scroll is inactive, and an animation on an
+   inactive timeline has no effect. Elsewhere it is on at phone width (see the media query). */
+@keyframes po-scroll-edge {
+  from,
+  to {
+    box-shadow: 1px 0 0 #F0EEF5, inset -10px 0 10px -10px rgba(26, 26, 36, 0.22);
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .po-table-wrap {
+    scroll-timeline-name: --po-table;
+    scroll-timeline-axis: inline;
+  }
+
+  .po-table th:first-child {
+    animation: po-scroll-edge linear both;
+    animation-timeline: --po-table;
+  }
+}
+
+/* The highlight: a soft fill and bold, the most favorable value in its row. */
+.po-table td.po-hl {
+  background: #F0EEF5;
+  font-weight: 700;
+}
+
+.po-table td.po-table__none {
+  color: #6B6878;
+}
+
+/* Method notes and failure reasons, below the table at full width. */
+.po-method-notes {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+}
+
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-method-note {
+  color: #6B6878;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  margin: 0 0 0.35rem;
+}
+
+.po-method-note strong {
+  color: #1A1A24;
+  font-weight: 600;
+}
+
+.po-method-note .po-dot {
+  margin: 0 0.4rem 0.1rem 0;
+  vertical-align: middle;
+}
+
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-method-note--failure {
+  color: #1A1A24;
+}
+
+.po-method-note--failure strong {
+  color: #B45309;
+}
+
+/* Info controls before each metric name: a small round button; when its bubble shows is set
+   further down (hover, or the open state of its popover).
+   Geometry, so no bubble is clipped by the table's scrolling frame: the bubble is at most
+   min(18rem, 100vw - 4rem) wide and starts at the left of the first column, so at 390px it
+   ends by about 16 + 12 + 294 = 322px, inside the 358px frame; it is at most four lines of
+   0.82rem at line height 1.4 plus padding, about 90px tall. Rows are about 40px and the
+   header about 42px, so the top four rows open down (bottom of row four, 210 + 90 = 300px,
+   inside the about 336px table) and the bottom three open up (top of row five, 210 - 90 =
+   120px, inside the frame). */
+.po-info {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 0.45rem;
+}
+
+.po-info__button {
+  width: 1.05rem;
+  height: 1.05rem;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #6B6878;
+  background: #FFFFFF;
+  color: #6B6878;
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.po-info__button:hover,
+.po-info__button:focus-visible {
+  border-color: #820AD1;
+  color: #820AD1;
+}
+
+.po-info__button:focus-visible {
+  outline: 2px solid #820AD1;
+  outline-offset: 2px;
+}
+
+.po-info__tip {
+  visibility: hidden;
+  opacity: 0;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 5;
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 4rem));
+  white-space: normal;
+  text-align: left;
+  background: #1A1A24;
+  color: #FFFFFF;
+  font-family: Inter, sans-serif;
+  font-size: 0.82rem;
+  font-weight: 400;
+  line-height: 1.4;
+  padding: 0.5rem 0.7rem;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(26, 26, 36, 0.16);
+  transition: opacity 0.12s ease;
+}
+
+.po-info--up .po-info__tip {
+  top: auto;
+  bottom: calc(100% + 0.4rem);
+}
+
+/* When the bubble shows. Hover alone shows it. Otherwise the open state is the empty native
+   popover the button targets: the browser toggles it on a click, a tap, Enter or Space, and
+   closes it on Escape or a click or tap anywhere else. While it is open the bubble shows as
+   long as the control has focus or the pointer, so tabbing away hides it too. Each rule stands
+   alone, because one selector a browser does not know drops the whole rule. */
+.po-info:hover .po-info__tip {
+  visibility: visible;
+  opacity: 1;
+}
+
+.po-info:has(.po-info__open:popover-open):focus-within .po-info__tip,
+.po-info:has(.po-info__open:popover-open):hover .po-info__tip {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* Browsers without popovers fall back to showing the bubble on focus. */
+@supports not selector(:popover-open) {
+  .po-info:focus-within .po-info__tip {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
+/* The popover only carries the state: no size, no box, nothing to see or click. Its display
+   is left to the browser, which hides it while closed. */
+.po-info__open {
+  position: fixed;
+  inset: auto;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The open row's sticky cell sits above the next rows' sticky cells. */
+.po-table th:first-child:hover,
+.po-table th:first-child:focus-within {
+  z-index: 4;
+}
+
+.po-table th:first-child:has(.po-info__open:popover-open) {
+  z-index: 4;
+}
+
+.po-learn {
+  color: #1F6FD4;
+  white-space: nowrap;
+}
+
+.po-info__tip .po-learn {
+  color: #FFFFFF;
+  text-decoration: underline;
+}
+
+/* The highlight note under the table. */
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-table-note {
+  color: #6B6878;
+  font-size: 0.85rem;
+  margin: 0 0 0.75rem;
+  text-align: left;
+}
+
+/* Empty state. */
+.po-empty {
+  background: #FFFFFF;
+  border: 1px dashed #E4E1EC;
+  border-radius: 16px;
+  padding: 2rem;
+  text-align: center;
+  margin: 0.5rem 0 1rem;
+}
+
+.po-empty h3 {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  margin: 0 0 0.4rem;
+}
+
+.stMainBlockContainer .po-empty p {
+  color: #6B6878;
+  margin: 0 auto;
+  max-width: 34rem;
+  text-align: center;
+}
+
+/* Footer. */
+.po-footer {
+  border-top: 1px solid #E4E1EC;
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  color: #6B6878;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.po-footer p {
+  margin: 0 0 0.35rem;
+}
+
+.po-footer a {
+  color: #1F6FD4;
+}
+
+/* Phone width (about 390px; Streamlit collapses the sidebar). The table scrolls inside its
+   own frame (see .po-table-wrap). */
+@media (max-width: 640px) {
+  .po-header {
+    padding: 1.2rem 1.25rem;
+    border-radius: 16px;
+  }
+
+  .po-header h1 {
+    font-size: 1.65rem;
+  }
+
+  .stMainBlockContainer .po-header p.po-lead {
+    font-size: 0.95rem;
+  }
+
+  .po-answer {
+    padding: 0.9rem 1rem 1rem;
+    font-size: 1.1rem;
+  }
+
+  .po-empty {
+    padding: 1.25rem 1rem;
+  }
+
+  .po-table th,
+  .po-table td {
+    padding: 0.5rem 0.65rem;
+  }
+
+  .po-table thead th {
+    font-size: 0.85rem;
+  }
+
+  /* Owner's rule: on a phone every paragraph aligns left, whatever its block's width. Above
+     640px the justified default and the narrow-container exception apply. */
+  .stMainBlockContainer [data-testid="stMarkdownContainer"] p {
+    text-align: left;
+    hyphens: manual;
+    -webkit-hyphens: manual;
+  }
+}
+
+@supports not (animation-timeline: scroll()) {
+  @media (max-width: 640px) {
+    .po-table th:first-child {
+      box-shadow: 1px 0 0 #F0EEF5, inset -10px 0 10px -10px rgba(26, 26, 36, 0.22);
+    }
+  }
+}

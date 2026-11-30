@@ -4,7 +4,7 @@
 
 Read this first. Everything below it is detail.
 
-**Status: Parts 1 to 4 are done (29 Nov 2026).** The repo is public on GitHub with CI, the placeholder app is live at https://luiscruz-portfolio-optimizer.streamlit.app/, and the data layer and the five methods with their metrics pass review (`docs/reviews/`). Open items that must be fixed before Part 6 are listed in `docs/STATUS.md`. Next: Part 5 (Frontier, cloud, target risk, narrative). The plan is `docs/PLAN.md`. Target: a working, deployed v1 by **30 Nov 2026**. If time runs short, ship the minimum cut defined in `docs/PLAN.md` section 9 rather than a broken full scope.
+**Status: Parts 1 to 6 are on `main` (30 Nov 2026).** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector and the comparison table; the data layer, the five methods, the frontier code and `docs/methodology.md` pass review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: Part 7 (tabs: Comparison with the frontier, Weights, Methodology). The plan is `docs/PLAN.md`. Target: a working, deployed v1 by **30 Nov 2026**. If time runs short, ship the minimum cut defined in `docs/PLAN.md` section 9 rather than a broken full scope.
 
 ## What this is
 
@@ -27,6 +27,8 @@ These documents are a guide. The orchestrator and the agents may adjust when the
 6. The owner's visual identity (`context/brand-identity.md`); no new colors.
 7. The owner's sign-off gates (Part 1 and Part 6).
 8. The disclosures in `docs/PLAN.md` section 7 are visible in the app (short form in the footer, full text in Methodology): educational only, no liability for use, past performance does not guarantee future results, and the rest.
+9. Git belongs to the orchestrator. Agents never run a git command that changes the working tree, the index, the history or the configuration: for example `add`, `commit`, `checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `rm`, `mv`, `apply`, `merge`, `rebase`, `pull`, `push`, `branch` or `tag`, and nothing through `gh` either. If a file needs restoring or undoing, by any means, the agent stops and tells the orchestrator. Any command that only reads is fine (`status`, `diff`, `log`, `show`, `ls-files`, `check-ignore` and the like); the reviewer needs it for the `context/` check.
+10. Commits and pushes. The orchestrator decides when to commit and push. Conditions every time: the `context/` check passes (nothing under `context/` tracked or staged) and no private paths or emails are in the files; nothing destructive without the owner's approval (no force push, no history rewrite, no deleting branches or runs). Work that has not passed review goes to a separate branch, never to `main`. `main` only receives reviewed work with lint and tests green, because it deploys to the public app; after each merge to `main` the app is rebooted on Streamlit Community Cloud (its file watcher is off). On a work branch, checkpoints are saved every 30 to 45 minutes or when an agent finishes a step, and red tests are fine there.
 
 ## The agent team (starting point; the orchestrator may adapt it)
 
@@ -40,13 +42,13 @@ The main session is the **orchestrator**: it assigns each part, runs the reviewe
 | devops | project setup, dependencies, CI, deploy to Streamlit Community Cloud, README | `.claude/agents/devops.md` |
 | reviewer | independent review; reports, never fixes | `.claude/agents/reviewer.md` |
 
-**Git belongs to the orchestrator.** Agents never run a git command that changes the working tree, the index, the history or the configuration: for example `add`, `commit`, `checkout`, `switch`, `restore`, `reset`, `stash`, `clean`, `rm`, `mv`, `apply`, `merge`, `rebase`, `pull`, `push`, `branch` or `tag`, and nothing through `gh` either. If a file needs restoring or undoing, by any means, the agent stops and tells the orchestrator. Any command that only reads is fine (`status`, `diff`, `log`, `show`, `ls-files`, `check-ignore` and the like); the reviewer needs it for the `context/` check.
+**Git belongs to the orchestrator** (hard lines 9 and 10): agents use read-only git only, and each agent file repeats the rule.
 
 **The loop for each part:** assign, build, log evidence in `docs/STATUS.md`, reviewer checks against the part's success criteria and writes `docs/reviews/part-N-*.md`, findings go back to the owner of the file, repeat until PASS.
 
 **Model per task (dynamic).** The orchestrator chooses the model for each task it assigns, not per agent: the strongest available for deciding, planning, judging, deep reviews and ambiguous or high-risk work (the math, confidentiality); a mid-tier model for building what the plan and contracts already specify; the lightest for mechanical tasks (renaming, moving, searching, running commands). Log the choice in `docs/STATUS.md` when it is not the obvious one. Usage limits are real; spend the strongest model where judgment matters.
 
-**Two review levels.** A *change review* for small fixes: only the changed files and what they affect, plus lint, tests and the app starting; heavy checks once and only if relevant. A *full review* when closing a part, before release, or when the orchestrator judges it necessary.
+**Two review levels.** A *change review* for small fixes: only the changed files and what they affect, plus lint, tests and the app starting; heavy checks once and only if relevant. A *full review* when closing a part, before release, or when the orchestrator judges it necessary. Any review of a change that touches what the screen shows includes a fixed step: start a fresh copy of the app and look at it in the browser, because the automated tests cannot see styling. If the reviewer has no browser, the orchestrator does this step before anything goes to `main`.
 
 No backend and no database in v1: the app stores nothing per user. Accounts and saved portfolios are v2 (FastAPI plus Next.js, like the owner's Prelegal project).
 
@@ -71,7 +73,7 @@ No backend and no database in v1: the app stores nothing per user. Accounts and 
 
 ## Design system
 
-Summary of `context/brand-identity.md` (full rules there; it wins if they disagree). Light mode. Violet `#820AD1` brand and actions, blue `#3A8DF2` fill and `#1F6FD4` text, aqua `#0BA376` data and `#08805D` text, ink `#1A1A24`, secondary `#6B6878`, background `#FBFAFC`, surface `#FFFFFF`, lines `#E4E1EC` / `#F0EEF5`, alert `#B45309` on `#FDF3E7`. Fonts: Space Grotesk for headings and key figures, Inter for text, tabular figures. Each method has one fixed color across every chart (`docs/CONTRACTS.md`). Modern and visual: rounded cards, clean axes, hover details. Never a default-looking chart or a static form. **Body paragraphs are justified** (the owner's preference: it reads as more orderly), with hyphenation on (`hyphens: auto`, page language declared) to avoid gaps; headings and short labels align left, center or right as the layout needs. **Exception: text in cards and other narrow columns (roughly under 45 characters per line) aligns left,** because justification leaves wide gaps there. In Streamlit, apply it through the app's CSS for markdown paragraphs.
+Summary of `context/brand-identity.md` (full rules there; it wins if they disagree). Light mode. Violet `#820AD1` brand and actions, blue `#3A8DF2` fill and `#1F6FD4` text, aqua `#0BA376` data and `#08805D` text, ink `#1A1A24`, secondary `#6B6878`, background `#FBFAFC`, surface `#FFFFFF`, lines `#E4E1EC` / `#F0EEF5`, alert `#B45309` on `#FDF3E7`. Fonts: Space Grotesk for headings and key figures, Inter for text, tabular figures. Each method has one fixed color across every chart (`docs/CONTRACTS.md`). Modern and visual: rounded cards, clean axes, hover details. Never a default-looking chart or a static form. **Body paragraphs are justified** (the owner's preference: it reads as more orderly), with hyphenation on (`hyphens: auto`, page language declared) to avoid gaps; headings and short labels align left, center or right as the layout needs. **Exception: text in cards and other narrow columns (roughly under 45 characters per line) aligns left,** because justification leaves wide gaps there. **On phone widths (below about 640 px) everything aligns left,** footer and method notes included; body paragraphs are justified on desktop widths only. In Streamlit, apply it through the app's CSS for markdown paragraphs.
 
 ## Coding standards
 
@@ -95,12 +97,14 @@ If something is missing (copy, a link, an image), use a marked placeholder (lore
 ```
 uv sync --group dev                                      # install with dev tools (plain `uv sync` = runtime only, as on the Cloud)
 uv run streamlit run app/Home.py                         # run the app
+uv run streamlit run app/Home.py --server.fileWatcherType auto   # run it for development: reload on file changes (off by default in the config)
 uv run pytest                                            # tests
 uv run ruff check                                        # lint
 uv run ruff format                                       # format (CI uses --check)
 uv export --no-dev --no-emit-project --no-hashes -o requirements.txt   # after changing dependencies
 uv run python scripts/refresh_snapshot.py                # refresh the saved prices of the example (writes only that file)
 uv run python scripts/refresh_risk_free.py               # refresh the saved T-bill rate (writes only that file)
+# Both refresh scripts are run by hand on the first Monday of each month (v1); the example and the rate slider use the saved files.
 ```
 
 ## Public repo hygiene

@@ -30,8 +30,10 @@ Each control has a "?" help with a plain-language explanation.
 
 **Main area: the workspace**
 1. The one-sentence answer.
-2. One card per method (5 cards): expected return, volatility, Sharpe, effective N, largest weight. Method color on each card.
-3. Tabs (modules):
+2. One visible line just above the results: "Educational tool. Not investment advice. Past performance does not guarantee future results."
+3. A method selector: a compact row of checkboxes, all five on by default, at least one always on. The selection filters the whole page (comparison table, frontier, weights, risk), so adding methods later does not crowd the layout.
+4. One comparison table instead of five cards (owner decision at the Part 6 gate): metrics as rows, methods as columns; the first column holds only the metric name; each method column header shows its color dot and name; numbers right-aligned with tabular figures. Rows: average return (the historical average, annualized; shown as "Average return" everywhere on screen), volatility, Sharpe, effective N, largest weight, and VaR and CVaR when shown. The best value in each row is highlighted subtly, respecting direction: lower is better for volatility, VaR, CVaR and largest weight; higher is better for average return and Sharpe; effective N gets no highlight. On phone width the metric column stays in place and the method columns scroll sideways. A small info icon before each metric name, and next to each method in the selector, shows a one-line definition on hover, on focus and on tap, closes on a tap elsewhere, is keyboard reachable and has an accessible label (this replaces a separate "What do these numbers mean?" block). Under the table, a small note: "Highlighted: the strongest value in each row among the methods shown." with a "Learn more" link to the Methodology tab. All metric and method labels and definitions live in one place, reused by the Risk and Methodology tabs.
+5. Tabs (modules):
    - **Comparison:** summary table; efficient frontier with the five method points, the Monte Carlo cloud and the capital market line (checkboxes next to the chart toggle each layer); **target-risk slider** that places the best portfolio for a chosen volatility and its mix with the risk-free asset on the CML (from the reference notebook).
    - **Weights:** grouped bars, one group per asset, one bar per method; toggle methods with checkboxes.
    - **Risk:** risk contribution per asset per method; correlation heatmap; concentration metrics.
@@ -39,7 +41,7 @@ Each control has a "?" help with a plain-language explanation.
    - **Inputs:** the annualized covariance matrix (table), the correlation matrix (heatmap) and the expected return of each asset; reflects the sample or Ledoit-Wolf choice.
    - **Data:** daily prices and returns for the selected dates, and a per-asset statistics table (mean, standard deviation, minimum, maximum, coefficient of variation, Sharpe). Download as CSV.
    - **Returns:** growth of 1 USD for each method over the period, labeled in-sample.
-   - **Methodology:** each method's formula (LaTeX), how the numbers are built (section 6b), assumptions, data source and exact dates, and the full disclosures (section 7).
+   - **Methodology:** one section per method (what it does, in plain words; the idea behind it; when it works well and its main weakness; the formula, inside a collapsed block), then the general methodology built from `docs/methodology.md` (data, period, how each number is built per section 6b, limitations, data source and exact dates) and the full disclosures (section 7). Each one-line definition on the page links to its section with "Learn more". For the minimum cut the one-line definitions are enough; the full tab follows in Part 7.
 
 **Footer:** educational disclaimer, data source ("Prices from Yahoo Finance via yfinance, unofficial"), link back to the owner's site.
 
@@ -99,7 +101,7 @@ Visible in a short form in the footer, in full in Methodology:
 |---|---|---|
 | Five methods with caps | v1 | Core |
 | 1/N cap warning | v1 | Cheap differentiator |
-| Cards, one-sentence answer | v1 | Core UX |
+| Comparison table with method selector (replaces the cards), one-sentence answer | v1 | Core UX |
 | Comparison tab with frontier, MC cloud, CML, target-risk slider | v1 | From the owner's notebook; visual |
 | Weights, Risk, Returns (in-sample), Methodology tabs | v1 | Core |
 | Presets and help icons | v1 | Non-expert users |
@@ -115,6 +117,14 @@ Visible in a short form in the footer, in full in Methodology:
 | Walk-forward backtest with costs | deferred (v1 only if time and done right) | Must avoid look-ahead |
 | US-dollar assets only, including USD-quoted crypto (e.g., BTC-USD) with a calendar note | v1 | Mixing currencies without conversion gives wrong returns and covariances |
 | Assets quoted in other currencies are rejected with a clear reason | v1 | Owner decision; message: "Only US-dollar assets in this version; other currencies are coming." |
+| Asset types: stocks, ETFs and USD crypto only; indices, futures, currency pairs and mutual funds are rejected with a clear reason | v1 | Owner decision at the Part 6 gate; the app compares investable assets |
+| Default cap follows the number of assets: the larger of 30% and 1/N plus 5 percentage points | v1 | Owner decision; a fixed 30% blocked selections of three assets or fewer |
+| Self-hosted fonts (v1 loads them from Google Fonts) | v2 | Owner decision; fine for v1 |
+| The example loads from the saved prices and the saved T-bill rate, with no Yahoo call on the first view; "Use the latest prices" fetches fresh ones | v1 | First load is a priority for the minimum cut |
+| Saved prices and rate refreshed by hand on the first Monday of each month | v1 | Owner decision |
+| Scheduled refresh job that opens a pull request (never commits to `main`) | v2 | Owner decision |
+| Mixed selections aligned to stock trading days; no asset removed because others trade on more days | v1 | Owner decision: dropping a visitor's stock is a defect |
+| Annualisation by asset type (365 only when every asset is crypto) | on hold | Waiting for the reviewer's numbers |
 | Mexican tickers (.MX), other currencies and Spanish | v2 | Needs currency and calendar handling |
 | Beta, Treynor, systematic vs unique risk, CAPM expected return | v2 | Needs a benchmark index (e.g., S&P 500) |
 | Audit report download in Excel and PDF | v2 | Owner request |
@@ -126,7 +136,7 @@ Visible in a short form in the footer, in full in Methodology:
 
 ## 9. Minimum cut for 30 Nov
 
-If time is short, ship: data with snapshot, the five methods with caps and tests, cards, one-sentence answer, Comparison tab (frontier with method points) and Weights tab, disclosures, deployed. Everything else follows in the next days.
+If time is short, ship: data with snapshot, the five methods with caps and tests, the comparison table with its method selector, one-sentence answer, Comparison tab (frontier with method points) and Weights tab, disclosures, deployed. Everything else follows in the next days.
 
 # Part B · Delivery plan
 
@@ -169,7 +179,7 @@ Tests: frontier points are feasible and monotone; target-risk portfolio volatili
 
 ## Part 6 · App: control panel, answer, cards
 - [ ] Sidebar per section 3, help icons, preset loaded by default
-- [ ] One-sentence answer and the five cards
+- [ ] One-sentence answer and the comparison table with its method selector (replaces the five cards)
 - [ ] Plotly theme in `app/charts/theme.py`
 Tests: Streamlit AppTest smoke test (app runs with the preset, changing a control recomputes).
 Success: owner approves the look and the flow. Gate.

@@ -1,0 +1,106 @@
+"""The comparison table: metrics as rows, the selected methods as columns.
+
+A plain HTML <table> rather than st.dataframe, which cannot show the colored dots in the
+headers, the brand's highlight or a sticky first column in this look.
+"""
+
+from html import escape
+
+from components.page import html, info_control, learn_more
+from labels import HIGHLIGHT_NOTE, HIGHLIGHT_SECTION, METRICS, TABLE_ROWS
+from optimizer.methods import METHODS
+
+NO_VALUE = "–"  # a method with no result
+
+
+def row_values(run, tail) -> dict[str, dict[str, float]]:
+    """{method key: {metric key: value}} for the methods that solved, as the package gave them."""
+    values = {}
+    for result in run.results:
+        var, cvar = tail[result.key]
+        values[result.key] = {
+            **{key: getattr(result, key) for key in METRICS if key not in ("var", "cvar")},
+            "var": var,
+            "cvar": cvar,
+        }
+    return values
+
+
+def highlighted(metric_key: str, cells: dict[str, float]) -> set[str]:
+    """Methods whose value is highlighted in this row.
+
+    The most favorable unrounded value (by the metric's direction) decides; every method that
+    shows the same text at the displayed precision is highlighted too, so a highlight never
+    contradicts the numbers on screen. No direction, or no values, means no highlight.
+    """
+    metric = METRICS[metric_key]
+    if metric.better is None or not cells:
+        return set()
+    pick = max if metric.better == "higher" else min
+    shown = metric.show(pick(cells.values()))
+    return {key for key, value in cells.items() if metric.show(value) == shown}
+
+
+def info(metric_key: str, opens_up: bool) -> str:
+    metric = METRICS[metric_key]
+    return info_control(
+        metric.label, metric.definition, f"po-def-{metric_key}", metric.section, opens_up
+    )
+
+
+def table(selected: list[str], values: dict[str, dict[str, float]]) -> str:
+    methods = [m for m in METHODS if m.key in selected]
+    head = '<th scope="col"><span class="po-sr">Metric</span></th>' + "".join(
+        f'<th scope="col" class="po-method--{m.key}"><span class="po-dot"></span>'
+        f"{escape(m.name)}</th>"
+        for m in methods
+    )
+    body = []
+    for row, metric_key in enumerate(TABLE_ROWS):
+        metric = METRICS[metric_key]
+        # Bubbles in the lower half open upward, so every one stays inside the table's frame.
+        label = info(metric_key, opens_up=row >= len(TABLE_ROWS) // 2 + 1) + escape(metric.label)
+        cells = {m.key: values[m.key][metric_key] for m in methods if m.key in values}
+        marked = highlighted(metric_key, cells)
+        tds = []
+        for m in methods:
+            if m.key not in cells:
+                tds.append(f'<td class="po-table__none" aria-label="No result">{NO_VALUE}</td>')
+            else:
+                css = ' class="po-hl"' if m.key in marked else ""
+                tds.append(f"<td{css}>{metric.show(cells[m.key])}</td>")
+        body.append(f'<tr><th scope="row">{label}</th>{"".join(tds)}</tr>')
+    return (
+        '<div class="po-table-wrap" role="region" aria-label="Comparison of the methods" '
+        'tabindex="0"><table class="po-table">'
+        '<caption class="po-sr">How the selected methods compare</caption>'
+        f"<thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table></div>"
+    )
+
+
+def method_note(method, text: str, failed: bool) -> str:
+    kind = " po-method-note--failure" if failed else ""
+    return (
+        f'<p class="po-method-note po-method--{method.key}{kind}">'
+        f'<span class="po-dot"></span><strong>{escape(method.name)}.</strong> '
+        f"{escape(text)}</p>"
+    )
+
+
+def render(run, tail, selected: list[str]) -> None:
+    """run is a RunResult, tail maps a method key to its (VaR, CVaR), selected the keys shown."""
+    values = row_values(run, tail)
+    by_key = {r.key: r for r in run.results}
+    notes = []
+    for method in METHODS:
+        if method.key not in selected:
+            continue
+        if method.key in run.failures:
+            notes.append(method_note(method, run.failures[method.key], failed=True))
+        elif by_key[method.key].note:
+            notes.append(method_note(method, by_key[method.key].note, failed=False))
+    html(
+        table(selected, values)
+        + f'<p class="po-table-note">{HIGHLIGHT_NOTE}{learn_more(HIGHLIGHT_SECTION)}</p>'
+        + (f'<div class="po-method-notes">{"".join(notes)}</div>' if notes else "")
+    )

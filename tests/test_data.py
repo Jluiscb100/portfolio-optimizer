@@ -1,16 +1,25 @@
 import ast
 import importlib.util
+import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
+import yfinance
 
 from optimizer import data
 from optimizer.data import MAX_MISSING_FRACTION, clean, get_prices
 
-REAL_QUOTE_CURRENCIES = data.quote_currencies
+REAL_QUOTE_INFO = data.quote_info
+
+
+def texts(notes):
+    return [n.text for n in notes]
+
+
 FIXTURE = Path(__file__).parent / "resources" / "prices_fixture.csv"
 START, END = date(2020, 1, 2), date(2020, 3, 31)
 
@@ -18,7 +27,9 @@ START, END = date(2020, 1, 2), date(2020, 3, 31)
 @pytest.fixture(autouse=True)
 def usd_everywhere(monkeypatch):
     """No network in tests: every ticker is quoted in US dollars unless a test says otherwise."""
-    monkeypatch.setattr(data, "quote_currencies", lambda tickers: dict.fromkeys(tickers, "USD"))
+    monkeypatch.setattr(
+        data, "quote_info", lambda tickers: dict.fromkeys(tickers, ("USD", "EQUITY"))
+    )
 
 
 @pytest.fixture
@@ -40,7 +51,7 @@ def test_data_module_does_not_import_streamlit():
 def test_clean_keeps_complete_data(fixture_prices):
     prices, dropped, notes = clean(fixture_prices, list(fixture_prices.columns), START)
     assert prices.shape == fixture_prices.shape
-    assert dropped == [] and notes == []
+    assert dropped == [] and texts(notes) == []
 
 
 def test_clean_drops_asset_without_full_history(fixture_prices):
@@ -49,7 +60,7 @@ def test_clean_drops_asset_without_full_history(fixture_prices):
     prices, dropped, notes = clean(raw, list(raw.columns), START)
     assert dropped == ["KO"]
     assert "KO" not in prices.columns
-    assert "no full history" in notes[0] and "KO" in notes[0]
+    assert "no full history" in texts(notes)[0] and "KO" in texts(notes)[0]
     assert len(prices) == len(raw)
 
 
@@ -59,7 +70,7 @@ def test_clean_drops_asset_with_too_much_missing_data(fixture_prices):
     raw.iloc[10 : 10 + n_missing, raw.columns.get_loc("JNJ")] = np.nan
     prices, dropped, notes = clean(raw, list(raw.columns), START)
     assert dropped == ["JNJ"]
-    assert "JNJ removed: no price on 9.7% of the dates when most of the other" in notes[0]
+    assert texts(notes)[0] == "JNJ removed: no price on 9.7% of the trading days (limit 5%)."
 
 
 def test_clean_removes_dates_with_small_gaps_and_reports_them(fixture_prices):
@@ -68,13 +79,13 @@ def test_clean_removes_dates_with_small_gaps_and_reports_them(fixture_prices):
     prices, dropped, notes = clean(raw, list(raw.columns), START)
     assert dropped == []
     assert len(prices) == len(raw) - 1
-    assert "1 dates removed" in notes[0] and "AAPL (1)" in notes[0]
+    assert "1 date removed" in texts(notes)[0] and "AAPL (1)" in texts(notes)[0]
 
 
 def test_clean_unknown_ticker_is_dropped(fixture_prices):
     prices, dropped, notes = clean(fixture_prices, ["AAPL", "NOPE"], START)
     assert dropped == ["NOPE"]
-    assert "no prices returned" in notes[0]
+    assert "no prices returned" in texts(notes)[0]
 
 
 def test_snapshot_load_respects_dates():
@@ -94,7 +105,7 @@ def test_fallback_to_snapshot_when_download_fails(monkeypatch):
     assert list(result.prices.columns) == ["AAPL", "MSFT"]
     assert result.start == date(2020, 1, 2) and result.end == date(2020, 3, 31)
     assert result.dropped == []
-    assert "saved data" in result.notes[0] and "Error" not in result.notes[0]
+    assert "saved data" in texts(result.notes)[0] and "Error" not in texts(result.notes)[0]
 
 
 def test_fallback_when_yahoo_returns_nothing(monkeypatch):
@@ -107,14 +118,17 @@ def test_yahoo_path_uses_download_result(monkeypatch, fixture_prices):
     result = get_prices(list(fixture_prices.columns), START, END)
     assert result.source == "yahoo"
     assert result.prices.shape == fixture_prices.shape
-    assert result.notes == []
+    assert texts(result.notes) == []
 
 
 def test_snapshot_ticker_missing_is_dropped_with_note(monkeypatch):
     monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
     result = get_prices(["AAPL", "TSLA"], START, END, snapshot_path=FIXTURE)
     assert result.dropped == ["TSLA"]
-    assert "TSLA removed: the saved data only covers the example portfolio." in result.notes
+    assert "TSLA removed: the saved data only covers the example portfolio." in texts(result.notes)
+
+
+CRYPTO = ("BTC-USD", "ETH-USD")
 
 
 def mixed_calendar_frame():
@@ -127,24 +141,21 @@ def mixed_calendar_frame():
 
 def test_f1_other_calendar_does_not_remove_good_tickers():
     raw = mixed_calendar_frame()
-    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1))
+    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)
     assert dropped == []
     assert list(prices.columns) == ["AAPL", "MSFT", "BTC-USD"]
     assert (prices.index.day_of_week < 5).all()
-    weekend = int((raw.index.day_of_week >= 5).sum())
-    assert notes == [
-        f"{weekend} dates left out because at least half of the selected assets did not "
-        "trade on them (prices existed for: BTC-USD)."
-    ]
+    assert texts(notes) == [data.TEXT_CRYPTO]  # crypto weekends are not "left out" dates
 
 
 def test_f1_dropped_ticker_does_not_remove_dates():
     raw = mixed_calendar_frame()
     raw["JP"] = raw["AAPL"]
     raw.iloc[::4, raw.columns.get_loc("JP")] = np.nan  # 25% missing, dropped
-    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1))
+    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)
     assert dropped == ["JP"]
-    assert "JP removed" in notes[0] and "JP" not in notes[1] and len(notes) == 2
+    assert "JP removed" in texts(notes)[0] and "JP" not in texts(notes)[1] and len(notes) == 2
+    assert texts(notes)[1] == data.TEXT_CRYPTO
     assert len(prices) == int((raw.index.day_of_week < 5).sum())
 
 
@@ -153,7 +164,7 @@ def test_f1_removed_dates_name_the_ticker(fixture_prices):
     raw.iloc[[5, 6, 7], raw.columns.get_loc("KO")] = np.nan  # under the limit
     prices, dropped, notes = clean(raw, list(raw.columns), START)
     assert dropped == [] and len(prices) == len(raw) - 3
-    assert notes == ["3 dates removed because a price was missing for: KO (3)."]
+    assert texts(notes) == ["3 dates removed because a price was missing for: KO (3)."]
 
 
 def test_f2_tickers_are_normalized(monkeypatch, fixture_prices):
@@ -189,14 +200,14 @@ def test_f3_partial_answer_is_not_an_outage(monkeypatch, fixture_prices):
     result = get_prices(["AAPL", "ZZZZ"], START, END, snapshot_path=FIXTURE)
     assert result.source == "yahoo"
     assert result.dropped == ["ZZZZ"]
-    assert result.notes == ["ZZZZ removed: no prices returned."]
+    assert texts(result.notes) == ["ZZZZ removed: no prices returned."]
 
 
 def test_f3_snapshot_start_note(monkeypatch):
     monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
     result = get_prices(["AAPL"], date(2019, 1, 1), END, snapshot_path=FIXTURE)
     assert result.source == "snapshot" and result.prices.shape == (0, 0)
-    assert "The saved data starts on 2020-01-02, after the requested start." in result.notes
+    assert "The saved data starts on 2020-01-02, after the requested start." in texts(result.notes)
 
 
 def test_f4_empty_result_shape_when_all_dropped_but_dates_exist(monkeypatch):
@@ -205,7 +216,7 @@ def test_f4_empty_result_shape_when_all_dropped_but_dates_exist(monkeypatch):
     assert result.prices.shape == (0, 0)
     assert (result.start, result.end) == (date(2019, 1, 1), END)
     assert result.dropped == ["AAPL", "MSFT"]
-    assert "No ticker has usable prices for these dates." in result.notes
+    assert "No ticker has usable prices for these dates." in texts(result.notes)
 
 
 def test_f9_f8_yahoo_and_snapshot_paths_match(monkeypatch, fixture_prices):
@@ -226,7 +237,7 @@ def test_f9_f8_yahoo_and_snapshot_paths_match(monkeypatch, fixture_prices):
 def test_data_ends_note(monkeypatch, fixture_prices):
     monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices)
     result = get_prices(["AAPL"], START, date(2020, 4, 30))
-    assert result.notes == ["Data ends on 2020-03-31, before the requested end 2020-04-30."]
+    assert texts(result.notes) == ["Data ends on 2020-03-31, before the requested end 2020-04-30."]
 
 
 def test_download_yahoo_passes_inclusive_end(monkeypatch):
@@ -236,7 +247,7 @@ def test_download_yahoo_passes_inclusive_end(monkeypatch):
         calls.update(kwargs)
         return pd.DataFrame({("Close", "AAPL"): [1.0]})
 
-    monkeypatch.setattr(data.yf, "download", fake_download)
+    monkeypatch.setattr(yfinance, "download", fake_download)
     data.download_yahoo(["AAPL"], START, END)
     assert calls["end"] == "2020-04-01" and calls["auto_adjust"] is True
 
@@ -261,7 +272,7 @@ def test_boundary_five_percent_missing():
     _, dropped, _ = clean(_three(missing=5), ["A", "B", "C"], date(2020, 1, 1))
     assert dropped == []
     _, dropped, notes = clean(_three(missing=6), ["A", "B", "C"], date(2020, 1, 1))
-    assert dropped == ["A"] and "6.0%" in notes[0]
+    assert dropped == ["A"] and "6.0%" in texts(notes)[0]
 
 
 def test_boundary_seven_days_of_start_tolerance():
@@ -280,15 +291,14 @@ def test_tz_aware_index_is_made_naive_midnight(monkeypatch, fixture_prices):
     assert result.prices.index[0] == pd.Timestamp("2020-01-02")
 
 
-def test_n2_one_stock_among_crypto_gets_a_truthful_note():
+def test_n2_one_stock_among_crypto_keeps_all_on_the_stock_calendar():
     raw = mixed_calendar_frame()
     raw["ETH-USD"] = 100.0
-    prices, dropped, notes = clean(
-        raw[["AAPL", "BTC-USD", "ETH-USD"]], ["AAPL", "BTC-USD", "ETH-USD"], date(2020, 1, 1)
-    )
-    assert dropped == ["AAPL"]
-    assert "AAPL removed: no price on" in notes[0] and "when most of the other" in notes[0]
-    assert "prices missing" not in notes[0]
+    raw = raw[["AAPL", "BTC-USD", "ETH-USD"]]
+    prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)
+    assert dropped == [] and list(prices.columns) == ["AAPL", "BTC-USD", "ETH-USD"]
+    assert (prices.index.day_of_week < 5).all()
+    assert texts(notes) == [data.TEXT_CRYPTO]
 
 
 def test_n3_dates_outside_the_calendar_are_counted_and_named():
@@ -299,8 +309,8 @@ def test_n3_dates_outside_the_calendar_are_counted_and_named():
     prices, dropped, notes = clean(raw, ["US", "JP"], date(2020, 1, 1))
     assert dropped == []
     assert len(prices) == 30
-    assert notes == [
-        "20 dates left out because at least half of the selected assets did not trade on them "
+    assert texts(notes) == [
+        "20 dates left out: half or more of your stocks and ETFs had no price on them "
         "(prices existed for: US, JP)."
     ]
 
@@ -310,7 +320,7 @@ def test_n4_nothing_requested_in_saved_data_is_not_presented_as_saved_results(mo
     result = get_prices(["ZZZZQQ"], START, END, snapshot_path=FIXTURE)
     assert result.source == "yahoo" and result.prices.shape == (0, 0)
     assert result.dropped == ["ZZZZQQ"]
-    assert result.notes == [
+    assert texts(result.notes) == [
         "Yahoo Finance returned no prices for these tickers. Check the symbols or try again later.",
         "ZZZZQQ removed: no prices returned.",
     ]
@@ -320,7 +330,7 @@ def test_n6_snapshot_path_orders_dropped_and_notes(monkeypatch):
     monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
     result = get_prices(["ZZZ", "AAPL", "YYY"], START, END, snapshot_path=FIXTURE)
     assert result.dropped == ["ZZZ", "YYY"]
-    assert result.notes == [
+    assert texts(result.notes) == [
         "Yahoo Finance did not return prices, so these results come from the saved data.",
         "ZZZ removed: the saved data only covers the example portfolio.",
         "YYY removed: the saved data only covers the example portfolio.",
@@ -343,15 +353,19 @@ def test_r4_window_after_the_saved_data_says_so(monkeypatch):
     monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
     result = get_prices(["AAPL"], date(2021, 1, 1), date(2021, 6, 30), snapshot_path=FIXTURE)
     assert result.prices.shape == (0, 0)
-    assert "The saved data ends on 2020-03-31, before the requested start." in result.notes
+    assert "The saved data ends on 2020-03-31, before the requested start." in texts(result.notes)
 
 
 NOT_USD = "removed: only US-dollar assets in this version; other currencies are coming."
 
 
-def set_currencies(monkeypatch, table):
+def set_currencies(monkeypatch, table, types=None):
+    """Replace the lookup: currency from `table` (default USD), type from `types` (EQUITY)."""
+    types = types or {}
     monkeypatch.setattr(
-        data, "quote_currencies", lambda tickers: {t: table.get(t, "USD") for t in tickers}
+        data,
+        "quote_info",
+        lambda tickers: {t: (table.get(t, "USD"), types.get(t, "EQUITY")) for t in tickers},
     )
 
 
@@ -367,7 +381,7 @@ def test_currency_non_usd_is_rejected_and_never_downloaded(monkeypatch, fixture_
     result = get_prices(["aapl", "ko", "msft"], START, END)
     assert asked == [["AAPL", "MSFT"]]  # normalized first, rejected one not downloaded
     assert result.dropped == ["KO"]
-    assert result.notes == [f"KO {NOT_USD}"]
+    assert texts(result.notes) == [f"KO {NOT_USD}"]
     assert list(result.prices.columns) == ["AAPL", "MSFT"]
 
 
@@ -376,11 +390,11 @@ def test_currency_usd_crypto_and_adr_are_kept(monkeypatch, fixture_prices):
     monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[["AAPL"]])
     result = get_prices(["AAPL"], START, END)
     assert result.dropped == []
-    assert data.REJECT_REASON not in " ".join(result.notes)
+    assert data.REJECT_REASON not in " ".join(texts(result.notes))
 
 
 def test_currency_lookup_failure_does_not_reject(monkeypatch, fixture_prices):
-    monkeypatch.setattr(data, "quote_currencies", lambda tickers: dict.fromkeys(tickers))
+    monkeypatch.setattr(data, "quote_info", lambda tickers: dict.fromkeys(tickers, (None, None)))
     monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices)
     result = get_prices(list(fixture_prices.columns), START, END)
     assert result.dropped == [] and result.prices.shape == fixture_prices.shape
@@ -392,7 +406,7 @@ def test_currency_rejected_ticker_does_not_change_the_others(monkeypatch, fixtur
     result = get_prices(["AAPL", "MSFT", "KO", "JNJ"], START, END)
     expected = pd.read_csv(FIXTURE, index_col=0, parse_dates=True)
     assert len(result.prices) == len(expected)  # the rejected asset did not vote on dates
-    assert result.dropped == ["JNJ"] and len(result.notes) == 1
+    assert result.dropped == ["JNJ"] and len(texts(result.notes)) == 1
 
 
 def test_currency_all_rejected_gives_the_empty_result(monkeypatch):
@@ -406,7 +420,7 @@ def test_currency_all_rejected_gives_the_empty_result(monkeypatch):
     assert result.prices.shape == (0, 0)
     assert (result.start, result.end) == (START, END)
     assert result.dropped == ["7203.T", "SAP.DE"]
-    assert result.notes == [f"7203.T {NOT_USD}", f"SAP.DE {NOT_USD}"]  # no extra summary
+    assert texts(result.notes) == [f"7203.T {NOT_USD}", f"SAP.DE {NOT_USD}"]  # no extra summary
 
 
 def test_currency_rejection_notes_come_before_snapshot_notes(monkeypatch):
@@ -414,19 +428,27 @@ def test_currency_rejection_notes_come_before_snapshot_notes(monkeypatch):
     monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
     result = get_prices(["AAPL", "7203.T"], START, END, snapshot_path=FIXTURE)
     assert result.source == "snapshot" and result.dropped == ["7203.T"]
-    assert result.notes[0] == f"7203.T {NOT_USD}"
+    assert texts(result.notes)[0] == f"7203.T {NOT_USD}"
 
 
-def test_quote_currencies_reads_currency_and_failure_gives_none(monkeypatch):
+def test_quote_info_reads_currency_and_type_and_failure_gives_none(monkeypatch):
     class FakeTicker:
         def __init__(self, ticker):
             if ticker == "BAD":
                 raise ConnectionError("down")
-            self.fast_info = {"currency": "JPY" if ticker == "7203.T" else "USD"}
+            self.fast_info = {
+                "currency": "JPY" if ticker == "7203.T" else "USD",
+                "quoteType": "ETF" if ticker == "SPY" else "EQUITY",
+            }
 
-    monkeypatch.setattr(data.yf, "Ticker", FakeTicker)
-    result = REAL_QUOTE_CURRENCIES(["AAPL", "7203.T", "BAD"])
-    assert result == {"AAPL": "USD", "7203.T": "JPY", "BAD": None}
+    monkeypatch.setattr(yfinance, "Ticker", FakeTicker)
+    result = REAL_QUOTE_INFO(["AAPL", "7203.T", "SPY", "BAD"])
+    assert result == {
+        "AAPL": ("USD", "EQUITY"),
+        "7203.T": ("JPY", "EQUITY"),
+        "SPY": ("USD", "ETF"),
+        "BAD": (None, None),
+    }
 
 
 def test_u1_unconfirmed_currency_note_only_for_kept_tickers(monkeypatch, fixture_prices):
@@ -436,7 +458,7 @@ def test_u1_unconfirmed_currency_note_only_for_kept_tickers(monkeypatch, fixture
     )
     result = get_prices(["AAPL", "MSFT", "ZZZZ"], START, END)
     assert result.dropped == ["ZZZZ"]
-    assert result.notes == [
+    assert texts(result.notes) == [
         "ZZZZ removed: no prices returned.",
         "Could not confirm that AAPL is quoted in US dollars.",
     ]
@@ -448,7 +470,7 @@ def test_u1_no_note_when_lookup_works_or_on_snapshot_path(monkeypatch, fixture_p
     set_currencies(monkeypatch, {"AAPL": None})
     monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
     result = get_prices(["AAPL"], START, END, snapshot_path=FIXTURE)
-    assert result.source == "snapshot" and not any("confirm" in n for n in result.notes)
+    assert result.source == "snapshot" and not any("confirm" in n for n in texts(result.notes))
 
 
 def test_u3_blank_and_lowercase_currency(monkeypatch, fixture_prices):
@@ -456,7 +478,10 @@ def test_u3_blank_and_lowercase_currency(monkeypatch, fixture_prices):
     monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[tickers])
     result = get_prices(["AAPL", "MSFT", "KO"], START, END)
     assert result.dropped == ["KO"]
-    assert result.notes == [f"KO {NOT_USD}", "Could not confirm that AAPL is quoted in US dollars."]
+    assert texts(result.notes) == [
+        f"KO {NOT_USD}",
+        "Could not confirm that AAPL is quoted in US dollars.",
+    ]
 
 
 def test_u2_dropped_is_in_request_order(monkeypatch, fixture_prices):
@@ -480,21 +505,21 @@ def rf_file(tmp_path):
 
 
 def test_rf_yahoo_percent_converted_to_decimal(monkeypatch, rf_file):
-    monkeypatch.setattr(data.yf, "download", lambda *a, **k: irx_frame([4.1, 4.153]))
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: irx_frame([4.1, 4.153]))
     rf = data.risk_free_default(rf_file)
     assert rf.rate == pytest.approx(0.04153)
     assert rf.as_of == date(2026, 11, 17) and rf.source == "yahoo"
 
 
 def test_rf_nan_last_row_uses_previous_value(monkeypatch, rf_file):
-    monkeypatch.setattr(data.yf, "download", lambda *a, **k: irx_frame([4.1, np.nan]))
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: irx_frame([4.1, np.nan]))
     rf = data.risk_free_default(rf_file)
     assert rf.rate == pytest.approx(0.041) and rf.as_of == date(2026, 11, 16)
 
 
 @pytest.mark.parametrize("frame", [pd.DataFrame(), irx_frame([np.nan, np.nan]), irx_frame([-50.0])])
 def test_rf_unusable_download_falls_back_to_saved_value(monkeypatch, rf_file, frame):
-    monkeypatch.setattr(data.yf, "download", lambda *a, **k: frame)
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: frame)
     rf = data.risk_free_default(rf_file)
     assert (rf.rate, rf.as_of, rf.source) == (0.04, date(2026, 1, 2), "snapshot")
 
@@ -503,7 +528,7 @@ def test_rf_download_error_falls_back(monkeypatch, rf_file):
     def boom(*a, **k):
         raise ConnectionError("down")
 
-    monkeypatch.setattr(data.yf, "download", boom)
+    monkeypatch.setattr(yfinance, "download", boom)
     assert data.risk_free_default(rf_file).source == "snapshot"
 
 
@@ -520,32 +545,547 @@ def load_script(name):
     return module
 
 
-def test_refresh_scripts_write_only_their_own_file(monkeypatch, tmp_path):
-    prices_file, rate_file = tmp_path / "preset_prices.csv", tmp_path / "risk_free.csv"
-    prices_script, rate_script = load_script("refresh_snapshot"), load_script("refresh_risk_free")
+@pytest.fixture
+def scripts_in_tmp(monkeypatch, tmp_path):
+    """Load both scripts with their default paths pointing into a temp dir, never data/snapshots.
 
-    monkeypatch.setattr(data.yf, "download", lambda *a, **k: irx_frame([4.1, 4.153]))
-    rate_script.refresh(rate_file)
-    assert rate_file.read_text() == "date,rate\n2026-11-17,0.04153\n"
-    assert not prices_file.exists()
+    Also checks at the end that the repo's real data files are byte-for-byte unchanged.
+    """
+    real = [data.SNAPSHOT_PATH, data.RISK_FREE_PATH]
+    before = [p.read_bytes() for p in real]
+    defaults = tmp_path / "defaults"
+    explicit = tmp_path / "explicit"
+    for d in (defaults, explicit):
+        d.mkdir()
+    monkeypatch.setattr(data, "SNAPSHOT_PATH", defaults / "preset_prices.csv")
+    monkeypatch.setattr(data, "RISK_FREE_PATH", defaults / "risk_free.csv")
+    scripts = load_script("refresh_snapshot"), load_script("refresh_risk_free")
+    yield scripts, defaults, explicit
+    assert [p.read_bytes() for p in real] == before
 
-    rate_file.unlink()
+
+def test_refresh_scripts_write_only_their_own_file(monkeypatch, scripts_in_tmp):
+    (prices_script, rate_script), defaults, explicit = scripts_in_tmp
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: irx_frame([4.1, 4.153]))
+    rate_script.refresh(explicit / "risk_free.csv")
+    assert (explicit / "risk_free.csv").read_text() == "date,rate\n2026-11-17,0.04153\n"
+    assert sorted(p.name for p in explicit.iterdir()) == ["risk_free.csv"]
+    assert list(defaults.iterdir()) == []  # no write at any default path
+
+    (explicit / "risk_free.csv").unlink()
     idx = pd.bdate_range("2016-12-01", periods=2500)
     frame = pd.DataFrame(100.0, index=idx, columns=data.DEFAULT_PRESET)
     monkeypatch.setattr(prices_script, "download_yahoo", lambda *a: frame)
-    prices_script.refresh(prices_file)
-    assert prices_file.exists() and not rate_file.exists()
+    prices_script.refresh(explicit / "preset_prices.csv")
+    assert sorted(p.name for p in explicit.iterdir()) == ["preset_prices.csv"]
+    assert list(defaults.iterdir()) == []
 
 
-def test_refresh_scripts_keep_the_file_on_bad_data(monkeypatch, tmp_path):
+def test_refresh_scripts_keep_the_file_on_bad_data(monkeypatch, scripts_in_tmp):
+    (prices_script, rate_script), _, tmp_path = scripts_in_tmp
     rate_file, prices_file = tmp_path / "risk_free.csv", tmp_path / "preset_prices.csv"
     rate_file.write_text("old")
     prices_file.write_text("old")
-    monkeypatch.setattr(data.yf, "download", lambda *a, **k: pd.DataFrame())
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: pd.DataFrame())
     with pytest.raises(KeyError):
-        load_script("refresh_risk_free").refresh(rate_file)
-    prices_script = load_script("refresh_snapshot")
+        rate_script.refresh(rate_file)
     monkeypatch.setattr(prices_script, "download_yahoo", lambda *a: pd.DataFrame())
     with pytest.raises(SystemExit):
         prices_script.refresh(prices_file)
     assert rate_file.read_text() == "old" and prices_file.read_text() == "old"
+
+
+def test_t3_corrupted_saved_rate_raises(monkeypatch, tmp_path):
+    path = tmp_path / "risk_free.csv"
+    path.write_text("date,rate" + chr(10) + "2026-01-02,4.15" + chr(10))
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: pd.DataFrame())
+    with pytest.raises(ValueError):
+        data.risk_free_default(path)
+
+
+def test_singular_and_plural_in_date_counts():
+    assert data._dates(1) == "1 date" and data._dates(2) == "2 dates"
+    idx = pd.bdate_range("2020-01-01", periods=10)
+    raw = pd.DataFrame(100.0, index=idx, columns=["A", "B"])
+    raw.iloc[3, 0] = np.nan
+    _, _, notes = clean(raw, ["A", "B"], date(2020, 1, 1))
+    assert texts(notes) == [
+        "1 date left out: half or more of your stocks and ETFs had no price on it "
+        "(prices existed for: B)."
+    ]
+
+
+def every_note(monkeypatch, fixture_prices):
+    """Notes produced by every path of the data layer, in a fixed order, as (case, [Note])."""
+    cases = []
+
+    def run(case, tickers, start=START, end=END, **kw):
+        cases.append((case, get_prices(tickers, start, end, snapshot_path=FIXTURE, **kw).notes))
+
+    outage = lambda *a: pd.DataFrame()  # noqa: E731
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices)
+    run("ends early", ["AAPL"], end=date(2020, 4, 30))
+    run("no tickers", [])
+    set_currencies(monkeypatch, {"AAPL": None, "KO": "EUR"})
+    run("currency", ["AAPL", "KO", "ZZZZ"])
+    set_currencies(monkeypatch, {}, {"KO": "INDEX"})
+    run("type", ["AAPL", "KO"])
+    both = {"AAPL": (None, None), "KO": ("USD", None), "MSFT": (None, "ETF")}
+    monkeypatch.setattr(data, "quote_info", lambda ts: {t: both[t] for t in ts})
+    run("unconfirmed type", ["AAPL", "KO", "MSFT"])
+    set_currencies(monkeypatch, {})
+    monkeypatch.setattr(data, "download_yahoo", outage)
+    run("outage, unknown ticker, saved starts late", ["AAPL", "TSLA"], start=date(2019, 12, 1))
+    run("outage, window after saved", ["AAPL"], start=date(2021, 1, 1), end=date(2021, 6, 30))
+    run("nothing in saved data", ["ZZZZ"])
+    set_currencies(monkeypatch, {"KO": "EUR"})
+    run("all rejected", ["KO"])
+    raw = mixed_calendar_frame()
+    raw["ETH-USD"] = 100.0
+    raw["KO"] = raw["AAPL"]  # a third stock, so the gap in AAPL is a real gap
+    raw.iloc[30, 0] = np.nan
+    cases.append(("clean", clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)[2]))
+    cases.append(("clean, missing", clean(_three(missing=6), ["A", "B", "C"], date(2020, 1, 1))[2]))
+    late = pd.DataFrame(100.0, index=pd.bdate_range("2020-01-01", periods=50), columns=["US", "JP"])
+    late.loc[late.index[20:30], "JP"] = np.nan
+    late.loc[late.index[40:], "US"] = np.nan
+    cases.append(("clean, late", clean(late, ["US", "JP"], date(2020, 1, 1))[2]))
+    return cases
+
+
+def test_every_note_has_an_allowed_kind_and_text(monkeypatch, fixture_prices):
+    cases = every_note(monkeypatch, fixture_prices)
+    kinds = set()
+    for case, notes in cases:
+        assert notes, case
+        for note in notes:
+            assert note.kind in (data.INFO, data.WARNING), (case, note)
+            assert note.text.strip(), case
+            kinds.add(note.kind)
+    assert kinds == {"info", "warning"}
+
+
+def test_kind_comes_from_the_reason_not_the_wording(monkeypatch, fixture_prices):
+    baseline = [
+        (c, [n.kind for n in notes]) for c, notes in every_note(monkeypatch, fixture_prices)
+    ]
+    names = [
+        n
+        for n, v in vars(data).items()
+        if isinstance(v, str)
+        and (
+            n.startswith(("TEXT_", "REASON_"))
+            or n in ("REMOVED", "REJECT_REASON", "REJECT_TYPE_REASON")
+        )
+    ]
+    assert len(names) >= 15
+    for n in names:
+        monkeypatch.setattr(data, n, "REWORDED " + getattr(data, n))
+    reworded = every_note(monkeypatch, fixture_prices)
+    assert [(c, [n.kind for n in notes]) for c, notes in reworded] == baseline
+    assert all(
+        n.text.startswith("REWORDED") or "REWORDED" in n.text for _, ns in reworded for n in ns
+    )
+    saved_case = dict(reworded)["outage, unknown ticker, saved starts late"]
+    assert any(
+        "TSLA removed" in n.text and "REWORDED the saved data only" in n.text for n in saved_case
+    )
+
+
+def test_kinds_by_meaning(monkeypatch, fixture_prices):
+    cases = dict(every_note(monkeypatch, fixture_prices))
+    kind = lambda case, fragment: [  # noqa: E731
+        n.kind for n in cases[case] if fragment in n.text
+    ]
+    assert kind("clean", "removed because") == ["info"]
+    assert kind("clean", data.TEXT_CRYPTO) == ["info"]
+    assert kind("clean, late", "left out") == ["info"]
+    assert set(kind("clean, missing", "removed: ")) == {"warning"}
+    assert kind("ends early", "Data ends") == ["warning"]
+    assert kind("currency", "Could not confirm") == ["warning"]
+    assert kind("type", "removed") == ["warning"]
+    assert kind("unconfirmed type", "Could not confirm") == ["warning"] * 3
+    assert kind("no tickers", "No tickers") == ["warning"]
+    assert kind("nothing in saved data", "returned no prices") == ["warning"]
+
+
+NOT_ASSET = "removed: " + data.REJECT_TYPE_REASON
+
+
+def prices_stub(monkeypatch, fixture_prices):
+    monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[tickers])
+
+
+@pytest.mark.parametrize("quote_type", ["INDEX", "FUTURE", "CURRENCY", "MUTUALFUND", "OPTION"])
+def test_type_rejected_types(monkeypatch, fixture_prices, quote_type):
+    set_currencies(monkeypatch, {}, {"KO": quote_type})
+    prices_stub(monkeypatch, fixture_prices)
+    result = get_prices(["AAPL", "KO"], START, END)
+    assert result.dropped == ["KO"] and texts(result.notes) == [f"KO {NOT_ASSET}"]
+    assert result.notes[0].kind == data.WARNING
+    assert list(result.prices.columns) == ["AAPL"]
+
+
+@pytest.mark.parametrize("quote_type", ["EQUITY", "ETF", "CRYPTOCURRENCY", " etf "])
+def test_type_accepted_types(monkeypatch, fixture_prices, quote_type):
+    set_currencies(monkeypatch, {}, {"KO": quote_type})
+    prices_stub(monkeypatch, fixture_prices)
+    result = get_prices(["AAPL", "KO"], START, END)
+    assert result.dropped == []
+    assert texts(result.notes) == ([data.TEXT_CRYPTO] if "CRYPTO" in quote_type else [])
+
+
+def test_type_unknown_is_kept_with_a_note(monkeypatch, fixture_prices):
+    info = {"AAPL": (None, "ETF"), "KO": ("USD", None), "JNJ": (None, None)}
+    monkeypatch.setattr(data, "quote_info", lambda tickers: {t: info[t] for t in tickers})
+    prices_stub(monkeypatch, fixture_prices)
+    result = get_prices(["AAPL", "KO", "JNJ"], START, END)
+    assert result.dropped == []
+    assert texts(result.notes) == [
+        "Could not confirm that AAPL is quoted in US dollars.",
+        "Could not confirm that KO is a stock, an ETF or crypto.",
+        "Could not confirm that JNJ is a stock, an ETF or crypto quoted in US dollars.",
+    ]
+    assert all(n.kind == data.WARNING for n in result.notes)
+
+
+def test_type_and_currency_both_failing_gives_one_note(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"KO": "JPY"}, {"KO": "INDEX"})
+    prices_stub(monkeypatch, fixture_prices)
+    result = get_prices(["AAPL", "KO"], START, END)
+    assert texts(result.notes) == [f"KO {NOT_ASSET}"]
+
+
+def test_type_rejected_does_not_change_the_others_or_download(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {}, {"JNJ": "FUTURE"})
+    asked = []
+
+    def fake(tickers, *a):
+        asked.append(tickers)
+        return fixture_prices[tickers]
+
+    monkeypatch.setattr(data, "download_yahoo", fake)
+    result = get_prices(["AAPL", "MSFT", "JNJ"], START, END)
+    assert asked == [["AAPL", "MSFT"]] and len(result.prices) == len(fixture_prices)
+
+
+def test_type_all_rejected_gives_the_empty_result(monkeypatch):
+    set_currencies(monkeypatch, {}, {"^GSPC": "INDEX", "GC=F": "FUTURE"})
+
+    def no_download(*a):
+        raise AssertionError("nothing should be downloaded")
+
+    monkeypatch.setattr(data, "download_yahoo", no_download)
+    result = get_prices(["^gspc", "GC=F"], START, END)
+    assert result.prices.shape == (0, 0) and (result.start, result.end) == (START, END)
+    assert result.dropped == ["^GSPC", "GC=F"]
+    assert texts(result.notes) == [f"^GSPC {NOT_ASSET}", f"GC=F {NOT_ASSET}"]
+
+
+def test_type_unconfirmed_note_not_on_snapshot_path(monkeypatch):
+    monkeypatch.setattr(data, "quote_info", lambda tickers: dict.fromkeys(tickers, (None, None)))
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL"], START, END, snapshot_path=FIXTURE)
+    assert result.source == "snapshot" and not any("confirm" in n for n in texts(result.notes))
+
+
+# saved_prices and saved_risk_free: the saved example, never a Yahoo call
+
+EXAMPLE = data.DEFAULT_PRESET
+
+
+def no_yahoo(monkeypatch):
+    """Count every use of yfinance's download and Ticker; the count must stay at zero."""
+    calls = []
+    for name in ("download", "Ticker"):
+        monkeypatch.setattr(yfinance, name, lambda *a, _n=name, **k: calls.append(_n))
+    return calls
+
+
+@pytest.mark.parametrize("years", [3, 5, 10])
+def test_saved_prices_equal_the_snapshot_path_of_get_prices(monkeypatch, years):
+    calls = no_yahoo(monkeypatch)
+    saved = data.saved_prices(EXAMPLE, years)
+    end = saved.end
+    start = (pd.Timestamp(end) - pd.DateOffset(years=years)).date()
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    via_get = get_prices(EXAMPLE, start, end)
+    pd.testing.assert_frame_equal(saved.prices, via_get.prices)
+    assert saved.source == via_get.source == "snapshot"
+    assert (saved.start, saved.end) == (via_get.start, via_get.end)
+    assert saved.dropped == [] and saved.notes == []
+    assert texts(via_get.notes) == [data.TEXT_FALLBACK]  # the one thing saved_prices leaves out
+    assert calls == []
+    assert saved.start >= start and (saved.start - start).days <= data.START_TOLERANCE_DAYS
+
+
+def test_saved_prices_ends_on_the_last_saved_date_and_follows_request_order(monkeypatch):
+    calls = no_yahoo(monkeypatch)
+    last = pd.read_csv(data.SNAPSHOT_PATH, index_col=0, parse_dates=True).index[-1].date()
+    result = data.saved_prices(["ko", " aapl", "KO", "JNJ", ""], 3)
+    assert list(result.prices.columns) == ["KO", "AAPL", "JNJ"]
+    assert result.end == last and result.prices.index[-1].date() == last
+    assert calls == []
+
+
+def test_saved_prices_ticker_outside_the_saved_data_raises():
+    with pytest.raises(ValueError, match="Not in the saved data: TSLA"):
+        data.saved_prices(["AAPL", "tsla"], 3)
+    with pytest.raises(ValueError, match="No tickers"):
+        data.saved_prices([" "], 3)
+
+
+def test_saved_prices_with_too_little_history_raises():
+    with pytest.raises(ValueError, match="starts on 2020-01-02, so it does not cover 1 years"):
+        data.saved_prices(["AAPL"], 1, FIXTURE)
+    assert data.saved_prices(["AAPL"], 0, FIXTURE).source == "snapshot"  # a window it does cover
+
+
+def test_saved_risk_free_equals_the_fallback_and_is_checked(monkeypatch, rf_file, tmp_path):
+    calls = no_yahoo(monkeypatch)
+    saved = data.saved_risk_free(rf_file)
+    assert (saved.rate, saved.as_of, saved.source) == (0.04, date(2026, 1, 2), "snapshot")
+    monkeypatch.setattr(yfinance, "download", lambda *a, **k: pd.DataFrame())
+    assert data.risk_free_default(rf_file) == saved
+    assert calls == []
+    assert data.saved_risk_free().source == "snapshot"  # the committed file
+    bad = tmp_path / "bad.csv"
+    bad.write_text("date,rate\n2026-01-02,4.15\n")
+    with pytest.raises(ValueError):
+        data.saved_risk_free(bad)
+
+
+def test_the_saved_paths_never_import_yfinance():
+    code = (
+        "import sys\n"
+        "from optimizer import data\n"
+        f"data.saved_prices({EXAMPLE!r}, 5)\n"
+        "data.saved_risk_free()\n"
+        "assert 'yfinance' not in sys.modules, 'yfinance was imported'\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+
+# Mixed calendars: crypto does not set the dates
+
+
+def with_types(monkeypatch, types):
+    monkeypatch.setattr(
+        data, "quote_info", lambda ts: {t: ("USD", types.get(t, "EQUITY")) for t in ts}
+    )
+
+
+def mixed_download(monkeypatch, columns, **edits):
+    raw = mixed_calendar_frame()
+    raw["ETH-USD"] = 100.0
+    raw = raw[columns].copy()
+    for column, (rows, value) in edits.items():
+        raw.iloc[rows, raw.columns.get_loc(column.replace("_", "-"))] = value
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: raw)
+    return raw
+
+
+CRYPTO_TYPES = {"BTC-USD": "CRYPTOCURRENCY", "ETH-USD": "CRYPTOCURRENCY"}
+WINDOW = (date(2020, 1, 1), date(2020, 3, 31))
+
+
+def test_crypto_only_selection_keeps_its_daily_calendar_with_no_note(monkeypatch):
+    with_types(monkeypatch, CRYPTO_TYPES)
+    raw = mixed_download(monkeypatch, ["BTC-USD", "ETH-USD"])
+    result = get_prices(["BTC-USD", "ETH-USD"], *WINDOW)
+    assert len(result.prices) == len(raw) and result.notes == []
+    assert result.asset_types == {"BTC-USD": "cryptocurrency", "ETH-USD": "cryptocurrency"}
+
+
+def test_two_crypto_and_one_stock_keep_all_three_on_the_stock_calendar(monkeypatch):
+    with_types(monkeypatch, CRYPTO_TYPES)
+    raw = mixed_download(monkeypatch, ["AAPL", "BTC-USD", "ETH-USD"])
+    result = get_prices(["AAPL", "BTC-USD", "ETH-USD"], *WINDOW)
+    assert result.dropped == [] and list(result.prices.columns) == ["AAPL", "BTC-USD", "ETH-USD"]
+    assert len(result.prices) == int((raw.index.day_of_week < 5).sum())
+    assert texts(result.notes) == [data.TEXT_CRYPTO]
+    assert [n.kind for n in result.notes] == [data.INFO]
+    assert result.asset_types["AAPL"] == "equity"
+    assert result.asset_types["ETH-USD"] == "cryptocurrency"
+
+
+def test_stock_plus_one_crypto_reads_crypto_on_the_stock_dates(monkeypatch):
+    with_types(monkeypatch, CRYPTO_TYPES)
+    raw = mixed_download(monkeypatch, ["AAPL", "BTC-USD"])
+    raw["BTC-USD"] = np.arange(len(raw), dtype=float) + 100
+    result = get_prices(["AAPL", "BTC-USD"], *WINDOW)
+    assert (result.prices.index.day_of_week < 5).all()
+    monday = result.prices.index[result.prices.index.day_of_week == 0][1]
+    friday = result.prices.index[result.prices.index < monday][-1]
+    assert (monday - friday).days == 3  # the weekend move is inside this price-to-price return
+    assert result.prices.loc[monday, "BTC-USD"] == raw.loc[monday, "BTC-USD"]
+    assert texts(result.notes) == [data.TEXT_CRYPTO]
+
+
+def test_unknown_type_votes_as_a_stock_and_keeps_its_warning(monkeypatch):
+    def lookup(ts):
+        return {t: ((None, None) if t == "AAPL" else ("USD", CRYPTO_TYPES[t])) for t in ts}
+
+    monkeypatch.setattr(data, "quote_info", lookup)
+    mixed_download(monkeypatch, ["AAPL", "BTC-USD"])
+    result = get_prices(["AAPL", "BTC-USD"], *WINDOW)
+    assert (result.prices.index.day_of_week < 5).all()
+    assert (
+        "Could not confirm that AAPL is a stock, an ETF or crypto quoted in US dollars."
+        in texts(result.notes)
+    )
+    assert result.asset_types == {"AAPL": "unknown", "BTC-USD": "cryptocurrency"}
+
+
+def test_crypto_with_real_gaps_on_trading_days_is_dropped(monkeypatch):
+    with_types(monkeypatch, CRYPTO_TYPES)
+    mixed_download(monkeypatch, ["AAPL", "MSFT", "BTC-USD"], BTC_USD=(slice(10, 40), np.nan))
+    result = get_prices(["AAPL", "MSFT", "BTC-USD"], *WINDOW)
+    assert result.dropped == ["BTC-USD"] and list(result.prices.columns) == ["AAPL", "MSFT"]
+    assert texts(result.notes)[0].startswith("BTC-USD removed: no price on ")
+    assert "of the trading days (limit 5%)." in texts(result.notes)[0]
+    assert data.TEXT_CRYPTO not in texts(result.notes)  # no crypto asset left
+
+
+def test_crypto_note_only_when_crypto_and_non_crypto_are_both_kept(monkeypatch):
+    with_types(monkeypatch, CRYPTO_TYPES)
+    for columns, expected in [
+        (["AAPL", "MSFT"], False),
+        (["BTC-USD", "ETH-USD"], False),
+        (["AAPL", "BTC-USD"], True),
+    ]:
+        mixed_download(monkeypatch, columns)
+        notes = texts(get_prices(columns, *WINDOW).notes)
+        assert (data.TEXT_CRYPTO in notes) is expected, columns
+
+
+def test_asset_types_on_the_snapshot_path_saved_prices_and_the_empty_result(monkeypatch):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    snap = get_prices(["AAPL", "MSFT"], START, END, snapshot_path=FIXTURE)
+    assert snap.asset_types == {"AAPL": "equity", "MSFT": "equity"}
+    monkeypatch.setattr(data, "quote_info", lambda ts: dict.fromkeys(ts, (None, None)))
+    failed = get_prices(["AAPL"], START, END, snapshot_path=FIXTURE)
+    assert failed.asset_types == {"AAPL": "equity"}
+    assert data.saved_prices(["AAPL", "KO"], 3).asset_types == {"AAPL": "equity", "KO": "equity"}
+    assert get_prices(["ZZZZ"], START, END, snapshot_path=FIXTURE).asset_types == {}
+    assert get_prices([], START, END).asset_types == {}
+
+
+def test_asset_types_on_the_yahoo_path(monkeypatch, fixture_prices):
+    with_types(monkeypatch, {"KO": "ETF"})
+    monkeypatch.setattr(data, "download_yahoo", lambda t, *a: fixture_prices[t])
+    assert get_prices(["AAPL", "KO"], START, END).asset_types == {"AAPL": "equity", "KO": "etf"}
+
+
+def test_stocks_only_frames_do_not_depend_on_the_crypto_rule(fixture_prices):
+    raw = fixture_prices.copy()
+    raw.iloc[30, 0] = np.nan
+    plain = clean(raw, list(raw.columns), START)
+    with_empty = clean(raw, list(raw.columns), START, crypto=())
+    pd.testing.assert_frame_equal(plain[0], with_empty[0], check_exact=True)
+    assert texts(plain[2]) == texts(with_empty[2])
+
+
+def test_left_out_note_in_a_crypto_only_selection_does_not_say_stocks():
+    idx = pd.date_range("2020-01-01", periods=50)
+    raw = pd.DataFrame(100.0, index=idx, columns=["BTC-USD", "ETH-USD"])
+    raw.loc[idx[20], "ETH-USD"] = np.nan  # two voters: one gap puts the date outside
+    _, _, notes = clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)
+    assert texts(notes) == [
+        "1 date left out: half or more of your assets had no price on it "
+        "(prices existed for: BTC-USD)."
+    ]
+    assert notes[0].kind == data.INFO
+
+
+# Review items D2 to D4 and the mutation gaps
+
+
+def test_crypto_line_not_shown_when_only_unknown_types_set_the_calendar(monkeypatch):
+    # one confirmed crypto, one unknown: the unknown one sets a daily calendar
+    monkeypatch.setattr(
+        data,
+        "quote_info",
+        lambda ts: {t: ("USD", "CRYPTOCURRENCY") if t == "BTC-USD" else (None, None) for t in ts},
+    )
+    mixed_download(monkeypatch, ["BTC-USD", "ETH-USD"])
+    result = get_prices(["BTC-USD", "ETH-USD"], *WINDOW)
+    assert len(result.prices) == len(mixed_calendar_frame())  # daily
+    assert data.TEXT_CRYPTO not in texts(result.notes)
+    # a confirmed stock next to an unknown one: the stock calendar is real, so the line stays
+    monkeypatch.setattr(
+        data,
+        "quote_info",
+        lambda ts: {
+            t: {"BTC-USD": ("USD", "CRYPTOCURRENCY"), "ETH-USD": (None, None)}.get(
+                t, ("USD", "EQUITY")
+            )
+            for t in ts
+        },
+    )
+    mixed_download(monkeypatch, ["AAPL", "BTC-USD", "ETH-USD"])
+    result = get_prices(["AAPL", "BTC-USD", "ETH-USD"], *WINDOW)
+    assert data.TEXT_CRYPTO in texts(result.notes)
+
+
+def test_asset_types_lists_only_kept_tickers(monkeypatch, fixture_prices):
+    raw = fixture_prices[["AAPL", "MSFT", "KO"]].copy()
+    raw.loc[raw.index[:20], "KO"] = np.nan  # no full history: dropped
+    set_currencies(monkeypatch, {"JNJ": "EUR"})  # rejected: never downloaded
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: raw)
+    result = get_prices(["AAPL", "MSFT", "KO", "JNJ"], START, END)
+    assert result.dropped == ["KO", "JNJ"]
+    assert list(result.asset_types) == list(result.prices.columns) == ["AAPL", "MSFT"]
+
+
+def test_note_kinds_do_not_come_from_the_text(monkeypatch):
+    """Replace every date and crypto template by text that says nothing about its meaning."""
+    for name in ("TEXT_LEFT_OUT", "TEXT_LEFT_OUT_CRYPTO"):
+        monkeypatch.setattr(data, name, "Q {dates} {them} {names}")
+    monkeypatch.setattr(data, "TEXT_GAPS", "Q {dates} {causes}")
+    monkeypatch.setattr(data, "TEXT_CRYPTO", "Q")
+    idx = pd.bdate_range("2020-01-01", periods=50)
+    late = pd.DataFrame(100.0, index=idx, columns=["US", "JP"])
+    late.loc[idx[20:30], "JP"] = np.nan
+    late.loc[idx[40:], "US"] = np.nan
+    _, _, left_out = clean(late, ["US", "JP"], date(2020, 1, 1))
+    assert [n.text[:2] for n in left_out] == ["Q "] and left_out[0].kind == data.INFO
+    daily = pd.DataFrame(100.0, index=pd.date_range("2020-01-01", periods=50), columns=CRYPTO)
+    daily.loc[daily.index[20], "ETH-USD"] = np.nan
+    _, _, crypto_only = clean(daily, list(CRYPTO), date(2020, 1, 1), crypto=CRYPTO)
+    assert crypto_only[0].text.startswith("Q ") and crypto_only[0].kind == data.INFO
+    mixed = mixed_calendar_frame()
+    mixed["KO"] = mixed["AAPL"]
+    mixed.iloc[30, 0] = np.nan
+    _, _, notes = clean(mixed, list(mixed.columns), date(2020, 1, 1), crypto=("BTC-USD",))
+    assert [n.kind for n in notes] == [data.INFO, data.INFO]
+    assert all(n.text.startswith("Q") for n in notes)
+
+
+def test_committed_snapshot_covers_3_5_and_10_years_with_days_to_spare():
+    raw = pd.read_csv(data.SNAPSHOT_PATH, index_col=0, parse_dates=True)
+    end = raw.index[-1]
+    for years in (3, 5, 10):
+        start = pd.Timestamp(end) - pd.DateOffset(years=years)
+        spare = data.START_TOLERANCE_DAYS - (raw.index[0] - start).days
+        assert spare >= 3, (years, raw.index[0].date(), start.date())
+        data.saved_prices(data.DEFAULT_PRESET, years)  # does not raise
+
+
+def test_refresh_asks_for_ten_years_by_the_rule_of_saved_prices_plus_a_margin(
+    monkeypatch, scripts_in_tmp
+):
+    (prices_script, _), _, explicit = scripts_in_tmp
+    asked = []
+    idx = pd.bdate_range("2016-12-01", periods=2500)
+    frame = pd.DataFrame(100.0, index=idx, columns=data.DEFAULT_PRESET)
+    monkeypatch.setattr(
+        prices_script, "download_yahoo", lambda t, start, end: asked.append((start, end)) or frame
+    )
+    prices_script.refresh(explicit / "preset_prices.csv")
+    start, end = asked[0]
+    ten_years = (pd.Timestamp(end) - pd.DateOffset(years=10)).date()
+    assert (ten_years - start).days == prices_script.MARGIN_DAYS >= 10
+    # worst case in saved_prices: last close 4 days old, first trading day 3 days after the start
+    assert 4 + 3 <= data.START_TOLERANCE_DAYS + prices_script.MARGIN_DAYS - 3

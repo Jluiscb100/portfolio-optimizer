@@ -72,7 +72,10 @@ def portfolio_result(
     returned in the order of inputs.mu. Every result is checked here, whoever asks for it:
     OptimizationError if the weights are not a portfolio (finite, summing to 1, within 0 and
     the cap) or if a metric is undefined (portfolio volatility below MIN_VOLATILITY, or any
-    number that is not finite). So a PortfolioResult never holds NaN, inf or an absurd Sharpe.
+    number that is not finite). So a PortfolioResult never holds NaN or inf.
+
+    Meant for named portfolios (a method, the target-risk portfolio). Lines and clouds of
+    many portfolios compute their volatility and return directly, see frontier.py.
     """
     weights = aligned(weights, inputs.mu.index)
     w = weights.to_numpy()
