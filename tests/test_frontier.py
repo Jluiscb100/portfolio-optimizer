@@ -1,6 +1,8 @@
 """The efficient frontier under the cap: feasible, monotone, consistent with the methods, and
 drawn closely enough that straight segments between its points show the true curve."""
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -261,11 +263,13 @@ def test_frontier_point_that_misses_its_target_return_raises(monkeypatch):
 # Review finding F1: the drawn line against the true curve -------------------------------------
 
 
-def window_inputs(start, end, cap, rf=0.04153):
-    prices = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True)
-    # HARD is a fixed calendar window (its data is the point); fail loudly once a refresh of
-    # the saved file no longer reaches back to it, rather than run on part of it.
-    assert prices.index[0] <= pd.Timestamp(start), f"{start} is before the saved file starts"
+# HARD is a fixed calendar window (its data is the point), so its prices are read from a frozen
+# cut of the saved file that the monthly refresh never touches.
+FROZEN = Path(__file__).parent / "resources" / "frozen_windows.csv"
+
+
+def window_inputs(start, end, cap, rf=0.04153, path=SNAPSHOT_PATH):
+    prices = pd.read_csv(path, index_col=0, parse_dates=True, comment="#")
     return build_inputs(prices.loc[start:end], rf, cap)
 
 
@@ -303,7 +307,7 @@ HARD = ("2024-09-10", "2025-09-12", 0.20)
 
 def test_equal_steps_in_return_do_not_show_the_true_curve():
     # Why the points are not equally spaced: the same check on the previous spacing.
-    inputs = window_inputs(*HARD)
+    inputs = window_inputs(*HARD, path=FROZEN)
     run = run_all(inputs)
     mu, cov = inputs.mu.to_numpy(), inputs.cov.to_numpy()
     ends = efficient_frontier(inputs, run).points["expected_return"].iloc[[0, -1]]
@@ -328,7 +332,7 @@ def test_drawn_line_is_within_the_stated_tolerance_on_the_hard_example():
     # Reference: PyPortfolioOpt (cvxpy), not this package.
     from pypfopt import EfficientFrontier
 
-    inputs = window_inputs(*HARD)
+    inputs = window_inputs(*HARD, path=FROZEN)
     run = run_all(inputs)
     points = efficient_frontier(inputs, run).points
 

@@ -46,6 +46,7 @@ HEIGHT = 460
 # portfolios of one selection sit close together. They never show less than MIN_SPAN (two
 # percentage points) either, so differences of a few hundredths of a point are not blown up.
 MIN_SPAN = 0.02
+MIN_STRETCH = 0.02  # the shortest stretch of a line worth drawing, as a share of its axis
 PADDING = 0.12  # share of the span left free on each side
 HOLDINGS_SHOWN = 3
 HOVER_ROWS = ("expected_return", "volatility", "sharpe")  # the table's order
@@ -75,6 +76,12 @@ def holdings(weights: pd.Series) -> str:
     """The largest weights of one frontier point, one hover line each ("AAPL  30.0%"), so the
     box stays narrow enough for a phone."""
     return "<br>".join(hover_row(escape(asset), weight) for asset, weight in top_holdings(weights))
+
+
+def draws(fig: go.Figure, kind: str) -> bool:
+    """Whether a figure built here holds a trace of that kind ("cml-theory", "target"...), so
+    what the page says about the chart goes by what the chart draws."""
+    return any(trace.meta["kind"] == kind for trace in fig.data)
 
 
 def hover(titles: list[tuple[str, str]], rows: list[str]) -> str:
@@ -109,12 +116,16 @@ def cloud_trace(cloud) -> go.Scatter:
     )
 
 
-def line_traces(line) -> list[go.Scatter]:
+def line_traces(line, x_span: float) -> list[go.Scatter]:
     """The capital market line: solid from the risk-free rate to the maximum-Sharpe portfolio
     (mixes of cash and that portfolio), dashed and lighter beyond it (theory: it would need
-    borrowing), and a small ring where it starts, at zero volatility."""
+    borrowing), and a small ring where it starts, at zero volatility. The dashed stretch is
+    left out when it would have no length to see: shorter than MIN_STRETCH of the volatility
+    axis, whose span is `x_span` (always so when the frontier is one point, because the line
+    then ends at the maximum-Sharpe portfolio)."""
     at = line.points
     start = at.loc["risk_free"]
+    length = at.loc["end", "volatility"] - at.loc["tangency", "volatility"]
 
     def stretch(rows: list[str], kind: str, **style) -> go.Scatter:
         return go.Scatter(
@@ -134,13 +145,11 @@ def line_traces(line) -> list[go.Scatter]:
         ),
         hover_row(METRICS["volatility"].label, METRICS["volatility"].show(start["volatility"])),
     ]
+    theory = stretch(
+        ["tangency", "end"], "cml-theory", line=dict(color=INK, width=1.5, dash="dot"), opacity=0.4
+    )
     return [
-        stretch(
-            ["tangency", "end"],
-            "cml-theory",
-            line=dict(color=INK, width=1.5, dash="dot"),
-            opacity=0.4,
-        ),
+        *([theory] if length > MIN_STRETCH * x_span else []),
         stretch(["risk_free", "tangency"], "cml", line=dict(color=INK, width=1.5), opacity=0.7),
         go.Scatter(
             x=[start["volatility"]],
@@ -161,10 +170,32 @@ TARGET_MARKERS = {
     "with_cash": dict(color=INK, line=dict(color=SURFACE, width=2)),
     "fully_invested": dict(color=SURFACE, line=dict(color=INK, width=2)),
 }
+TARGET_SIZE = 14
+# A diamond is about 1.3 times its size from tip to tip. The two answers share a volatility, so
+# they overlap when their returns are closer than that on the chart, whose plot is about
+# PLOT_HEIGHT pixels tall at any screen width (HEIGHT less the margins and the axis labels).
+DIAMOND_HEIGHT = 1.3
+PLOT_HEIGHT = HEIGHT - 80
+# When they overlap neither is moved, so each stays at its true place: the open diamond is
+# drawn larger and underneath, the filled one smaller and on top, a diamond inside a diamond.
+NESTED = {"fully_invested": 20, "with_cash": 9}
 
 
-def target_traces(target: pd.DataFrame) -> list[go.Scatter]:
-    """target: the rows of `TargetRisk.points` to mark (with_cash, fully_invested)."""
+def targets_overlap(target: pd.DataFrame, y_span: float) -> bool:
+    """Whether the two markers of a chosen volatility would cover each other on a return axis
+    that spans `y_span`."""
+    if len(target) < 2:
+        return False
+    apart = abs(target["expected_return"].iloc[0] - target["expected_return"].iloc[1])
+    return apart / y_span * PLOT_HEIGHT < TARGET_SIZE * DIAMOND_HEIGHT
+
+
+def target_traces(target: pd.DataFrame, y_span: float) -> list[go.Scatter]:
+    """target: the rows of `TargetRisk.points` to mark (with_cash, fully_invested); y_span the
+    span of the return axis, which decides whether the two overlap (see NESTED)."""
+    nested = targets_overlap(target, y_span)
+    if nested:
+        target = target.loc[list(NESTED)]  # the larger, open one first: underneath
     rows = [
         hover_row(METRICS["expected_return"].label, "%{customdata[0]}"),
         hover_row(METRICS["volatility"].label, "%{customdata[1]}"),
@@ -178,7 +209,11 @@ def target_traces(target: pd.DataFrame) -> list[go.Scatter]:
             name=TARGET_NAMES[key],
             uid=f"target-{key}",
             meta={"kind": "target", "key": key},
-            marker=dict(symbol="diamond", size=14, **TARGET_MARKERS[key]),
+            marker=dict(
+                symbol="diamond",
+                size=NESTED[key] if nested else TARGET_SIZE,
+                **TARGET_MARKERS[key],
+            ),
             customdata=[
                 [
                     METRICS["expected_return"].show(row["expected_return"]),
@@ -202,11 +237,19 @@ def figure(frontier, selected: list[str], cloud=None, line=None, target=None) ->
     metric_rows = [
         hover_row(METRICS[key].label, f"%{{customdata[{i}]}}") for i, key in enumerate(HOVER_ROWS)
     ]
+    # The axes depend on the line, on every method that solved and on the layers that are on,
+    # never on the method selection, so they stay still while methods are ticked and unticked.
+    layers = [layer.points for layer in (cloud, line) if layer is not None]
+    layers += [target] if target is not None else []
+    x_range = axis_range(pd.concat(frame["volatility"] for frame in [points, methods, *layers]))
+    y_range = axis_range(
+        pd.concat(frame["expected_return"] for frame in [points, methods, *layers])
+    )
     fig = go.Figure()
     if cloud is not None:
         fig.add_trace(cloud_trace(cloud))
     if line is not None:
-        fig.add_traces(line_traces(line))
+        fig.add_traces(line_traces(line, x_range[1] - x_range[0]))
     fig.add_trace(
         go.Scatter(
             x=points["volatility"],
@@ -288,16 +331,8 @@ def figure(frontier, selected: list[str], cloud=None, line=None, target=None) ->
             opacity=0.35,
             layer="below",
         )
-        fig.add_traces(target_traces(target))
+        fig.add_traces(target_traces(target, y_range[1] - y_range[0]))
 
-    # The axes depend on the line, on every method that solved and on the layers that are on,
-    # never on the method selection, so they stay still while methods are ticked and unticked.
-    layers = [layer.points for layer in (cloud, line) if layer is not None]
-    layers += [target] if target is not None else []
-    x_range = axis_range(pd.concat(frame["volatility"] for frame in [points, methods, *layers]))
-    y_range = axis_range(
-        pd.concat(frame["expected_return"] for frame in [points, methods, *layers])
-    )
     apply(fig)
     fig.update_layout(
         height=HEIGHT,

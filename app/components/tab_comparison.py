@@ -328,9 +328,9 @@ def render(view) -> None:
         page.chart_note(shared_point([names[k] for k in keys]))
     if cloud is not None:
         page.chart_note(CLOUD_NOTE)
-    if line is not None:
+    if frontier_chart.draws(figure, "cml-theory"):  # only with a dashed stretch to see
         page.chart_note(LINE_NOTE)
-    elif market_line is not None:
+    elif market_line is not None and line is None:
         page.chart_note(market_line.reason)  # no line to draw: the package's reason
     if frontier.unchecked_segments > 0:
         page.chart_note(FRONTIER_APPROXIMATE)

@@ -284,10 +284,11 @@ LAYER_LINE_HELP = (
     f"Draws the straight line from the risk-free rate through {MAX_SHARPE}: the mixes of cash "
     "and that portfolio."
 )
-# Under the chart while the line is drawn. The dashed stretch is theory (docs/methodology.md).
+# Under the chart while the line's dashed stretch is drawn (the owner's wording). The stretch
+# is theory (docs/methodology.md); with no stretch to see, the sentence is not shown.
 LINE_NOTE = (
-    f"The dashed stretch of the capital market line, beyond {MAX_SHARPE}, would need borrowing "
-    "at the risk-free rate, which this app does not offer: it is shown only as theory."
+    f"Beyond {MAX_SHARPE} the line is dashed: reaching it would mean borrowing at the risk-free "
+    "rate, which this app does not model, so it is shown only as theory."
 )
 # Under the chart while the random portfolios are drawn: what they are, and that they are not
 # a simulation of returns. The package's own sentence, word for word (its CLOUD_CAPTION); it is

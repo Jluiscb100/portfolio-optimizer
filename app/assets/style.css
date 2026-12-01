@@ -723,6 +723,14 @@
   margin-bottom: 0.9rem;
 }
 
+/* A sentence in place of the slider sits right above the legend, which is pulled up by one
+   paragraph margin (see .po-legend): give that margin back so the two do not touch. */
+.st-key-po-chart-frontier
+  [data-testid="stElementContainer"]:has([data-testid="stCaptionContainer"])
+  + [data-testid="stElementContainer"]:has(.po-legend) {
+  margin-top: 1.3rem;
+}
+
 /* Legend marks for what is not a method: a ring for a frontier of one point, a pale dot for
    the random portfolios, a thin line for the capital market line, and the two diamonds of the
    chosen volatility (filled: the mix with cash; open: fully invested). */

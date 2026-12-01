@@ -140,10 +140,44 @@ def legend(at: AppTest, index: int) -> list[str]:
     return re.findall(r"</span>([^<]+)</span>", found[0]) if found else []
 
 
-def chart_notes(at: AppTest) -> list[str]:
-    """The quiet lines under the frontier chart, in page order."""
+SHARE = " share a point on the chart, marked "
+
+
+def all_chart_notes(at: AppTest) -> list[str]:
     found = [re.fullmatch(r'<p class="po-chart-note">(.*)</p>', v) for v in tab_text(at, 0)]
     return [unescape(m.group(1)) for m in found if m]
+
+
+def chart_notes(at: AppTest) -> list[str]:
+    """The quiet lines under the frontier chart, in page order, without the lines about
+    methods on one point: whether two methods of the example print alike depends on the saved
+    prices, so those lines are checked against the results (`shared_lines`, `sharing`)."""
+    return [note for note in all_chart_notes(at) if SHARE not in note]
+
+
+def shared_lines(at: AppTest) -> list[str]:
+    """The lines under the chart about methods on one point; they come before the others."""
+    notes = all_chart_notes(at)
+    found = [note for note in notes if SHARE in note]
+    assert notes[: len(found)] == found
+    return found
+
+
+def sharing(run, selected: list[str] | None = None) -> list[list[str]]:
+    """Names of the ticked methods of a run that print the same three figures, one list per
+    point that two or more share, computed here from the results."""
+    groups = {}
+    for result in run.results:
+        if selected is None or result.key in selected:
+            groups.setdefault(tuple(shown(vars(result))), []).append(NAMES[result.key])
+    return [names for names in groups.values() if len(names) > 1]
+
+
+def expected_shared_lines(run, selected: list[str] | None = None) -> list[str]:
+    return [
+        f"{', '.join(names[:-1])} and {names[-1]}{SHARE}×{len(names)}."
+        for names in sharing(run, selected)
+    ]
 
 
 def weights_markup(at: AppTest) -> str:
@@ -282,7 +316,10 @@ def test_the_markers_are_the_tables_numbers_for_the_selected_methods():
         cells = columns[NAMES[result.key]]  # the same text as the table's cells
         assert hover == [cells[row][0] for row in ["Average return", "Volatility", "Sharpe"]]
         assert f"<b>{NAMES[result.key]}</b>" in marker["hovertemplate"]
-        assert marker["hovertemplate"].count("<b>") == 4  # its own name and three figures
+        # Its own name and three figures; a method that prints like it is named there too.
+        alike = [r for r in run.results if shown(vars(r)) == shown(vars(result))]
+        assert marker["hovertemplate"].count("<b>") == 3 + len(alike)
+        assert all(f"<b>{NAMES[r.key]}</b>" in marker["hovertemplate"] for r in alike)
         assert marker["name"] == NAMES[result.key]
     assert legend(at, 0) == ["Efficient frontier", *METHOD_NAMES]
 
@@ -455,7 +492,7 @@ def test_every_chart_color_is_a_palette_color_and_each_method_has_its_own():
     for key, trace in traces(frontier, "method").items():
         # The box says whose it is with a dot in the method's color before the name.
         dot = f'<span style="color:{theme.METHOD_COLORS[key]}">●</span> <b>{NAMES[key]}</b>'
-        assert trace["hovertemplate"].startswith(dot)
+        assert dot in trace["hovertemplate"].split("<br>")[: len(KEYS)]
     assert traces(frontier, "frontier")["line"]["line"]["color"] == "#1A1A24"
     used = set(re.findall(r"#[0-9A-Fa-f]{6}\b", json.dumps(frontier)))
     assert used and used <= PALETTE
@@ -998,7 +1035,11 @@ def test_the_chart_opens_without_layers_and_each_has_a_checkbox_beside_it():
 
     figure = chart(at, "frontier")
     assert set(kinds(figure)) == {"frontier", "halo", "method"}  # the approved first view
-    assert "shapes" not in figure["layout"] and "annotations" not in figure["layout"]
+    assert "shapes" not in figure["layout"]
+    _, run = package_run(at)
+    # Counts and lines about shared points only where the results put methods on one point.
+    assert len(figure["layout"].get("annotations", [])) == len(sharing(run))
+    assert shared_lines(at) == expected_shared_lines(run)
     boxes = {name: at.checkbox(key=f"layer-{name}") for name in ["cloud", "line", "target"]}
     assert [b.label for b in boxes.values()] == [
         labels.LAYER_CLOUD,
@@ -1159,7 +1200,7 @@ def test_the_target_result_is_the_packages_rows_on_the_chart_and_in_the_cards(pe
     assert list(target.points.index) == ["with_cash", "fully_invested"]
     figure = chart(at, "frontier")
     markers = traces(figure, "target")
-    assert list(markers) == ["with_cash", "fully_invested"]
+    assert set(markers) == {"with_cash", "fully_invested"}
     for row, marker in markers.items():
         point = target.points.loc[row]
         np.testing.assert_allclose(numbers(marker["x"]), [point["volatility"]], rtol=1e-12)
@@ -1409,8 +1450,9 @@ def test_the_target_follows_its_default_until_moved_and_resets_when_out_of_range
 
 def test_methods_that_share_a_point_get_a_count_beside_it_and_a_line_that_names_them():
     at = run_app()
-    assert "annotations" not in chart(at, "frontier")["layout"]  # none on the example
-    assert not [n for n in chart_notes(at) if "share a point" in n]
+    _, run = package_run(at)  # on the example: only what its own results share, if anything
+    assert len(chart(at, "frontier")["layout"].get("annotations", [])) == len(sharing(run))
+    assert shared_lines(at) == expected_shared_lines(run)
 
     at.slider(key="max_weight").set_value(10).run()  # 1/N: all five are one portfolio
     _, run, _ = package_frontier(at, 0.10)
@@ -1421,7 +1463,7 @@ def test_methods_that_share_a_point_get_a_count_beside_it_and_a_line_that_names_
     assert sign["y"] == pytest.approx(run.results[0].expected_return)
     assert sign["xshift"] > 6.5  # clear of the dot
     names = "Equal weight, Minimum variance, Maximum Sharpe, Risk parity and Inverse volatility"
-    assert chart_notes(at)[0] == f"{names} share a point on the chart, marked ×5."
+    assert shared_lines(at) == [f"{names} share a point on the chart, marked ×5."]
     for marker in traces(chart(at, "frontier"), "method").values():  # the hover is as it was
         assert all(f"<b>{name}</b>" in marker["hovertemplate"] for name in METHOD_NAMES)
 
@@ -1429,12 +1471,12 @@ def test_methods_that_share_a_point_get_a_count_beside_it_and_a_line_that_names_
         at.checkbox(key=f"pick-{key}").uncheck().run()
     (sign,) = chart(at, "frontier")["layout"]["annotations"]
     assert sign["text"] == "<b>×2</b>"  # only the dots that are drawn are counted
-    assert chart_notes(at)[0] == (
+    assert shared_lines(at) == [
         "Risk parity and Inverse volatility share a point on the chart, marked ×2."
-    )
+    ]
     at.checkbox(key="pick-risk_parity").uncheck().run()
-    assert "annotations" not in chart(at, "frontier")["layout"]
-    assert not [n for n in chart_notes(at) if "share a point" in n]
+    assert "annotations" not in chart(at, "frontier")["layout"]  # one dot left: no count
+    assert shared_lines(at) == []
 
 
 def test_two_separate_shared_points_each_get_their_own_count():
@@ -1629,7 +1671,10 @@ def test_the_layers_wording_is_the_one_in_labels():
     # Descriptive and in hindsight: what the portfolio "had", over the period chosen.
     assert "had the highest average return" in labels.TARGET_INTRO
     assert "over the period you chose" in labels.TARGET_INTRO
-    assert "borrowing" in labels.LINE_NOTE and "theory" in labels.LINE_NOTE
+    assert labels.LINE_NOTE == (  # the owner's wording
+        "Beyond Maximum Sharpe the line is dashed: reaching it would mean borrowing at the "
+        "risk-free rate, which this app does not model, so it is shown only as theory."
+    )
     assert "max weight per asset applies to the invested part" in labels.TARGET_MODEL
     assert labels.MAX_SHARPE == "Maximum Sharpe" and labels.MAX_SHARPE in labels.TARGET_MODEL
     assert labels.name_list(["A"]) == "A" and labels.name_list(["A", "B", "C"]) == "A, B and C"
@@ -1687,3 +1732,105 @@ def test_the_layers_and_the_hover_boxes_are_styled():
         body = " ".join(b for s, b in found.items() if f".{mark}" in s)
         assert "var(--method)" not in body
         assert set(re.findall(r"#[0-9A-Fa-f]{6}\b", body)) <= {"#1A1A24", "#FFFFFF", "#E4E1EC"}
+
+
+# The borrowing note goes with the dashed stretch, and close target markers nest (round two).
+
+
+def test_the_borrowing_note_shows_only_with_a_dashed_stretch_on_the_chart():
+    at = tick(run_app(), "line")
+    labels = sys.modules["labels"]
+    assert "cml-theory" in kinds(chart(at, "frontier"))
+    assert labels.LINE_NOTE in chart_notes(at)
+
+    at.slider(key="max_weight").set_value(10).run()  # one point: the line ends at maximum Sharpe
+    inputs, run, frontier = package_frontier(at, 0.10)
+    line = capital_market_line(inputs, run, frontier)
+    assert line.points.loc["end", "volatility"] == line.points.loc["tangency", "volatility"]
+    figure = chart(at, "frontier")
+    assert "cml" in kinds(figure) and "cml-theory" not in kinds(figure)  # the line, no stretch
+    assert labels.LINE_NOTE not in page_text(at)
+    assert "Capital market line" in legend(at, 0)
+    assert not [n for n in chart_notes(at) if "borrowing" in n]
+
+
+def test_a_dashed_stretch_too_short_to_see_is_not_drawn():
+    run_app()
+    chart_module = sys.modules["charts.frontier"]
+
+    def line(end: float):
+        points = pd.DataFrame(
+            [[0.0, 0.04], [0.14, 0.22], [end, 0.04 + end * 0.18 / 0.14]],
+            index=["risk_free", "tangency", "end"],
+            columns=["volatility", "expected_return"],
+        )
+        return SimpleNamespace(points=points)
+
+    def drawn(end: float, span: float) -> list[str]:
+        return [t.meta["kind"] for t in chart_module.line_traces(line(end), span)]
+
+    assert chart_module.MIN_STRETCH == 0.02
+    assert drawn(0.17, 0.20) == ["cml-theory", "cml", "risk-free"]
+    assert drawn(0.14, 0.20) == ["cml", "risk-free"]  # the tangency and the end coincide
+    assert drawn(0.143, 0.20) == ["cml", "risk-free"]  # 1.5% of the axis: no length to see
+    assert drawn(0.145, 0.20) == ["cml-theory", "cml", "risk-free"]  # 2.5% of it
+    figure = chart_module.go.Figure(chart_module.line_traces(line(0.17), 0.20))
+    assert chart_module.draws(figure, "cml-theory") and not chart_module.draws(figure, "cloud")
+
+
+def test_target_markers_that_would_cover_each_other_are_nested_not_moved():
+    at = tick(run_app(), "target")  # 12.3%: two points of return apart, drawn side by side
+    chart_module = sys.modules["charts.frontier"]
+    apart = traces(chart(at, "frontier"), "target")
+    assert list(apart) == ["with_cash", "fully_invested"]
+    assert [m["marker"]["size"] for m in apart.values()] == [14, 14]
+
+    at.slider(key="target").set_value(13.0).run()  # 0.3 point apart: they would overlap
+    inputs, run, frontier = package_frontier(at)
+    target = target_risk_portfolio(inputs, run, frontier, 0.13)
+    figure = chart(at, "frontier")
+    low, high = figure["layout"]["yaxis"]["range"]
+    gap = abs(target.points["expected_return"].diff().iloc[1]) / (high - low) * (460 - 80)
+    assert gap < 14 * 1.3  # closer on the chart than a diamond is tall
+    nested = traces(figure, "target")
+    # The open one larger and underneath, the filled one smaller on top: both can be seen.
+    assert list(nested) == ["fully_invested", "with_cash"]
+    assert nested["fully_invested"]["marker"]["size"] == 20
+    assert nested["with_cash"]["marker"]["size"] == 9
+    assert nested["fully_invested"]["marker"]["color"] == "#FFFFFF"
+    assert nested["with_cash"]["marker"]["color"] == "#1A1A24"
+    for row, marker in nested.items():  # and neither is moved: each at its true place
+        point = target.points.loc[row]
+        np.testing.assert_allclose(numbers(marker["x"]), [point["volatility"]], rtol=1e-12)
+        np.testing.assert_allclose(numbers(marker["y"]), [point["expected_return"]], rtol=1e-12)
+    assert set(cards(at)) == {"Mix with cash", "Fully invested"}  # the cards are as before
+
+    def rows(returns: list[float]) -> pd.DataFrame:
+        names = ["with_cash", "fully_invested"][: len(returns)]
+        return pd.DataFrame({"volatility": 0.13, "expected_return": returns}, index=names)
+
+    overlap = chart_module.targets_overlap
+    assert overlap(rows([0.205, 0.202]), 0.26) and overlap(rows([0.2, 0.2]), 0.26)
+    assert not overlap(rows([0.196, 0.176]), 0.26)
+    assert not overlap(rows([0.2]), 0.26)  # one marker has nothing to cover
+    assert overlap(rows([0.20, 0.19]), 0.26) and not overlap(rows([0.20, 0.19]), 0.10)
+
+
+def test_the_copy_document_quotes_the_labels_exactly():
+    run_app()
+    labels = sys.modules["labels"]
+    document = (STYLE_FILE.parent.parent.parent / "docs" / "copy-7c.md").read_text("utf-8")
+
+    on_screen = set()
+    for value in vars(labels).values():
+        if isinstance(value, str):
+            on_screen.add(value)
+        elif isinstance(value, dict):
+            on_screen |= {v for v in value.values() if isinstance(v, str)}
+    quoted = [row.split(" | ")[0][2:] for row in document.splitlines() if row.startswith("| ")]
+    quoted = [text for text in quoted if text not in ("Text", "---")]
+    assert len(quoted) == 37
+    assert [text for text in quoted if text not in on_screen] == []
+    for name in ["LINE_NOTE", "TARGET_MODEL", "LAYER_TARGET_HELP", "METHODOLOGY_UNAVAILABLE"]:
+        assert getattr(labels, name) in quoted, name
+    assert "\u2014" not in document and ":\\" not in document  # no em dash, no local path
