@@ -24,7 +24,7 @@ portfolio-optimizer/
 │  └─ narrative.py           one-sentence answer from templates
 ├─ app/
 │  ├─ Home.py                Streamlit entry point
-│  ├─ components/            sidebar, cards, tabs (one file each)
+│  ├─ components/            sidebar, answer, selection, table, tabs and one file per tab
 │  └─ charts/                theme.py and one file per chart
 ├─ data/snapshots/           preset_prices.csv (the default preset) and risk_free.csv (saved T-bill rate)
 ├─ tests/
@@ -155,7 +155,7 @@ class Frontier:
     unchecked_segments: int    # 0 normally; above 0 a stretch of the line could not be confirmed within the 0.5%
                                # tolerance (a point the solver could not find), and the app should say the line is approximate
     methods: pd.DataFrame      # index = method key (fixed order, solved methods only); columns name, volatility,
-                               # expected_return, sharpe; copied from the RunResult so markers and cards agree
+                               # expected_return, sharpe; copied from the RunResult so markers and the table agree
 
 def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = 11) -> Frontier: ...
 # n_points is the first pass; the line is refined where it bends, so the row count varies (up to 200) and can be 1
@@ -205,6 +205,9 @@ def target_risk_portfolio(inputs, run, frontier, target: float) -> TargetRisk: .
 # The cap applies to the invested portion; below the maximum-Sharpe volatility it is maximum Sharpe plus cash.
 
 def format_percent(value: float) -> str: ...   # narrative: one decimal, never "-0.0%"; the sentence's own formatting
+SHARPE_DECIMALS = 2
+def format_sharpe(value: float) -> str: ...    # narrative: the Sharpe ratio as the table shows it; ties in the sentence are
+                                             # decided on these strings, so the table and the sentence cannot disagree
 
 def one_sentence_answer(run: RunResult, inputs: Inputs, selected: Sequence[str] | None = None) -> str: ...
 # selected: the ticked method keys, any order; None means all five; empty gives "No method is selected.";
@@ -226,6 +229,6 @@ Adding a method in v2 means adding one file in `methods/` and registering its ke
 | Minimum variance | `#3A8DF2` (blue) |
 | Maximum Sharpe | `#820AD1` (violet) |
 | Risk parity | `#0BA376` (aqua) |
-| Inverse volatility | `#1F6FD4` (deep blue) |
+| Inverse volatility | `#BE8610` (amber; changed from deep blue because it was too close to the minimum variance blue) |
 
-If two colors are too close on a chart, the app-builder proposes an adjustment within the palette and logs it.
+If two colors are too close on a chart, the app-builder proposes an adjustment and the owner decides (as he did for the amber). Every method color reaches 3:1 on white and on the page background, and none is used for text.

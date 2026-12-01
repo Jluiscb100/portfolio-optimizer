@@ -48,13 +48,24 @@ def info(metric_key: str, opens_up: bool) -> str:
     )
 
 
-def table(selected: list[str], values: dict[str, dict[str, float]]) -> str:
-    methods = [m for m in METHODS if m.key in selected]
-    head = '<th scope="col"><span class="po-sr">Metric</span></th>' + "".join(
+def head_row(first: str, methods) -> str:
+    """The header cells: a name for the first column that only screen readers get, then each
+    method with its color dot. Shared with the weights table."""
+    return f'<th scope="col"><span class="po-sr">{escape(first)}</span></th>' + "".join(
         f'<th scope="col" class="po-method--{m.key}"><span class="po-dot"></span>'
         f"{escape(m.name)}</th>"
         for m in methods
     )
+
+
+def no_value() -> str:
+    """The cell of a method with no result."""
+    return f'<td class="po-table__none" aria-label="No result">{NO_VALUE}</td>'
+
+
+def table(selected: list[str], values: dict[str, dict[str, float]]) -> str:
+    methods = [m for m in METHODS if m.key in selected]
+    head = head_row("Metric", methods)
     body = []
     for row, metric_key in enumerate(TABLE_ROWS):
         metric = METRICS[metric_key]
@@ -65,7 +76,7 @@ def table(selected: list[str], values: dict[str, dict[str, float]]) -> str:
         tds = []
         for m in methods:
             if m.key not in cells:
-                tds.append(f'<td class="po-table__none" aria-label="No result">{NO_VALUE}</td>')
+                tds.append(no_value())
             else:
                 css = ' class="po-hl"' if m.key in marked else ""
                 tds.append(f"<td{css}>{metric.show(cells[m.key])}</td>")

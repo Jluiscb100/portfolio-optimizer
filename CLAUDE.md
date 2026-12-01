@@ -4,7 +4,7 @@
 
 Read this first. Everything below it is detail.
 
-**Status: Parts 1 to 6 are on `main` (30 Nov 2026).** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector and the comparison table; the data layer, the five methods, the frontier code and `docs/methodology.md` pass review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: Part 7 (tabs: Comparison with the frontier, Weights, Methodology). The plan is `docs/PLAN.md`. Target: a working, deployed v1 by **30 Nov 2026**. If time runs short, ship the minimum cut defined in `docs/PLAN.md` section 9 rather than a broken full scope.
+**Status: the minimum cut is on `main` (1 Dec 2026).** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and the Comparison (efficient frontier) and Weights tabs; every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: Part 7c (Methodology tab; the cloud, capital market line and target-risk slider on the Comparison tab), then the Risk tab. The plan is `docs/PLAN.md`. Target: a working, deployed v1 by **30 Nov 2026**. If time runs short, ship the minimum cut defined in `docs/PLAN.md` section 9 rather than a broken full scope.
 
 ## What this is
 
@@ -73,7 +73,7 @@ No backend and no database in v1: the app stores nothing per user. Accounts and 
 
 ## Design system
 
-Summary of `context/brand-identity.md` (full rules there; it wins if they disagree). Light mode. Violet `#820AD1` brand and actions, blue `#3A8DF2` fill and `#1F6FD4` text, aqua `#0BA376` data and `#08805D` text, ink `#1A1A24`, secondary `#6B6878`, background `#FBFAFC`, surface `#FFFFFF`, lines `#E4E1EC` / `#F0EEF5`, alert `#B45309` on `#FDF3E7`. Fonts: Space Grotesk for headings and key figures, Inter for text, tabular figures. Each method has one fixed color across every chart (`docs/CONTRACTS.md`). Modern and visual: rounded cards, clean axes, hover details. Never a default-looking chart or a static form. **Body paragraphs are justified** (the owner's preference: it reads as more orderly), with hyphenation on (`hyphens: auto`, page language declared) to avoid gaps; headings and short labels align left, center or right as the layout needs. **Exception: text in cards and other narrow columns (roughly under 45 characters per line) aligns left,** because justification leaves wide gaps there. **On phone widths (below about 640 px) everything aligns left,** footer and method notes included; body paragraphs are justified on desktop widths only. In Streamlit, apply it through the app's CSS for markdown paragraphs.
+Summary of `context/brand-identity.md` (full rules there; it wins if they disagree). Light mode. Violet `#820AD1` brand and actions, blue `#3A8DF2` fill and `#1F6FD4` text, aqua `#0BA376` data and `#08805D` text, ink `#1A1A24`, secondary `#6B6878`, background `#FBFAFC`, surface `#FFFFFF`, lines `#E4E1EC` / `#F0EEF5`, alert `#B45309` on `#FDF3E7`. One colour outside that palette, added by the owner for the charts: amber `#BE8610` for the inverse volatility method. Fonts: Space Grotesk for headings and key figures, Inter for text, tabular figures. Each method has one fixed color across every chart (`docs/CONTRACTS.md`). Modern and visual: rounded cards, clean axes, hover details. Never a default-looking chart or a static form. **Body paragraphs are justified** (the owner's preference: it reads as more orderly), with hyphenation on (`hyphens: auto`, page language declared) to avoid gaps; headings and short labels align left, center or right as the layout needs. **Exception: text in cards and other narrow columns (roughly under 45 characters per line) aligns left,** because justification leaves wide gaps there. **On phone widths (below about 640 px) everything aligns left,** footer and method notes included; body paragraphs are justified on desktop widths only. In Streamlit, apply it through the app's CSS for markdown paragraphs.
 
 ## Coding standards
 
@@ -105,6 +105,8 @@ uv export --no-dev --no-emit-project --no-hashes -o requirements.txt   # after c
 uv run python scripts/refresh_snapshot.py                # refresh the saved prices of the example (writes only that file)
 uv run python scripts/refresh_risk_free.py               # refresh the saved T-bill rate (writes only that file)
 # Both refresh scripts are run by hand on the first Monday of each month (v1); the example and the rate slider use the saved files.
+# After a refresh: run the tests, update the pinned example figures in tests/test_example_figures.py (the only tests that
+# depend on the saved data), run the tests again, then commit the two data files and that test file together.
 ```
 
 ## Public repo hygiene

@@ -690,12 +690,12 @@ PRESET_ORDER = ["AAPL", "HD", "JNJ", "JPM", "KO", "MSFT", "PG", "UNH", "WMT", "X
 
 
 def test_risk_parity_ten_stocks_and_a_calm_asset_at_a_30_percent_cap():
-    # Daily volatility 0.02%, about 0.3% a year. The review's figures, to the 0.1% it printed.
+    # Daily volatility 0.02%, about 0.3% a year. The weights the review printed are pinned in
+    # tests/test_example_figures.py; here they are checked against a second way of computing.
     inputs = calm_asset_inputs(PRESET_ORDER, 2e-4, 0.30)
     w = RiskParity().weights(inputs)
     assert w["CALM"] == pytest.approx(0.30, abs=1e-9)
-    expected = [0.052, 0.057, 0.090, 0.064, 0.084, 0.064, 0.078, 0.060, 0.070, 0.081]
-    assert np.allclose(w[PRESET_ORDER], expected, atol=6e-4)
+    assert np.allclose(w, capped_by_coordinate_descent(inputs.cov, 0.30), atol=1e-6)
     assert_capped_risk_parity(w, inputs.cov, 0.30)
     shares = risk_contribution(w, inputs.cov)
     assert np.allclose(shares[PRESET_ORDER], shares["AAPL"], rtol=1e-5)

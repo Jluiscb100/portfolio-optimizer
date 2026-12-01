@@ -6,7 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from charts.theme import METHOD_COLORS
+from charts.theme import CONFIG, METHOD_COLORS
 from labels import FOOTER_METHODOLOGY_HREF, learn_more_href
 
 STYLE = Path(__file__).resolve().parent.parent / "assets" / "style.css"
@@ -132,6 +132,33 @@ def data_notes(notes) -> None:
         notice("A note on the data", warnings)
     if info:
         notice("Good to know", info, kind="info")
+
+
+def legend(methods: list[tuple[str, str]], line: str = "") -> None:
+    """A chart's legend, drawn by the page so it wraps on a phone and matches the table's
+    headers: an optional entry for a line, then one colored dot per (method key, name)."""
+    items = []
+    if line:
+        items.append(
+            '<span class="po-legend__item"><span class="po-legend__line"></span>'
+            f"{escape(line)}</span>"
+        )
+    items += [
+        f'<span class="po-legend__item po-method--{key}"><span class="po-dot"></span>'
+        f"{escape(name)}</span>"
+        for key, name in methods
+    ]
+    html(f'<div class="po-legend">{"".join(items)}</div>')
+
+
+def chart(fig, key: str, alt: str) -> None:
+    """A Plotly figure in the brand theme (theme=None keeps Streamlit's own theme off it)."""
+    st.plotly_chart(fig, theme=None, config=CONFIG, key=key, alt=alt)
+
+
+def chart_note(text: str) -> None:
+    """A quiet line under a chart."""
+    html(f'<p class="po-chart-note">{escape(text)}</p>')
 
 
 def empty_state(title: str, text: str) -> None:

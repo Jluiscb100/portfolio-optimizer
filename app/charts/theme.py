@@ -8,7 +8,8 @@ replace this template with its own.
 import plotly.graph_objects as go
 import plotly.io as pio
 
-# Brand palette (context/brand-identity.md, summarized in CLAUDE.md). No other colors.
+# Brand palette (context/brand-identity.md, summarized in CLAUDE.md), plus the one method
+# color the owner added (AMBER). No other colors.
 VIOLET = "#820AD1"  # brand and actions
 BLUE = "#3A8DF2"  # fill
 BLUE_TEXT = "#1F6FD4"  # blue in text weight
@@ -22,17 +23,23 @@ LINE = "#E4E1EC"
 LINE_LIGHT = "#F0EEF5"
 ALERT = "#B45309"
 ALERT_BACKGROUND = "#FDF3E7"
+# Inverse volatility only: an amber dark enough for a dot, a point or a legend entry (3:1 or
+# more on white and on the page background, the only surfaces a method color sits on), far
+# from the two blues.
+AMBER = "#BE8610"
 
 HEADING_FONT = "Space Grotesk, Inter, sans-serif"
 BODY_FONT = "Inter, sans-serif"
 
-# One fixed color per method across every chart (docs/CONTRACTS.md).
+# One fixed color per method across every chart, the table, the selector and the legends
+# (docs/CONTRACTS.md). The one place they are set: the stylesheet's method rules are written
+# from this map (components/page.py) and .streamlit/config.toml repeats it for native charts.
 METHOD_COLORS = {
     "equal_weight": SECONDARY,
     "min_variance": BLUE,
     "max_sharpe": VIOLET,
     "risk_parity": AQUA,
-    "inverse_volatility": BLUE_TEXT,
+    "inverse_volatility": AMBER,
 }
 
 TEMPLATE_NAME = "portfolio"
@@ -75,6 +82,7 @@ pio.templates[TEMPLATE_NAME] = go.layout.Template(
         hoverlabel=dict(
             bgcolor=SURFACE,
             bordercolor=LINE,
+            align="left",
             font=dict(family=BODY_FONT, size=13, color=INK),
         ),
         hovermode="closest",
@@ -87,3 +95,26 @@ def apply(fig: go.Figure) -> go.Figure:
     """Give a figure the brand template."""
     fig.update_layout(template=TEMPLATE_NAME)
     return fig
+
+
+# For st.plotly_chart(config=...): no mode bar, and with the fixed axes below nothing zooms or
+# pans, so a finger on the chart scrolls the page.
+CONFIG = {"displayModeBar": False, "scrollZoom": False, "doubleClick": False, "showTips": False}
+FIXED = dict(fixedrange=True)
+
+PERCENT_STEPS = (0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5)
+
+
+def percent_axis(low: float, high: float, ticks: int = 6) -> dict:
+    """Axis settings for fractions shown as percentages between low and high: round tick
+    steps, at most about `ticks` of them (few enough for a phone), whole percents when the
+    step allows."""
+    step = next((s for s in PERCENT_STEPS if (high - low) / s <= ticks), PERCENT_STEPS[-1])
+    return dict(
+        range=[low, high], tick0=0, dtick=step, tickformat=".1%" if step < 0.01 else ".0%", **FIXED
+    )
+
+
+def hover_row(name: str, value: str) -> str:
+    """One line of a hover box: the label in the secondary color, the value in bold ink."""
+    return f'<span style="color:{SECONDARY}">{name}</span>  <b>{value}</b>'

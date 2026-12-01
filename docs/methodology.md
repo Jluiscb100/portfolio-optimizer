@@ -281,6 +281,7 @@ The sentence above the results is built from fixed wording filled with numbers t
 
 - "Earned the most above cash for the risk it took" means the highest Sharpe ratio among those methods. "Cash" means the risk-free rate, which by default is the US Treasury bill rate described under Data.
 - "The steadiest mix" is the one with the lowest volatility, and "swings" is volatility.
+- Methods whose Sharpe ratio shows the same at two decimals, as in the comparison table, are named together as tied for the most above cash, and a method that did not beat cash is never among them. In the same way, methods whose volatility shows the same at one decimal are named together as the steadiest mixes.
 - A comparison says once that it is made looking back: "With hindsight" when all five methods are compared, "Looking back at the 3 methods you selected" (with your own count) when you have ticked only some of them, and, when a method has no result, how many could be computed, as in "Looking back at the 5 methods, of which 4 could be computed". Each is a reminder that the portfolios are built and measured on the same period.
 - When none of the methods compared averaged more than cash, the sentence says so and names only the steadiest mix.
 - Methods whose weights all agree to within 0.0001 percentage points are treated as one portfolio. The sentence says the cap is the reason only when those methods, computed again without the cap, would differ.

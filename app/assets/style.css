@@ -18,7 +18,6 @@
   -webkit-hyphens: auto;
 }
 
-.stMainBlockContainer .po-empty p,
 .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-meta,
 [data-testid="stSidebar"] p,
 [data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
@@ -293,8 +292,12 @@
   background: var(--method);
 }
 
-/* Comparison table: metrics as rows, methods as columns. The wrapper scrolls sideways on a
-   narrow screen while the metric column stays put; the page itself never scrolls sideways. */
+/* Comparison table: metrics as rows, methods as columns. The table takes its frame's width
+   and the columns share it; a method's name may wrap onto a second line, so five columns fit
+   beside an open sidebar. Numbers and metric names never wrap, so the table has a smallest
+   width (each column as wide as its longest word or figure); only when the frame is narrower
+   than that, as on a phone, does the wrapper scroll sideways while the metric column stays
+   put. The page itself never scrolls sideways. */
 .po-table-wrap {
   max-width: 100%;
   overflow-x: auto;
@@ -314,7 +317,7 @@
 
 .po-table th,
 .po-table td {
-  padding: 0.6rem 0.9rem;
+  padding: 0.6rem 0.7rem;
   border: none;
   border-bottom: 1px solid #F0EEF5;
   white-space: nowrap;
@@ -333,9 +336,15 @@
   text-align: right;
   border-bottom: 1px solid #E4E1EC;
   vertical-align: bottom;
+  white-space: normal;
+  line-height: 1.25;
+  padding-left: 1.6rem;
 }
 
+/* The dot hangs in the cell's left padding and takes no room on the line, so a name that
+   wraps never leaves its dot alone on a line of its own. */
 .po-table thead th .po-dot {
+  margin-left: -1rem;
   margin-right: 0.4rem;
 }
 
@@ -387,6 +396,24 @@
   }
 }
 
+/* Tighter cells when the frame itself is narrow (a phone, or a small window beside the open
+   sidebar), measured on the frame, not the screen. */
+.po-table-wrap {
+  container-type: inline-size;
+}
+
+@container (max-width: 44rem) {
+  .po-table th,
+  .po-table td {
+    padding: 0.5rem;
+  }
+
+  .po-table thead th {
+    font-size: 0.85rem;
+    padding-left: 1.4rem;
+  }
+}
+
 /* The highlight: a soft fill and bold, the most favorable value in its row. */
 .po-table td.po-hl {
   background: #F0EEF5;
@@ -395,6 +422,34 @@
 
 .po-table td.po-table__none {
   color: #6B6878;
+}
+
+/* The weights table: the comparison table's frame and cells, with assets as rows and each
+   cell shaded by its weight. The scale is straight, weight over the max weight per asset: no
+   fill at 0% and the strongest tint, half-strength violet, at the cap, so the shade says how
+   close a weight is to the limit. A weight above the cap by rounding stays at the strongest
+   tint (min). Ink on the strongest tint has a contrast of 6.3 to 1. The cap comes from the
+   table's style (--cap) and the weight from the cell's (--w), both fractions; the number is
+   always printed, so the shade never carries anything alone. */
+.po-table--weights th,
+.po-table--weights td {
+  padding-top: 0.42rem;
+  padding-bottom: 0.42rem;
+}
+
+.po-table--weights tbody th {
+  color: #1A1A24;
+  font-weight: 600;
+}
+
+.po-table td.po-heat {
+  background: rgb(130 10 209 / calc(min(var(--w) / var(--cap), 1) * 0.5));
+}
+
+/* A weight that prints as zero: quieter, and no fill. */
+.po-table td.po-heat--zero {
+  color: #6B6878;
+  background: none;
 }
 
 /* Method notes and failure reasons, below the table at full width. */
@@ -569,6 +624,62 @@
   text-align: left;
 }
 
+/* Tabs under the table: names in the heading face, a quiet rule, violet for the open one. */
+.st-key-po-tabs {
+  margin-top: 0.75rem;
+}
+
+.st-key-po-tabs [data-testid="stTab"] p {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+/* A chart's frame: the same card as the table. The legend sits inside it, above the plot. */
+.st-key-po-chart-frontier {
+  background: #FFFFFF;
+  border: 1px solid #E4E1EC;
+  border-radius: 16px;
+  padding: 0.9rem 1rem 0.5rem;
+  overflow: hidden;
+  gap: 0.25rem;
+}
+
+.po-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.1rem;
+  font-size: 0.88rem;
+  color: #1A1A24;
+  /* Streamlit pulls every markdown block up by one paragraph margin; this block has no
+     paragraph, so it gives that margin back. */
+  margin-bottom: 1rem;
+}
+
+.po-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.po-legend__line {
+  width: 1.1rem;
+  height: 0;
+  border-top: 2.5px solid #1A1A24;
+  border-radius: 2px;
+  flex: none;
+}
+
+/* The quiet lines under a chart. */
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-chart-note {
+  color: #6B6878;
+  font-size: 0.85rem;
+  margin: 0 0 0.35rem;
+  text-align: left;
+}
+
 /* Empty state. */
 .po-empty {
   background: #FFFFFF;
@@ -584,11 +695,15 @@
   margin: 0 0 0.4rem;
 }
 
-.stMainBlockContainer .po-empty p {
+/* A short message, not a reading paragraph: centered at every width, phones included (the
+   selector outweighs the phone rule for body paragraphs). */
+.stMainBlockContainer [data-testid="stMarkdownContainer"] .po-empty p {
   color: #6B6878;
   margin: 0 auto;
   max-width: 34rem;
   text-align: center;
+  hyphens: manual;
+  -webkit-hyphens: manual;
 }
 
 /* Footer. */
@@ -632,15 +747,6 @@
 
   .po-empty {
     padding: 1.25rem 1rem;
-  }
-
-  .po-table th,
-  .po-table td {
-    padding: 0.5rem 0.65rem;
-  }
-
-  .po-table thead th {
-    font-size: 0.85rem;
   }
 
   /* Owner's rule: on a phone every paragraph aligns left, whatever its block's width. Above

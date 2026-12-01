@@ -5,12 +5,14 @@ count of methods or assets; the words are fixed. The sentence describes what the
 on this history ("with hindsight": they are built and measured on the same period). It is not
 advice. "Cash" is the risk-free rate.
 
-Three rules keep it true. It compares only the methods in scope: the ones the visitor ticked
+Four rules keep it true. It compares only the methods in scope: the ones the visitor ticked
 (`selected`), all five by default. It only speaks for the methods that have a result: one
 without a result is named only to say so, and "could be computed" is said only when a method
-in scope is missing. And methods that end at the same weights are one portfolio: they are
-never set against each other, and ties go to the first method in the fixed order, never to
-the last bit of a float.
+in scope is missing. Methods that end at the same weights are one portfolio: they are never
+set against each other. And a tie is decided on what the comparison table shows: portfolios
+whose Sharpe ratio prints the same at SHARPE_DECIMALS as the highest are named together, and
+so are those whose volatility prints the same as the lowest, so the sentence and the table's
+highlights cannot disagree.
 """
 
 from collections.abc import Sequence
@@ -24,18 +26,36 @@ from optimizer.methods.max_sharpe import max_return_weights
 from optimizer.metrics import PortfolioResult, RunResult
 
 SAME_WEIGHTS_TOLERANCE = 1e-6  # every weight within 0.0001 points: the same portfolio
+SHARPE_DECIMALS = 2  # the precision at which a Sharpe ratio is shown, and at which it ties
 
-# How the highest Sharpe ratio is said in plain words. The one place this wording lives.
+# How the highest Sharpe ratio is said in plain words, for one portfolio and for several that
+# show the same ratio. The one place this wording lives.
 GLOSS = "earned the most above cash for the risk it took"
+GLOSS_TIED = "tied for the most above cash for the risk they took"
 
 # Templates start in lower case where an opener or a scope can come first; the first letter of
 # the finished sentence is capitalized. A comparison says once that it is made with hindsight:
 # its opener is "with hindsight" or "looking back at ...", never both.
-BEST_AND_STEADIEST = (
+# A comparison is a first part about the best trade-off (one portfolio, two tied, or more)
+# and an ending about the steadiest. {was} and {mix} agree in number with {steadiest}.
+BEST = (
     "{opener}{best} {gloss}, averaging {best_return} a year with swings "
-    "(volatility) of about {best_volatility}, while {steadiest} was the steadiest mix, with "
-    "swings of about {steadiest_volatility}."
+    "(volatility) of about {best_volatility}"
 )
+TWO_TIED = (
+    "{opener}{best} {gloss_tied}, averaging {best_return} and {second_return} a year with "
+    "swings (volatility) of about {best_volatility} and {second_volatility}"
+)
+# Three methods or more, or a shared portfolio among them: no figures, the table has them.
+SEVERAL_TIED = "{opener}{best} {gloss_tied}"
+WHILE_STEADIEST = (
+    ", while {steadiest} {was} the steadiest {mix}, with swings of about {steadiest_volatility}."
+)
+ALSO_STEADIEST = (
+    ", and {steadiest} {was} also the steadiest {mix}, with swings of about {steadiest_volatility}."
+)
+# After TWO_TIED when the same two are the steadiest: their swings were just given.
+BOTH_ALSO_STEADIEST = ", and they were also the steadiest mixes."
 ONE_METHOD_IS_BOTH = (
     "{opener}{best} both {gloss} and was the steadiest mix, averaging "
     "{best_return} a year with swings (volatility) of about {best_volatility}."
@@ -47,11 +67,11 @@ SHARED_PORTFOLIO_IS_BOTH = (
 )
 NOTHING_BEATS_CASH = (
     "no mix of these assets within the limits averaged more than cash ({risk_free} a year), "
-    "so there is no best trade-off to show; {opener}the steadiest mix was {steadiest}, with "
+    "so there is no best trade-off to show; {opener}the steadiest {mix} {was} {steadiest}, with "
     "swings (volatility) of about {steadiest_volatility} a year."
 )
 NONE_ABOVE_CASH = (
-    "{opener}{steadiest} was the steadiest mix, with swings (volatility) of "
+    "{opener}{steadiest} {was} the steadiest {mix}, with swings (volatility) of "
     "about {steadiest_volatility} a year, and none of them averaged more than cash "
     "({risk_free} a year)."
 )
@@ -104,6 +124,9 @@ THOSE_COMPUTED = "the {solved} methods that could be computed"
 THOSE_SELECTED_AND_COMPUTED = SELECTED_AND_COMPUTED + "they"
 
 SHARED_BY = "the portfolio shared by {methods}"
+THEY = "they"
+WAS, MIX = "was", "mix"
+WERE, MIXES = "were", "mixes"
 BECAUSE_OF_THE_CAP = ", because the cap sets the weights"
 HOLDS = "holds"
 EACH_HOLD = "each hold"
@@ -115,6 +138,11 @@ BELOW_CASH = " because that return was below cash"
 def format_percent(value: float) -> str:
     """A percentage as the sentence prints it: one decimal, never "-0.0%"."""
     return f"{round(value, 3) + 0.0:.1%}"
+
+
+def format_sharpe(value: float) -> str:
+    """A Sharpe ratio as the comparison table prints it: SHARPE_DECIMALS, never "-0.00"."""
+    return f"{round(value, SHARPE_DECIMALS) + 0.0:.{SHARPE_DECIMALS}f}"
 
 
 def same_weights(a, b) -> bool:
@@ -253,18 +281,32 @@ def one_sentence_answer(
         methods = joined([names[result.key] for result in group])
         return methods if len(group) == 1 else SHARED_BY.format(methods=methods)
 
-    # One set of numbers per portfolio (its first method's); max and min keep the first of
-    # equal values, so a tie goes to the earlier method.
-    best = max(portfolios, key=lambda group: group[0].sharpe)
-    steadiest = min(portfolios, key=lambda group: group[0].volatility)
+    def named(groups):
+        """One portfolio by its label; several by their methods, in the fixed order."""
+        if len(groups) == 1:
+            return label(groups[0])
+        tied_keys = [result.key for group in groups for result in group]
+        return joined([names[key] for key in keys if key in tied_keys])
+
+    def sharpe(group):
+        return max(result.sharpe for result in group)
+
+    def volatility(group):
+        return min(result.volatility for result in group)
+
+    # A tie is what the table shows as one: the portfolios that print the same as the lowest
+    # volatility are all the steadiest, those that print the same as the highest Sharpe ratio
+    # all the best.
+    lowest = format_percent(min(volatility(group) for group in portfolios))
+    steadiest = [group for group in portfolios if format_percent(volatility(group)) == lowest]
     values |= {
-        "best": label(best),
-        "best_return": format_percent(best[0].expected_return),
-        "best_volatility": format_percent(best[0].volatility),
-        "steadiest": label(steadiest),
-        "steadiest_volatility": format_percent(steadiest[0].volatility),
+        "steadiest": named(steadiest),
+        "steadiest_volatility": lowest,
+        "was": WAS if len(steadiest) == 1 else WERE,
+        "mix": MIX if len(steadiest) == 1 else MIXES,
     }
-    if best[0].sharpe <= 0:
+    highest = max(sharpe(group) for group in portfolios)
+    if highest <= 0:
         # Is it true of every allowed portfolio, or only of the methods in scope?
         excess = inputs.mu.to_numpy() - inputs.rf
         best_possible = max_return_weights(excess, min(inputs.max_weight, 1.0)) @ excess
@@ -274,13 +316,41 @@ def one_sentence_answer(
         if everything and missing == [names["max_sharpe"]]:
             values["opener"] = WITH_HINDSIGHT
         return sentence(NOTHING_BEATS_CASH.format(**values))
-    if best is not steadiest:
-        return sentence(BEST_AND_STEADIEST.format(**values))
-    if len(best) == 1:
-        return sentence(ONE_METHOD_IS_BOTH.format(**values))
-    shared_keys = [result.key for result in best]
+
+    # Above cash is judged on the true value: a portfolio that did not beat cash is never
+    # among the best, even if its ratio prints the same. One set of figures per portfolio
+    # (its first method's).
+    top = format_sharpe(highest)
+    tied = [g for g in portfolios if sharpe(g) > 0 and format_sharpe(sharpe(g)) == top]
+    best = tied[0]
     values |= {
-        "best": joined([names[key] for key in shared_keys]),
-        "cause": BECAUSE_OF_THE_CAP if cap_sets_the_weights(shared_keys, inputs) else "",
+        "gloss_tied": GLOSS_TIED,
+        "best": named(tied),
+        "best_return": format_percent(best[0].expected_return),
+        "best_volatility": format_percent(best[0].volatility),
     }
-    return sentence(SHARED_PORTFOLIO_IS_BOTH.format(**values))
+    if len(tied) == 1 and len(steadiest) == 1 and steadiest[0] is best:
+        if len(best) == 1:
+            return sentence(ONE_METHOD_IS_BOTH.format(**values))
+        shared_keys = [result.key for result in best]
+        values |= {
+            "best": joined([names[key] for key in shared_keys]),
+            "cause": BECAUSE_OF_THE_CAP if cap_sets_the_weights(shared_keys, inputs) else "",
+        }
+        return sentence(SHARED_PORTFOLIO_IS_BOTH.format(**values))
+
+    start = BEST if len(tied) == 1 else SEVERAL_TIED
+    if [len(group) for group in tied] == [1, 1]:
+        start = TWO_TIED
+        values |= {
+            "second_return": format_percent(tied[1][0].expected_return),
+            "second_volatility": format_percent(tied[1][0].volatility),
+        }
+    end = WHILE_STEADIEST
+    if all(any(group is other for other in tied) for group in steadiest):
+        end = ALSO_STEADIEST  # every steadiest portfolio is already named
+        if len(steadiest) == len(tied):
+            values["steadiest"] = THEY
+            if start == TWO_TIED:
+                end = BOTH_ALSO_STEADIEST
+    return sentence((start + end).format(**values))

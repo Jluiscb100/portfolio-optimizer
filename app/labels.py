@@ -12,6 +12,8 @@ Methodology section, for the "Learn more" links.
 
 from dataclasses import dataclass
 
+from optimizer.narrative import SHARPE_DECIMALS
+
 # The Methodology tab's address. None until the tab exists (Part 7); setting it turns on every
 # "Learn more" link on the page at once.
 METHODOLOGY_URL: str | None = None
@@ -25,10 +27,17 @@ FOOTER_METHODOLOGY_HREF = (
 
 # Every number the app writes goes through these two. Rounding first and adding 0.0 turns a
 # negative value that rounds to zero into a plain zero, so nothing reads "-0.0%". `percent` with
-# one decimal is the same expression as `optimizer.narrative.format_percent`, so the table and
-# the sentence always print a value alike (tests/test_app_smoke.py holds them together).
+# one decimal is the same expression as `optimizer.narrative.format_percent`, and `number` at
+# the package's SHARPE_DECIMALS the same as `optimizer.narrative.format_sharpe`, so the table,
+# the charts and the sentence always print a value alike (tests/test_app_smoke.py holds them
+# together).
 def percent(value: float, decimals: int = 1) -> str:
     return f"{round(value, decimals + 2) + 0.0:.{decimals}%}"
+
+
+def prints_as_zero(value: float, decimals: int = 1) -> bool:
+    """Whether `percent` writes this value as zero ("0.0%"): the same rounding, as a number."""
+    return round(value, decimals + 2) == 0
 
 
 def number(value: float, decimals: int) -> str:
@@ -72,7 +81,7 @@ METRICS = {
         "Sharpe",
         "Return above the risk-free rate for each unit of volatility.",
         False,
-        2,
+        SHARPE_DECIMALS,  # the package's: the sentence decides ties at this precision
         "higher",
         "sharpe",
     ),
@@ -150,3 +159,51 @@ def method_line(name: str, key: str) -> str:
 def learn_more_href(section: str) -> str | None:
     """The "Learn more" address for a Methodology section, or None while there is no tab."""
     return f"{METHODOLOGY_URL}#{section}" if METHODOLOGY_URL else None
+
+
+# Tabs and charts (Part 7). Every word a chart or a tab puts on screen is here, next to the
+# table's, so the two cannot drift apart. Axis titles are the metric labels above
+# (`label("volatility")`, `label("expected_return")`); method names come from the package.
+TAB_COMPARISON = "Comparison"
+TAB_WEIGHTS = "Weights"
+
+FRONTIER_NAME = "Efficient frontier"  # the line's entry in the legend and its hover title
+# The owner's sentence, shown when there is a line. "Below it" is read at the point's own
+# volatility: the line is the most return there was at that volatility.
+FRONTIER_INTRO = (
+    "The line shows, looking back, the highest average return available for each level of "
+    "volatility, within the max weight per asset. Points below it earned less for the risk "
+    "they took."
+)
+# Shown instead of the sentence above when the frontier has one point.
+FRONTIER_SINGLE_POINT = (
+    "There is no line here: with these assets and this max weight per asset, the calmest "
+    "portfolio is also the one with the highest average return, so the line is a single point."
+)
+FRONTIER_IN_SAMPLE = (
+    "In-sample: the line and the points are measured on the same history, so this is not a "
+    "forecast."
+)
+FRONTIER_APPROXIMATE = (
+    "The line is approximate in places: some of its points could not be confirmed."
+)
+FRONTIER_ERROR_TITLE = "The chart could not be drawn"
+FRONTIER_ALT = (
+    "Chart of volatility against average return: the efficient frontier as a line and one "
+    "point for each selected method."
+)
+TOP_HOLDINGS = "Largest holdings"  # in the line's hover: the biggest weights at that point
+
+WEIGHTS_INTRO = "Each cell is the share of the portfolio that a method puts in one asset."
+# Under the weights table. The scale runs from no fill at 0% to the strongest tint at the max
+# weight per asset, so the shade says how close a weight is to the limit; `weights_shade` fills
+# in the cap as the slider shows it.
+WEIGHTS_SHADE = "Shade: darker means closer to the max weight per asset ({cap})."
+
+
+def weights_shade(cap: float) -> str:
+    return WEIGHTS_SHADE.format(cap=percent(cap, 0))
+
+
+WEIGHTS_FIRST_COLUMN = "Asset"  # the first column's header, for screen readers
+WEIGHTS_REGION = "Weights of each asset under the selected methods"  # the table's name

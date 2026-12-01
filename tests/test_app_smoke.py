@@ -27,7 +27,7 @@ from optimizer.data import DEFAULT_PRESET, Note, get_prices
 from optimizer.estimators import TRADING_DAYS, annualization_note, build_inputs, daily_returns
 from optimizer.methods import METHODS, MaxSharpe, OptimizationError
 from optimizer.metrics import historical_var_cvar, run_all
-from optimizer.narrative import format_percent, one_sentence_answer
+from optimizer.narrative import format_percent, format_sharpe, one_sentence_answer
 
 HOME = Path(__file__).parent.parent / "app" / "Home.py"
 METHOD_NAMES = [
@@ -223,9 +223,12 @@ def test_infeasible_cap_shows_the_warning_and_no_table():
 
 
 def exact_dates(at: AppTest, days_back: int) -> AppTest:
+    """Exact dates: the `days_back` days up to the saved prices' own last date. Nothing here
+    goes by today's date, so the saved file's age (a late monthly refresh) cannot change how
+    many prices a test gets."""
     at.button_group[0].set_value("Exact dates").run()
-    end = at.date_input(key="end").value
-    return at.date_input(key="start").set_value(end - timedelta(days=days_back)).run()
+    at.date_input(key="end").set_value(SAVED)
+    return at.date_input(key="start").set_value(SAVED - timedelta(days=days_back)).run()
 
 
 def test_start_after_end_is_explained():
@@ -633,7 +636,7 @@ def test_the_style_element_is_exactly_the_stylesheet():
     stylesheet = sys.modules["components.page"].stylesheet()
     assert injected_style(at) == f"<style>{stylesheet}</style>"
     assert stylesheet.startswith(STYLE_FILE.read_text(encoding="utf-8"))
-    for color in ["#6B6878", "#3A8DF2", "#820AD1", "#0BA376", "#1F6FD4"]:
+    for color in ["#6B6878", "#3A8DF2", "#820AD1", "#0BA376", "#BE8610"]:
         assert color in stylesheet
 
 
@@ -1197,6 +1200,19 @@ def test_one_decimal_percentages_print_exactly_as_the_sentence_does():
         assert labels.percent(value) == format_percent(value), value
 
 
+def test_a_sharpe_ratio_prints_exactly_as_the_package_formats_it():
+    # The sentence decides ties on format_sharpe's strings; the table and the charts print
+    # with labels.METRICS["sharpe"].show. One precision, the package's.
+    run_app()
+    sharpe = sys.modules["labels"].METRICS["sharpe"]
+    values = [-0.004, -0.005, -0.0050001, -0.006, 0.0, -0.0, 0.125, 0.995, 1.005, 1.2549, 2.0]
+    values += [i / 7919 * 6 - 3 for i in range(7919)]
+
+    assert sharpe.decimals == optimizer.narrative.SHARPE_DECIMALS
+    for value in values:
+        assert sharpe.show(value) == format_sharpe(value), value
+
+
 def test_no_figure_reads_as_a_negative_zero():
     run_app()
 
@@ -1354,3 +1370,69 @@ def test_the_heading_anchors_are_hidden():
         '.po-header [data-testid="stHeaderActionElements"],\n'
         '.po-empty [data-testid="stHeaderActionElements"] {\n  display: none;\n}'
     ) in css
+
+
+# The asset types are part of everything cached (review T1) and of the sentence's inputs (T4).
+
+
+def test_the_cached_results_and_answer_hold_the_asset_types_in_their_keys():
+    run_app()  # loads the app's modules
+    cache = sys.modules["cache"]
+    prices = example_prices()[["AAPL", "MSFT", "KO"]]
+    selected = [m.key for m in METHODS]
+    got = {}
+    # Same prices, rate, cap and estimator; only the types change (365 days against 252). A
+    # key without the types would hand the first answer back for the second call.
+    for kind in ["cryptocurrency", "equity"]:
+        types = dict.fromkeys(prices.columns, kind)
+        key = cache.types_key(types)
+        run = cache.results(prices, 0.04, 0.5, "sample", key)[0]
+        sentence = cache.answer(prices, 0.04, 0.5, "sample", key, tuple(selected))
+
+        inputs = build_inputs(prices, 0.04, 0.5, asset_types=types)
+        expected = run_all(inputs)
+        assert [r.key for r in run.results] == [r.key for r in expected.results] == selected
+        for mine, theirs in zip(run.results, expected.results, strict=True):
+            pd.testing.assert_series_equal(mine.weights, theirs.weights)
+            assert mine.expected_return == pytest.approx(theirs.expected_return, rel=1e-12)
+            assert mine.volatility == pytest.approx(theirs.volatility, rel=1e-12)
+        assert sentence == one_sentence_answer(expected, inputs, selected=selected)
+        got[kind] = (run, sentence)
+
+    crypto, stocks = got["cryptocurrency"], got["equity"]
+    assert crypto[1] != stocks[1]
+    ratio = crypto[0].results[0].volatility / stocks[0].results[0].volatility
+    assert ratio == pytest.approx(np.sqrt(365 / 252), rel=1e-9)
+
+
+def test_the_sentence_is_built_from_inputs_that_carry_the_asset_types(monkeypatch):
+    fake_yahoo(monkeypatch)
+    at = run_app()
+    cache = sys.modules["cache"]
+    real = cache.one_sentence_answer
+    seen = []
+
+    def spy(run, inputs, **kwargs):
+        seen.append(inputs)
+        return real(run, inputs, **kwargs)
+
+    monkeypatch.setattr(cache, "one_sentence_answer", spy)
+    tickers = ["BTC-USD", "ETH-USD"]
+    at.multiselect(key="assets").set_value(tickers).run()
+
+    assert not at.exception
+    assert len(seen) == 1 and seen[0].periods_per_year == 365
+    today = date.today()
+    data = get_prices(tickers, sys.modules["components.sidebar"].years_back(today, 5), today)
+    assert set(data.asset_types.values()) == {"cryptocurrency"}
+    expected = cache.inputs_for(
+        data.prices,
+        at.slider(key="rf").value / 100,
+        at.slider(key="max_weight").value / 100,
+        "sample",
+        cache.types_key(data.asset_types),
+    )
+    assert expected.periods_per_year == 365
+    pd.testing.assert_series_equal(seen[0].mu, expected.mu)
+    pd.testing.assert_frame_equal(seen[0].cov, expected.cov)
+    assert (seen[0].rf, seen[0].max_weight) == (expected.rf, expected.max_weight)
