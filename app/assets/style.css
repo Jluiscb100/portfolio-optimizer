@@ -680,6 +680,238 @@
   text-align: left;
 }
 
+/* Comparison tab, Part 7c (one block): the layer controls beside the chart, the legend marks
+   of the layers, the result of the chosen volatility, the table of the line's points and the
+   chart's hover boxes. Ink and neutrals only: a layer never takes a method color. */
+
+/* The layer checkboxes: a row that wraps on a phone. Their info controls sit beside each
+   checkbox, outside its label, and their bubbles are anchored to the row like the method
+   selector's, so a bubble opens from the row's left edge and cannot leave a 390px screen. */
+.st-key-po-layers {
+  position: relative;
+  z-index: 6;
+  row-gap: 0.15rem !important;
+  column-gap: 1.25rem !important;
+}
+
+.st-key-po-layers [data-testid="stElementContainer"] {
+  margin: 0;
+}
+
+.st-key-po-layers [class*="st-key-po-layer-pick-"],
+.st-key-po-layers [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"]),
+.st-key-po-layers [data-testid="stMarkdown"],
+.st-key-po-layers [data-testid="stMarkdownContainer"],
+.st-key-po-layers .po-info {
+  position: static;
+}
+
+.st-key-po-layers .po-info {
+  margin: 0;
+}
+
+.st-key-po-layers .po-info__tip {
+  left: 0;
+  top: calc(100% + 0.3rem);
+  max-width: min(24rem, 100%);
+}
+
+/* The slider of the chosen volatility: no wider than a comfortable drag. */
+.st-key-po-chart-frontier [data-testid="stSlider"] {
+  max-width: 30rem;
+}
+
+/* Legend marks for what is not a method: a ring for a frontier of one point, a pale dot for
+   the random portfolios, a thin line for the capital market line, and the two diamonds of the
+   chosen volatility (filled: the mix with cash; open: fully invested). */
+.po-legend__ring,
+.po-legend__cloud,
+.po-legend__cml,
+.po-legend__cash,
+.po-legend__invested {
+  flex: none;
+  box-sizing: border-box;
+  display: inline-block;
+}
+
+.po-legend__ring {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid #1A1A24;
+  border-radius: 50%;
+}
+
+.po-legend__cloud {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: #E4E1EC;
+}
+
+.po-legend__cml {
+  width: 1.1rem;
+  height: 0;
+  border-top: 1.5px solid #1A1A24;
+  opacity: 0.7;
+}
+
+.po-legend__cash,
+.po-legend__invested {
+  width: 0.58rem;
+  height: 0.58rem;
+  margin: 0 0.12rem;
+  transform: rotate(45deg);
+  background: #1A1A24;
+}
+
+.po-legend__invested {
+  background: #FFFFFF;
+  border: 2px solid #1A1A24;
+}
+
+/* The chosen volatility in words and numbers, under the chart inside its card: one small
+   card per answer, side by side where there is room. Short lines, so the text aligns left. */
+.po-target {
+  border-top: 1px solid #F0EEF5;
+  padding-top: 0.8rem;
+  margin-bottom: 1rem;
+}
+
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-target__intro,
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-target__note {
+  color: #6B6878;
+  font-size: 0.85rem;
+  text-align: left;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+}
+
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-target__intro {
+  margin: 0 0 0.6rem;
+}
+
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-target__note {
+  margin: 0.6rem 0 0;
+}
+
+.po-target__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.po-target__card {
+  flex: 1 1 17rem;
+  min-width: 0;
+  background: #FBFAFC;
+  border: 1px solid #E4E1EC;
+  border-radius: 12px;
+  padding: 0.75rem 0.95rem 0.8rem;
+}
+
+.po-target__name {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: #1A1A24;
+}
+
+.po-target__figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.6rem;
+  margin: 0.5rem 0 0.55rem;
+}
+
+.po-target__figure {
+  display: flex;
+  flex-direction: column;
+}
+
+.po-target__label {
+  color: #6B6878;
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.po-target__value {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-weight: 600;
+  font-size: 1.2rem;
+  line-height: 1.25;
+  color: #1A1A24;
+}
+
+.po-target__holdings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.05rem 0.9rem;
+  font-size: 0.88rem;
+  color: #1A1A24;
+}
+
+.po-target__holdings .po-target__label {
+  flex-basis: 100%;
+}
+
+.po-target__holding {
+  white-space: nowrap;
+}
+
+.po-target__holding b {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-weight: 600;
+}
+
+/* The line's points as a table (in an expander under the chart): the comparison table's
+   frame and cells, a little tighter, with the holdings as left-aligned text. */
+.po-table--points th,
+.po-table--points td {
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+}
+
+.po-table--points tbody th {
+  color: #1A1A24;
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 1rem;
+}
+
+.po-table--points thead th:last-child,
+.po-table td.po-table__text {
+  text-align: left;
+}
+
+.po-table td.po-table__text {
+  font-family: Inter, sans-serif;
+  font-weight: 400;
+  font-size: 0.9rem;
+}
+
+/* The chart's hover boxes, in the look of the page's cards. Plotly draws the box as a plain
+   rectangle just around the text and has no setting for padding or corners, so the box is
+   given a wide white outline with round joins: the outline is the padding (5px, which leaves
+   the hovered dot uncovered) and its joins are the rounded corners. A hairline in the border
+   color and a soft shadow follow that shape. The plot may paint a little outside its own
+   box, so a hover box at the edge of the plot is not cut; the card still clips at its own
+   edge. */
+.st-key-po-chart-frontier .hoverlayer .hovertext path {
+  stroke: #FFFFFF !important;
+  stroke-width: 10px !important;
+  stroke-linejoin: round;
+  filter: drop-shadow(1px 0 0 #E4E1EC) drop-shadow(-1px 0 0 #E4E1EC)
+    drop-shadow(0 1px 0 #E4E1EC) drop-shadow(0 -1px 0 #E4E1EC)
+    drop-shadow(0 6px 14px rgba(26, 26, 36, 0.14));
+}
+
+.st-key-po-chart-frontier .st-key-frontier,
+.st-key-po-chart-frontier .js-plotly-plot {
+  overflow: visible;
+}
+
 /* Empty state. */
 .po-empty {
   background: #FFFFFF;
@@ -722,6 +954,145 @@
 
 .po-footer a {
   color: #1F6FD4;
+}
+
+/* Methodology tab (Part 7c), all its rules together. The document reads as one column of a
+   comfortable line length; headings in the heading face; the five methods and the disclosures
+   in white blocks; a display formula wider than its column scrolls inside its own line, so the
+   page never scrolls sideways. Body paragraphs follow the page's rules (justified on desktop,
+   left on a phone). */
+.st-key-po-methodology {
+  max-width: 50rem;
+}
+
+.stMainBlockContainer .st-key-po-methodology h3,
+.stMainBlockContainer .st-key-po-methodology h4 {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  color: #1A1A24;
+  letter-spacing: -0.01em;
+  text-align: left;
+}
+
+.stMainBlockContainer .st-key-po-methodology h3 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  padding: 1rem 0 0.4rem;
+}
+
+.stMainBlockContainer .st-key-po-methodology h4 {
+  font-size: 1.08rem;
+  font-weight: 600;
+  padding: 0.6rem 0 0.3rem;
+}
+
+.stMainBlockContainer .st-key-po-methodology [class*="st-key-po-doc-"] h3 {
+  padding-top: 0.1rem;
+}
+
+.st-key-po-methodology h3 .po-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.55rem;
+  vertical-align: 0.12em;
+}
+
+/* Headings keep their anchors (the jump links and "Learn more" land on them); the "Link to
+   heading" icons, one stray tab stop per heading, are hidden as elsewhere on the page. */
+.st-key-po-methodology [data-testid="stHeaderActionElements"] {
+  display: none;
+}
+
+.st-key-po-methodology [class*="st-key-po-doc-"] {
+  background: #FFFFFF;
+  border-color: #E4E1EC;
+  border-radius: 16px;
+}
+
+.st-key-po-methodology .st-key-po-doc-disclosures {
+  border-left: 4px solid #820AD1;
+}
+
+.st-key-po-methodology [data-testid="stExpander"] summary p {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-weight: 600;
+  text-align: left;
+}
+
+.st-key-po-methodology .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0;
+}
+
+.po-toc {
+  background: #FFFFFF;
+  border: 1px solid #E4E1EC;
+  border-radius: 16px;
+  padding: 0.9rem 1.1rem;
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.po-toc__label {
+  display: block;
+  margin-bottom: 0.45rem;
+  color: #6B6878;
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.po-toc__columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.2rem 1.5rem;
+}
+
+.stMainBlockContainer .po-toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stMainBlockContainer .po-toc li {
+  margin: 0 0 0.25rem;
+  padding: 0;
+  font-size: inherit;
+}
+
+.po-toc .po-dot {
+  margin-right: 0.45rem;
+}
+
+.po-toc a {
+  color: #1F6FD4;
+  text-decoration: none;
+}
+
+.po-toc a:hover,
+.po-toc a:focus-visible {
+  text-decoration: underline;
+}
+
+.stMainBlockContainer .po-toc ul.po-toc__sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.8rem;
+  padding: 0.1rem 0 0.1rem 0.9rem;
+  font-size: 0.86rem;
+}
+
+.stMainBlockContainer .po-toc ul.po-toc__sub li {
+  margin: 0;
+}
+
+.po-toc__source {
+  display: inline-block;
+  margin-top: 0.6rem;
+  font-size: 0.86rem;
 }
 
 /* Phone width (about 390px; Streamlit collapses the sidebar). The table scrolls inside its

@@ -1,11 +1,12 @@
-"""The efficient frontier with one point per selected method.
+"""The efficient frontier with one point per selected method, and its optional layers.
 
-Every number comes from `optimizer.frontier.Frontier` and is written with the table's own
-formatters, so the chart and the table print a value alike. Nothing is computed here beyond
-where the axes start and end.
+Every number comes from the package (`optimizer.frontier`: Frontier, Cloud, CapitalMarketLine,
+TargetRisk) and is written with the table's own formatters, so the chart and the table print a
+value alike. Nothing is computed here beyond where the axes start and end.
 
-Next round (the random-portfolio cloud, the capital market line, the target-risk point): each
-is one more trace added in `figure`, below the method points, behind its own checkbox.
+Drawn from the bottom up: the random portfolios, the capital market line, the frontier, the
+method points, the markers of the chosen volatility. The layers are quiet and in ink or a
+neutral, never in a method color.
 """
 
 from html import escape
@@ -13,17 +14,42 @@ from html import escape
 import pandas as pd
 import plotly.graph_objects as go
 
-from charts.theme import INK, METHOD_COLORS, SURFACE, apply, hover_row, percent_axis
-from labels import FRONTIER_NAME, METRICS, TOP_HOLDINGS, percent, prints_as_zero
+from charts.theme import (
+    HEADING_FONT,
+    INK,
+    LINE,
+    METHOD_COLORS,
+    SPIKES,
+    SURFACE,
+    apply,
+    hover_row,
+    hover_title,
+    percent_axis,
+)
+from labels import (
+    FRONTIER_NAME,
+    LAYER_CLOUD,
+    LAYER_LINE,
+    METRICS,
+    RISK_FREE_NAME,
+    TARGET_CASH,
+    TARGET_NAMES,
+    TOP_HOLDINGS,
+    percent,
+    prints_as_zero,
+    shared_sign,
+)
 
 HEIGHT = 460
-# Axes fit the line and the points with a margin; they do not start at zero, because the
+# Axes fit what is drawn (the line, every solved method and the layers that are on) with a
+# margin; they do not start at zero unless the capital market line is on, because the
 # portfolios of one selection sit close together. They never show less than MIN_SPAN (two
 # percentage points) either, so differences of a few hundredths of a point are not blown up.
 MIN_SPAN = 0.02
 PADDING = 0.12  # share of the span left free on each side
 HOLDINGS_SHOWN = 3
 HOVER_ROWS = ("expected_return", "volatility", "sharpe")  # the table's order
+RATE_DECIMALS = 2  # the risk-free rate, as its slider shows it
 
 
 def axis_range(values: pd.Series) -> tuple[float, float]:
@@ -38,28 +64,149 @@ def shown(row: pd.Series) -> list[str]:
     return [METRICS[key].show(row[key]) for key in HOVER_ROWS]
 
 
+def top_holdings(weights: pd.Series) -> list[tuple[str, str]]:
+    """The largest weights of one portfolio as (asset, printed weight), leaving out any that
+    prints as zero."""
+    top = weights.nlargest(HOLDINGS_SHOWN)
+    return [(str(asset), percent(w)) for asset, w in top.items() if not prints_as_zero(w)]
+
+
 def holdings(weights: pd.Series) -> str:
     """The largest weights of one frontier point, one hover line each ("AAPL  30.0%"), so the
     box stays narrow enough for a phone."""
-    top = weights.nlargest(HOLDINGS_SHOWN)
-    return "<br>".join(
-        hover_row(escape(str(asset)), percent(weight))
-        for asset, weight in top.items()
-        if not prints_as_zero(weight)
+    return "<br>".join(hover_row(escape(asset), weight) for asset, weight in top_holdings(weights))
+
+
+def hover(titles: list[tuple[str, str]], rows: list[str]) -> str:
+    """A hover box: one title line per (name, dot color or ""), then the rows."""
+    heads = [hover_title(escape(name), color) for name, color in titles]
+    return "<br>".join([*heads, *rows]) + "<extra></extra>"
+
+
+def shared_points(frontier, selected: list[str]) -> list[list[str]]:
+    """Groups of two or more drawn methods that print the same three figures, so they sit on
+    one spot of the chart and only the last one drawn can be seen (the table's rule for a
+    tie). Method keys, in the fixed order."""
+    groups = {}
+    for key in frontier.methods.index:
+        if key in selected:
+            groups.setdefault(tuple(shown(frontier.methods.loc[key])), []).append(key)
+    return [keys for keys in groups.values() if len(keys) > 1]
+
+
+def cloud_trace(cloud) -> go.Scatter:
+    """The random portfolios: small pale dots under everything, with no hover (thousands of
+    hover targets would compete with the methods and slow the pointer down)."""
+    return go.Scatter(
+        x=cloud.points["volatility"],
+        y=cloud.points["expected_return"],
+        mode="markers",
+        name=LAYER_CLOUD,
+        uid="cloud",
+        meta={"kind": "cloud"},
+        marker=dict(size=4, color=LINE, opacity=0.9),
+        hoverinfo="skip",
     )
 
 
-def hover(titles: list[str], rows: list[str]) -> str:
-    return "<br>".join([*(f"<b>{escape(t)}</b>" for t in titles), *rows]) + "<extra></extra>"
+def line_traces(line) -> list[go.Scatter]:
+    """The capital market line: solid from the risk-free rate to the maximum-Sharpe portfolio
+    (mixes of cash and that portfolio), dashed and lighter beyond it (theory: it would need
+    borrowing), and a small ring where it starts, at zero volatility."""
+    at = line.points
+    start = at.loc["risk_free"]
+
+    def stretch(rows: list[str], kind: str, **style) -> go.Scatter:
+        return go.Scatter(
+            x=at.loc[rows, "volatility"],
+            y=at.loc[rows, "expected_return"],
+            mode="lines",
+            name=LAYER_LINE,
+            uid=kind,
+            meta={"kind": kind},
+            hoverinfo="skip",
+            **style,
+        )
+
+    rate = [
+        hover_row(
+            METRICS["expected_return"].label, percent(start["expected_return"], RATE_DECIMALS)
+        ),
+        hover_row(METRICS["volatility"].label, METRICS["volatility"].show(start["volatility"])),
+    ]
+    return [
+        stretch(
+            ["tangency", "end"],
+            "cml-theory",
+            line=dict(color=INK, width=1.5, dash="dot"),
+            opacity=0.4,
+        ),
+        stretch(["risk_free", "tangency"], "cml", line=dict(color=INK, width=1.5), opacity=0.7),
+        go.Scatter(
+            x=[start["volatility"]],
+            y=[start["expected_return"]],
+            mode="markers",
+            name=RISK_FREE_NAME,
+            uid="risk-free",
+            meta={"kind": "risk-free"},
+            marker=dict(size=9, color=SURFACE, line=dict(color=INK, width=1.5)),
+            hovertemplate=hover([(RISK_FREE_NAME, "")], rate),
+        ),
+    ]
 
 
-def figure(frontier, selected: list[str]) -> go.Figure:
-    """frontier is an optimizer.frontier.Frontier; selected the method keys to draw."""
+# The two answers for a chosen volatility: diamonds in ink, so they cannot be taken for a
+# method's dot. The mix with cash is filled, the fully invested one is open.
+TARGET_MARKERS = {
+    "with_cash": dict(color=INK, line=dict(color=SURFACE, width=2)),
+    "fully_invested": dict(color=SURFACE, line=dict(color=INK, width=2)),
+}
+
+
+def target_traces(target: pd.DataFrame) -> list[go.Scatter]:
+    """target: the rows of `TargetRisk.points` to mark (with_cash, fully_invested)."""
+    rows = [
+        hover_row(METRICS["expected_return"].label, "%{customdata[0]}"),
+        hover_row(METRICS["volatility"].label, "%{customdata[1]}"),
+        hover_row(TARGET_CASH, "%{customdata[2]}"),
+    ]
+    return [
+        go.Scatter(
+            x=[row["volatility"]],
+            y=[row["expected_return"]],
+            mode="markers",
+            name=TARGET_NAMES[key],
+            uid=f"target-{key}",
+            meta={"kind": "target", "key": key},
+            marker=dict(symbol="diamond", size=14, **TARGET_MARKERS[key]),
+            customdata=[
+                [
+                    METRICS["expected_return"].show(row["expected_return"]),
+                    METRICS["volatility"].show(row["volatility"]),
+                    percent(row["cash"]),
+                ]
+            ],
+            hovertemplate=hover([(TARGET_NAMES[key], "")], rows),
+        )
+        for key, row in target.iterrows()
+    ]
+
+
+def figure(frontier, selected: list[str], cloud=None, line=None, target=None) -> go.Figure:
+    """frontier is an optimizer.frontier.Frontier; selected the method keys to draw.
+
+    The layers, each drawn only when given: cloud, an optimizer.frontier.Cloud; line, a
+    CapitalMarketLine that has points; target, the rows of `TargetRisk.points` to mark.
+    """
     points, methods = frontier.points, frontier.methods
     metric_rows = [
         hover_row(METRICS[key].label, f"%{{customdata[{i}]}}") for i, key in enumerate(HOVER_ROWS)
     ]
     fig = go.Figure()
+    if cloud is not None:
+        fig.add_trace(cloud_trace(cloud))
+    if line is not None:
+        fig.add_traces(line_traces(line))
     fig.add_trace(
         go.Scatter(
             x=points["volatility"],
@@ -67,6 +214,7 @@ def figure(frontier, selected: list[str]) -> go.Figure:
             # A frontier of one point has no line: the point is drawn as a ring.
             mode="lines" if len(points) > 1 else "markers",
             name=FRONTIER_NAME,
+            uid="frontier",
             meta={"kind": "frontier"},
             line=dict(color=INK, width=2.5),
             marker=dict(symbol="circle-open", size=26, color=INK, line=dict(width=2)),
@@ -74,7 +222,7 @@ def figure(frontier, selected: list[str]) -> go.Figure:
                 [*shown(points.loc[i]), holdings(frontier.weights.loc[i])] for i in points.index
             ],
             hovertemplate=hover(
-                [FRONTIER_NAME], [*metric_rows, f"<i>{TOP_HOLDINGS}</i>", "%{customdata[3]}"]
+                [(FRONTIER_NAME, "")], [*metric_rows, f"<i>{TOP_HOLDINGS}</i>", "%{customdata[3]}"]
             ),
         )
     )
@@ -84,13 +232,16 @@ def figure(frontier, selected: list[str]) -> go.Figure:
         row = methods.loc[key]
         # Methods that print the same three figures sit on the same spot, and only the last
         # one drawn can be pointed at: its box names them all (the table's rule for a tie).
-        together = [methods.loc[k, "name"] for k in drawn if figures[k] == figures[key]]
+        together = [
+            (methods.loc[k, "name"], METHOD_COLORS[k]) for k in drawn if figures[k] == figures[key]
+        ]
         at = dict(x=[row["volatility"]], y=[row["expected_return"]], name=row["name"])
         color = METHOD_COLORS[key]
         fig.add_trace(  # a soft halo under the point
             go.Scatter(
                 **at,
                 mode="markers",
+                uid=f"halo-{key}",
                 meta={"kind": "halo", "key": key},
                 marker=dict(size=28, color=color, opacity=0.16),
                 hoverinfo="skip",
@@ -100,17 +251,53 @@ def figure(frontier, selected: list[str]) -> go.Figure:
             go.Scatter(
                 **at,
                 mode="markers",
+                uid=f"method-{key}",
                 meta={"kind": "method", "key": key},
                 marker=dict(size=13, color=color, line=dict(color=SURFACE, width=2)),
                 customdata=[figures[key]],
                 hovertemplate=hover(together, metric_rows),
-                hoverlabel=dict(bordercolor=color),
             )
         )
-    # The axes depend on the line and on every method that solved, not on the selection, so
-    # they stay still while methods are ticked and unticked.
-    x_range = axis_range(pd.concat([points["volatility"], methods["volatility"]]))
-    y_range = axis_range(pd.concat([points["expected_return"], methods["expected_return"]]))
+    # A small count beside a point that several methods share, in ink: it says how many dots
+    # are there, not which is ahead.
+    for keys in shared_points(frontier, selected):
+        spot = methods.loc[keys[-1]]
+        fig.add_annotation(
+            x=spot["volatility"],
+            y=spot["expected_return"],
+            text=f"<b>{shared_sign(len(keys))}</b>",
+            name="shared",
+            showarrow=False,
+            xanchor="left",
+            yanchor="bottom",
+            xshift=11,
+            yshift=7,
+            font=dict(family=HEADING_FONT, size=13, color=INK),
+        )
+    if target is not None:
+        # A faint upright guide at the chosen volatility ties the two answers together.
+        fig.add_shape(
+            type="line",
+            name="target",
+            x0=target["volatility"].iloc[0],
+            x1=target["volatility"].iloc[0],
+            yref="paper",
+            y0=0,
+            y1=1,
+            line=dict(color=INK, width=1, dash="dot"),
+            opacity=0.35,
+            layer="below",
+        )
+        fig.add_traces(target_traces(target))
+
+    # The axes depend on the line, on every method that solved and on the layers that are on,
+    # never on the method selection, so they stay still while methods are ticked and unticked.
+    layers = [layer.points for layer in (cloud, line) if layer is not None]
+    layers += [target] if target is not None else []
+    x_range = axis_range(pd.concat(frame["volatility"] for frame in [points, methods, *layers]))
+    y_range = axis_range(
+        pd.concat(frame["expected_return"] for frame in [points, methods, *layers])
+    )
     apply(fig)
     fig.update_layout(
         height=HEIGHT,
@@ -121,11 +308,13 @@ def figure(frontier, selected: list[str]) -> go.Figure:
         xaxis=dict(
             title=dict(text=METRICS["volatility"].label, standoff=12),
             automargin=True,
+            **SPIKES,
             **percent_axis(*x_range),
         ),
         yaxis=dict(
             title=dict(text=METRICS["expected_return"].label, standoff=8),
             automargin=True,
+            **SPIKES,
             **percent_axis(*y_range),
         ),
     )

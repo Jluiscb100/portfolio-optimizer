@@ -35,9 +35,14 @@ def apply_styles() -> None:
 
 
 def learn_more(section: str) -> str:
-    """A "Learn more" link to a Methodology section, or nothing while the tab does not exist."""
+    """A "Learn more" link to a Methodology section, or nothing while the links are off. It
+    opens in a new browser tab, so this page keeps the visitor's selection (labels.py)."""
     href = learn_more_href(section)
-    return f' <a class="po-learn" href="{escape(href)}">Learn more</a>' if href else ""
+    if not href:
+        return ""
+    return (
+        f' <a class="po-learn" href="{escape(href)}" target="_blank" rel="noopener">Learn more</a>'
+    )
 
 
 def info_control(
@@ -134,20 +139,29 @@ def data_notes(notes) -> None:
         notice("Good to know", info, kind="info")
 
 
-def legend(methods: list[tuple[str, str]], line: str = "") -> None:
+def legend(
+    methods: list[tuple[str, str]],
+    first: list[tuple[str, str]] = (),
+    last: list[tuple[str, str]] = (),
+) -> None:
     """A chart's legend, drawn by the page so it wraps on a phone and matches the table's
-    headers: an optional entry for a line, then one colored dot per (method key, name)."""
-    items = []
-    if line:
-        items.append(
-            '<span class="po-legend__item"><span class="po-legend__line"></span>'
-            f"{escape(line)}</span>"
+    headers: one colored dot per (method key, name), between the entries for what is not a
+    method. Those are (mark, name), the mark being the stylesheet's drawing of the entry:
+    `line`, `ring`, `cloud`, `cml`, `cash`, `invested` (.po-legend__(mark))."""
+
+    def entry(mark: str, name: str) -> str:
+        return (
+            f'<span class="po-legend__item"><span class="po-legend__{mark}"></span>'
+            f"{escape(name)}</span>"
         )
+
+    items = [entry(mark, name) for mark, name in first]
     items += [
         f'<span class="po-legend__item po-method--{key}"><span class="po-dot"></span>'
         f"{escape(name)}</span>"
         for key, name in methods
     ]
+    items += [entry(mark, name) for mark, name in last]
     html(f'<div class="po-legend">{"".join(items)}</div>')
 
 
@@ -183,8 +197,8 @@ def nothing_usable(notes) -> None:
 
 
 def footer() -> None:
-    # Short form of the disclosures (docs/PLAN.md section 7). The full text goes in the
-    # Methodology tab in Part 7.
+    # Short form of the disclosures (docs/PLAN.md section 7). The full text is in the
+    # Methodology tab, which "methodology" opens at Limitations in a new browser tab.
     html(
         '<div class="po-footer">'
         "<p>For education only. This is not investment advice or a recommendation to buy or "

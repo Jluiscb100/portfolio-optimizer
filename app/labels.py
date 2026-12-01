@@ -12,15 +12,20 @@ Methodology section, for the "Learn more" links.
 
 from dataclasses import dataclass
 
+from optimizer.methods import MaxSharpe
 from optimizer.narrative import SHARPE_DECIMALS
 
-# The Methodology tab's address. None until the tab exists (Part 7); setting it turns on every
-# "Learn more" link on the page at once.
-METHODOLOGY_URL: str | None = None
+# The query parameter that opens the page on one of its tabs (components/tabs.py reads it), and
+# the Methodology tab's address. Every "Learn more" link and the footer's "methodology" link go
+# to this address plus the anchor of their section, in a new browser tab: without JavaScript a
+# link cannot switch the tab of the page it sits on (a link that changes the address reloads
+# the page, which starts a new session), so the visitor's own page keeps its selection. None
+# turns every "Learn more" link off at once and sends the footer to GitHub.
+TAB_QUERY = "tab"
+METHODOLOGY_URL: str | None = f"?{TAB_QUERY}=methodology"
 
-# Where the footer's "methodology" link points. Until the Methodology tab exists it is the
-# document on GitHub; Part 7 switches it to the tab here, in this one line.
-FOOTER_METHODOLOGY_HREF = (
+# The document itself on GitHub, linked from the Methodology tab.
+METHODOLOGY_GITHUB_URL = (
     "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
 )
 
@@ -156,9 +161,45 @@ def method_line(name: str, key: str) -> str:
     return f"{name}: {METHOD_INFO[key].definition}"
 
 
+# Every section key above, and the footer's, with the heading of docs/methodology.md it opens.
+# The Methodology tab gives each heading of the document the anchor `methodology_anchor(heading)`,
+# so a key reaches its section through this one table (tests/test_app_methodology.py checks that
+# every key names a heading the document has).
+METHODOLOGY_SECTIONS = {
+    "equal-weight": "Equal weight",
+    "minimum-variance": "Minimum variance",
+    "maximum-sharpe": "Maximum Sharpe",
+    "risk-parity": "Risk parity",
+    "inverse-volatility": "Inverse volatility",
+    "average-return": "Average return",
+    "volatility": "Volatility",
+    "sharpe": "Sharpe",
+    "effective-n": "Effective N",
+    "largest-weight": "Largest weight",
+    "var": "1-day VaR (95%)",
+    "cvar": "1-day CVaR (95%)",
+    "comparison-table": "The metrics",  # the highlight note: how each row's number is built
+    "limitations": "Limitations",  # the footer: fees, survivorship, model assumptions
+}
+FOOTER_SECTION = "limitations"
+
+
+def methodology_anchor(heading: str) -> str:
+    """A heading's anchor: lower case, words joined by hyphens ("1-day VaR (95%)" gives
+    "1-day-var-95")."""
+    words = "".join(c if c.isalnum() else " " for c in heading.lower()).split()
+    return "-".join(words)
+
+
 def learn_more_href(section: str) -> str | None:
-    """The "Learn more" address for a Methodology section, or None while there is no tab."""
-    return f"{METHODOLOGY_URL}#{section}" if METHODOLOGY_URL else None
+    """The "Learn more" address for a Methodology section, or None when the links are off."""
+    if not METHODOLOGY_URL:
+        return None
+    return f"{METHODOLOGY_URL}#{methodology_anchor(METHODOLOGY_SECTIONS[section])}"
+
+
+# The footer's "methodology" link: the Methodology tab at Limitations, or GitHub without it.
+FOOTER_METHODOLOGY_HREF = learn_more_href(FOOTER_SECTION) or METHODOLOGY_GITHUB_URL
 
 
 # Tabs and charts (Part 7). Every word a chart or a tab puts on screen is here, next to the
@@ -166,6 +207,7 @@ def learn_more_href(section: str) -> str | None:
 # (`label("volatility")`, `label("expected_return")`); method names come from the package.
 TAB_COMPARISON = "Comparison"
 TAB_WEIGHTS = "Weights"
+TAB_METHODOLOGY = "Methodology"
 
 FRONTIER_NAME = "Efficient frontier"  # the line's entry in the legend and its hover title
 # The owner's sentence, shown when there is a line. "Below it" is read at the point's own
@@ -207,3 +249,138 @@ def weights_shade(cap: float) -> str:
 
 WEIGHTS_FIRST_COLUMN = "Asset"  # the first column's header, for screen readers
 WEIGHTS_REGION = "Weights of each asset under the selected methods"  # the table's name
+
+
+# Comparison tab, Part 7c: the chart's layers, the target-volatility slider, the sign for
+# methods on one point, and the table of the line's points. One block, so the chart's extra
+# wording stays together. The sentence that says what the random portfolios are is the
+# package's own (`optimizer.frontier.CLOUD_CAPTION`), shown as it is; the reason for a missing
+# capital market line is the package's too (`CapitalMarketLine.reason`).
+MAX_SHARPE = MaxSharpe.name  # the package's name for the method the line goes through
+
+# The layers' sections of the methodology, for the "Learn more" link of each info control;
+# added here to the table of section keys above.
+LAYER_SECTIONS = {
+    "cloud": "random-portfolios",
+    "line": "capital-market-line",
+    "target": "target-risk",
+}
+METHODOLOGY_SECTIONS.update(
+    {
+        "random-portfolios": "The cloud of random portfolios",
+        "capital-market-line": "The capital market line",
+        "target-risk": "The target-risk portfolio",
+    }
+)
+
+FRONTIER_POINT_NAME = "Efficient frontier (one point)"  # the ring's entry in the legend
+
+LAYER_CLOUD = "Random portfolios"  # the checkbox and the legend entry
+LAYER_CLOUD_HELP = (
+    "Shows random mixes of the same assets as dots, so you can see the region the allowed "
+    "portfolios cover."
+)
+LAYER_LINE = "Capital market line"  # the checkbox and the legend entry
+LAYER_LINE_HELP = (
+    f"Draws the straight line from the risk-free rate through {MAX_SHARPE}: the mixes of cash "
+    "and that portfolio."
+)
+# Under the chart while the line is drawn. The dashed stretch is theory (docs/methodology.md).
+LINE_NOTE = (
+    f"The dashed stretch of the capital market line, beyond {MAX_SHARPE}, would need borrowing "
+    "at the risk-free rate, which this app does not offer: it is shown only as theory."
+)
+RISK_FREE_NAME = "Risk-free rate"  # hover title of the line's start, at zero volatility
+
+LAYER_TARGET = "Choose a volatility"  # the checkbox that shows the slider and its markers
+LAYER_TARGET_HELP = (
+    "Adds a slider: pick a level of volatility and see the portfolio that had the highest "
+    "average return at that level over the period you chose."
+)
+# Under the layer checkboxes while the slider needs the line (the mix with cash sits on it).
+LINE_STAYS_ON = "The capital market line stays on here: the mix with cash sits on it."
+TARGET_SLIDER = "Target volatility"
+TARGET_SLIDER_HELP = (
+    "How much the portfolio's value swings in a year. The result is worked out when you let go "
+    "of the slider."
+)
+TARGET_INTRO = (
+    "Each marker is the portfolio that had the highest average return at this volatility over "
+    "the period you chose."
+)
+# The owner's model, in one sentence near the result.
+TARGET_MODEL = (
+    f"Below the volatility of {MAX_SHARPE}, the mix with cash is that portfolio plus cash at "
+    "the risk-free rate, as the capital market line shows; the max weight per asset applies to "
+    "the invested part."
+)
+# The two answers, by the package's row names: the legend entries, the cards and the hovers.
+TARGET_NAMES = {"with_cash": "Mix with cash", "fully_invested": "Fully invested"}
+TARGET_CASH = "In cash"
+TARGET_ALL_CASH = "None: everything is in cash."
+# Said when only one of the two answers exists, or when they are the same portfolio.
+TARGET_SAME = (
+    "At this volatility, holding cash would not have raised the average return, so the only "
+    "answer is fully invested."
+)
+TARGET_BELOW_FRONTIER = (
+    "No fully invested mix of these assets was this calm, so the only answer holds cash."
+)
+TARGET_NO_CASH_MIX = f"{MAX_SHARPE} has no result here, so there is no mix with cash to show."
+# Instead of the slider when there is nothing to slide between.
+TARGET_ONE_LEVEL = "Only one level of volatility is possible here, so there is nothing to choose."
+TARGET_ERROR_TITLE = "This target could not be worked out"
+TARGET_OUT_OF_RANGE = (
+    "That volatility is outside what these assets can reach. Pick one inside the slider's range."
+)
+
+# Methods that print the same figures sit on one point of the chart and only the top dot can
+# be seen: a small count beside the dot, and a line under the chart that names them.
+SHARED_POINT = "{names} share a point on the chart, marked {sign}."
+
+
+def shared_sign(count: int) -> str:
+    return f"×{count}"
+
+
+def name_list(names: list[str]) -> str:
+    """ "A", "A and B", "A, B and C"."""
+    if len(names) == 1:
+        return names[0]
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def shared_point(names: list[str]) -> str:
+    return SHARED_POINT.format(names=name_list(names), sign=shared_sign(len(names)))
+
+
+# The line's points for readers who cannot hover: an expander with a plain table.
+POINTS_TABLE = "The efficient frontier's points as a table"
+POINTS_REGION = "Points of the efficient frontier"  # the table's name
+
+# What the layers add to the chart's text alternative, in the order they are drawn.
+ALT_CLOUD = "Random portfolios are dots behind the line."
+ALT_LINE = f"The capital market line runs from the risk-free rate through {MAX_SHARPE}."
+ALT_TARGET = "Diamond markers show the portfolio for the chosen volatility."
+
+
+def frontier_alt(cloud: bool, line: bool, target: bool) -> str:
+    extra = [(cloud, ALT_CLOUD), (line, ALT_LINE), (target, ALT_TARGET)]
+    return " ".join([FRONTIER_ALT, *(text for shown, text in extra if shown)])
+
+
+# Methodology tab, Part 7c (components/tab_methodology.py). Its text is docs/methodology.md, read
+# when the tab is drawn; only the tab's own words are here, and the headings it looks up.
+METHODOLOGY_FORMULA = "Formula"  # the collapsed block under each method
+METHODOLOGY_CONTENTS = "On this page"  # the list of jump links at the top
+METHODOLOGY_GITHUB = "Read this page on GitHub"
+METHODOLOGY_UNAVAILABLE = "The methodology could not be loaded just now."
+METHODOLOGY_SECTION_MISSING = "This part of the methodology could not be found just now."
+# The document's heading for the disclosures, and the plan's, which the tab falls back to.
+METHODOLOGY_DISCLOSURES = "Disclosures"
+PLAN_DISCLOSURES = "7. Disclosures"
+# Paragraphs of the document the tab never shows: a temporary note written for readers of the
+# file on GitHub while the tab was being built (the owner wants it gone once the tab ships).
+METHODOLOGY_NOT_SHOWN = (
+    "Some sections describe charts and tabs that arrive in the next version of the app.",
+)

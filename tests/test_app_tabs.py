@@ -22,7 +22,16 @@ from streamlit.testing.v1 import AppTest
 
 import optimizer.frontier
 from optimizer.estimators import build_inputs
-from optimizer.frontier import efficient_frontier
+from optimizer.frontier import (
+    CLOUD_CAPTION,
+    NO_TANGENCY,
+    TOO_LONG,
+    capital_market_line,
+    efficient_frontier,
+    random_cloud,
+    target_risk_portfolio,
+    target_risk_range,
+)
 from optimizer.methods import METHODS, MaxSharpe, MinVariance, OptimizationError
 from optimizer.metrics import run_all
 from optimizer.narrative import format_percent
@@ -131,6 +140,12 @@ def legend(at: AppTest, index: int) -> list[str]:
     return re.findall(r"</span>([^<]+)</span>", found[0]) if found else []
 
 
+def chart_notes(at: AppTest) -> list[str]:
+    """The quiet lines under the frontier chart, in page order."""
+    found = [re.fullmatch(r'<p class="po-chart-note">(.*)</p>', v) for v in tab_text(at, 0)]
+    return [unescape(m.group(1)) for m in found if m]
+
+
 def weights_markup(at: AppTest) -> str:
     found = [v for v in tab_text(at, 1) if "po-table--weights" in v]
     assert len(found) == 1
@@ -196,19 +211,25 @@ def fake_run(weights: dict[str, pd.Series]) -> SimpleNamespace:
 # The frame.
 
 
-def test_there_are_exactly_two_tabs_below_the_table():
+def test_the_tabs_are_the_listed_ones_and_the_table_is_above_them():
     at = run_app()
 
     assert not at.exception
-    assert [t.label for t in at.tabs] == ["Comparison", "Weights"]
     labels, tabs = sys.modules["labels"], sys.modules["components.tabs"]
-    assert [name for name, _ in tabs.TABS] == [labels.TAB_COMPARISON, labels.TAB_WEIGHTS]
+    listed = [name for name, _ in tabs.TABS]
+    assert [t.label for t in at.tabs] == listed  # no tab that is not in the list
+    assert listed[:2] == [labels.TAB_COMPARISON, labels.TAB_WEIGHTS] == ["Comparison", "Weights"]
     text = page_text(at).lower()
-    for absent in ["coming soon", "risk contribution", "methodology tab"]:
-        assert absent not in text
-    # The table stays above the tabs, outside them.
+    assert "coming soon" not in text
+    # The table stays above the tabs, outside them (review T2): it is not inside any tab, and
+    # on the page it comes before everything the first tab draws.
     assert len(method_columns(at)) == 5
-    assert not any('class="po-table"' in v for i in range(2) for v in tab_text(at, i))
+    inside = [v for tab in at.tabs for v in (m.value for m in tab.markdown)]
+    assert not any('class="po-table"' in v for v in inside)
+    page = [m.value for m in at.markdown]
+    table = next(i for i, v in enumerate(page) if 'class="po-table"' in v)
+    assert table < page.index(tab_text(at, 0)[0])
+    assert table < min(page.index(v) for v in inside)
 
 
 def test_the_tabs_need_results():
@@ -342,7 +363,9 @@ def test_a_single_point_frontier_shows_the_point_and_says_why():
     text = tab_text(at, 0)
     assert text[0] == FRONTIER_SINGLE_POINT
     assert FRONTIER_INTRO not in text
-    assert legend(at, 0) == METHOD_NAMES  # no line entry when there is no line
+    # No line entry when there is no line: the ring has its own.
+    assert legend(at, 0) == ["Efficient frontier (one point)", *METHOD_NAMES]
+    assert '<span class="po-legend__ring"></span>Efficient frontier (one point)' in "".join(text)
     # The axes are still a sensible window around the point, not Plotly's default for one value.
     for axis, column in [("xaxis", "volatility"), ("yaxis", "expected_return")]:
         low, high = figure["layout"][axis]["range"]
@@ -380,11 +403,7 @@ def test_an_unconfirmed_stretch_of_the_line_is_said_under_the_chart(monkeypatch)
     at = run_app()
 
     assert not at.exception
-    notes = [v for v in tab_text(at, 0) if "po-chart-note" in v]
-    assert notes == [
-        f'<p class="po-chart-note">{FRONTIER_APPROXIMATE}</p>',
-        f'<p class="po-chart-note">{FRONTIER_IN_SAMPLE}</p>',
-    ]
+    assert chart_notes(at) == [FRONTIER_APPROXIMATE, FRONTIER_IN_SAMPLE]
 
 
 def test_the_axes_are_percentages_fitted_to_the_data():
@@ -433,7 +452,9 @@ def test_every_chart_color_is_a_palette_color_and_each_method_has_its_own():
         for key, trace in traces(frontier, kind).items():
             assert trace["marker"]["color"] == theme.METHOD_COLORS[key]
     for key, trace in traces(frontier, "method").items():
-        assert trace["hoverlabel"]["bordercolor"] == theme.METHOD_COLORS[key]
+        # The box says whose it is with a dot in the method's color before the name.
+        dot = f'<span style="color:{theme.METHOD_COLORS[key]}">●</span> <b>{NAMES[key]}</b>'
+        assert trace["hovertemplate"].startswith(dot)
     assert traces(frontier, "frontier")["line"]["line"]["color"] == "#1A1A24"
     used = set(re.findall(r"#[0-9A-Fa-f]{6}\b", json.dumps(frontier)))
     assert used and used <= PALETTE
@@ -693,6 +714,7 @@ def test_the_chart_wording_is_the_one_in_labels():
         FRONTIER_IN_SAMPLE,
         FRONTIER_APPROXIMATE,
         WEIGHTS_INTRO,
+        labels.weights_shade(0.30),  # the caption ends with a period like the others (S2)
         *FRONTIER_INTRO.replace(". ", ".\n").split("\n"),
     ]:
         assert one_sentence(sentence), sentence
@@ -701,7 +723,7 @@ def test_the_chart_wording_is_the_one_in_labels():
 
     assert tab_text(at, 0)[0] == labels.FRONTIER_INTRO
     assert FRONTIER_APPROXIMATE not in page_text(at)  # nothing unconfirmed on the example
-    assert tab_text(at, 0)[-1] == f'<p class="po-chart-note">{labels.FRONTIER_IN_SAMPLE}</p>'
+    assert chart_notes(at)[-1] == labels.FRONTIER_IN_SAMPLE
     frontier = chart(at, "frontier")
     assert traces(frontier, "frontier")["line"]["name"] == labels.FRONTIER_NAME
     assert frontier["layout"]["xaxis"]["title"]["text"] == labels.label("volatility")
@@ -901,3 +923,764 @@ def test_the_chart_frames_and_the_legend_are_styled():
         assert f'<span class="po-legend__item po-method--{key}"><span class="po-dot"></span>' in (
             markup
         )
+
+
+# The layers beside the chart (Part 7c): random portfolios, the capital market line, and the
+# portfolio for a chosen volatility.
+
+
+def tick(at: AppTest, *layers: str) -> AppTest:
+    for name in layers:
+        at.checkbox(key=f"layer-{name}").check().run()
+    return at
+
+
+def kinds(figure: dict) -> list[str]:
+    return [t["meta"]["kind"] for t in figure["data"]]
+
+
+def package_frontier(at: AppTest, cap: float = 0.30):
+    inputs, run = package_run(at, cap)
+    return inputs, run, efficient_frontier(inputs, run)
+
+
+def cards(at: AppTest) -> dict[str, dict]:
+    """{card name: {"figures": {label: text}, "holdings": [text, ...]}} of the result under the
+    chart, in page order."""
+    found = [v for v in tab_text(at, 0) if 'class="po-target"' in v]
+    assert len(found) <= 1
+    out = {}
+    for card in found[0].split('<div class="po-target__card">')[1:] if found else []:
+        name = re.search(r'<span class="po-legend__\w+"></span>([^<]+)</span>', card).group(1)
+        figures = re.findall(
+            r'<span class="po-target__label">([^<]+)</span>'
+            r'<span class="po-target__value">([^<]+)</span>',
+            card,
+        )
+        held = re.findall(r'<span class="po-target__holding">(.*?)</span>', card)
+        out[name] = {
+            "figures": dict(figures),
+            "holdings": [re.sub(r"</?b>", "", h) for h in held],
+        }
+    return out
+
+
+def target_notes(at: AppTest) -> list[str]:
+    found = [v for v in tab_text(at, 0) if 'class="po-target"' in v]
+    return re.findall(r'<p class="po-target__note">([^<]+)</p>', found[0]) if found else []
+
+
+def expected_card(target, row: str) -> dict:
+    point = target.points.loc[row]
+    top = target.weights.loc[row].sort_values(ascending=False).head(3)
+    held = [f"{a} {format_percent(w)}" for a, w in top.items() if format_percent(w) != "0.0%"]
+    return {
+        "figures": {
+            "Volatility": format_percent(point["volatility"]),
+            "Average return": format_percent(point["expected_return"]),
+            "In cash": format_percent(point["cash"]),
+        },
+        "holdings": held or ["None: everything is in cash."],
+    }
+
+
+def fail_max_sharpe(monkeypatch):
+    def fail(self, inputs):
+        raise OptimizationError("Test reason.")
+
+    monkeypatch.setattr(MaxSharpe, "weights", fail)
+
+
+def test_the_chart_opens_without_layers_and_each_has_a_checkbox_beside_it():
+    at = run_app()
+    labels = sys.modules["labels"]
+
+    figure = chart(at, "frontier")
+    assert set(kinds(figure)) == {"frontier", "halo", "method"}  # the approved first view
+    assert "shapes" not in figure["layout"] and "annotations" not in figure["layout"]
+    boxes = {name: at.checkbox(key=f"layer-{name}") for name in ["cloud", "line", "target"]}
+    assert [b.label for b in boxes.values()] == [
+        labels.LAYER_CLOUD,
+        labels.LAYER_LINE,
+        labels.LAYER_TARGET,
+    ]
+    assert not any(b.value or b.disabled for b in boxes.values())
+    assert "target" not in [s.key for s in at.slider]  # no target slider until it is asked for
+    # Each has its one-line help in an info control beside it, outside the checkbox's label.
+    text = "".join(tab_text(at, 0))
+    for name, definition in [
+        ("cloud", labels.LAYER_CLOUD_HELP),
+        ("line", labels.LAYER_LINE_HELP),
+        ("target", labels.LAYER_TARGET_HELP),
+    ]:
+        assert f'role="tooltip" id="po-def-layer-{name}">{definition}' in text
+    assert legend(at, 0) == ["Efficient frontier", *METHOD_NAMES]
+    assert [e.proto.alt for e in at.get("plotly_chart")] == [labels.FRONTIER_ALT]
+    assert chart_notes(at) == [FRONTIER_IN_SAMPLE]
+
+
+def test_the_cloud_is_the_packages_and_is_drawn_under_everything_only_when_ticked():
+    at = tick(run_app(), "cloud")
+    inputs, _, frontier = package_frontier(at)
+    cloud = random_cloud(inputs)
+
+    assert not at.exception
+    figure = chart(at, "frontier")
+    assert kinds(figure)[0] == "cloud" and kinds(figure).count("cloud") == 1  # the bottom layer
+    trace = figure["data"][0]
+    assert len(cloud.points) == 5000
+    np.testing.assert_array_equal(numbers(trace["x"]), cloud.points["volatility"])
+    np.testing.assert_array_equal(numbers(trace["y"]), cloud.points["expected_return"])
+    # Quiet: small pale dots in a neutral, nothing to point at, drawn like the other traces
+    # (a WebGL trace would paint over the line and the method points).
+    assert trace["type"] == "scatter" and trace["mode"] == "markers"
+    assert trace["hoverinfo"] == "skip" and "hovertemplate" not in trace
+    assert trace["marker"]["color"] == "#E4E1EC" and trace["marker"]["size"] <= 4
+    assert trace["marker"]["color"] not in CONTRACT_COLORS.values()
+    # Said on screen, in the package's own words: not a simulation of returns.
+    assert chart_notes(at) == [CLOUD_CAPTION, FRONTIER_IN_SAMPLE]
+    assert "It is not a simulation of returns." in CLOUD_CAPTION
+    assert legend(at, 0) == ["Efficient frontier", *METHOD_NAMES, "Random portfolios"]
+    # The axes take in the whole cloud, the line and every method.
+    for axis, column in [("xaxis", "volatility"), ("yaxis", "expected_return")]:
+        every = pd.concat([frontier.points[column], frontier.methods[column], cloud.points[column]])
+        low, high = figure["layout"][axis]["range"]
+        assert low < every.min() and every.max() < high
+    assert figure["layout"]["xaxis"]["range"][0] > 0  # zero is the line layer's business
+
+    at.checkbox(key="layer-cloud").uncheck().run()
+    assert "cloud" not in kinds(chart(at, "frontier"))
+    assert CLOUD_CAPTION not in page_text(at)
+
+
+def test_the_capital_market_line_is_the_packages_and_the_axis_reaches_zero_only_with_it():
+    at = run_app()
+    before = chart(at, "frontier")["layout"]
+    tick(at, "line")
+    inputs, run, frontier = package_frontier(at)
+    line = capital_market_line(inputs, run, frontier)
+    labels = sys.modules["labels"]
+
+    assert not at.exception
+    figure = chart(at, "frontier")
+    drawn = {t["meta"]["kind"]: t for t in figure["data"]}
+    held, theory, start = drawn["cml"], drawn["cml-theory"], drawn["risk-free"]
+    np.testing.assert_array_equal(
+        numbers(held["x"]), line.points.loc[["risk_free", "tangency"], "volatility"]
+    )
+    np.testing.assert_array_equal(
+        numbers(held["y"]), line.points.loc[["risk_free", "tangency"], "expected_return"]
+    )
+    np.testing.assert_array_equal(
+        numbers(theory["x"]), line.points.loc[["tangency", "end"], "volatility"]
+    )
+    np.testing.assert_array_equal(
+        numbers(theory["y"]), line.points.loc[["tangency", "end"], "expected_return"]
+    )
+    assert numbers(held["x"])[0] == 0 and numbers(held["y"])[0] == inputs.rf
+    assert list(numbers(start["x"])) == [0] and list(numbers(start["y"])) == [inputs.rf]
+    # The stretch that would need borrowing is theory: dashed and lighter than the rest.
+    assert theory["line"]["dash"] == "dot" and "dash" not in held["line"]
+    assert theory["opacity"] < held["opacity"] < 1
+    for trace in (held, theory):
+        assert trace["line"]["color"] == "#1A1A24" and trace["hoverinfo"] == "skip"
+    assert "<b>Risk-free rate</b>" in start["hovertemplate"]
+    assert f"<b>{inputs.rf:.2%}</b>" in start["hovertemplate"]  # as its slider shows it
+    # Under the frontier and the points.
+    order = kinds(figure)
+    assert order.index("cml") < order.index("frontier") < order.index("method")
+    assert chart_notes(at) == [labels.LINE_NOTE, FRONTIER_IN_SAMPLE]
+    assert legend(at, 0) == ["Efficient frontier", *METHOD_NAMES, "Capital market line"]
+    # The x axis now starts left of zero volatility and still holds everything.
+    low, high = figure["layout"]["xaxis"]["range"]
+    assert low < 0 < frontier.points["volatility"].max() < high
+    assert figure["layout"]["xaxis"]["tick0"] == 0 and low > -figure["layout"]["xaxis"]["dtick"]
+    low, high = figure["layout"]["yaxis"]["range"]
+    assert low < inputs.rf and line.points["expected_return"].max() < high
+    assert before["xaxis"]["range"][0] > 0.1  # without the layer the axis hugs the portfolios
+
+    at.checkbox(key="layer-line").uncheck().run()
+    after = chart(at, "frontier")
+    assert not {"cml", "cml-theory", "risk-free"} & set(kinds(after))
+    for axis in ["xaxis", "yaxis"]:
+        assert after["layout"][axis]["range"] == before[axis]["range"]
+
+
+def test_without_maximum_sharpe_the_line_checkbox_shows_the_packages_reason(monkeypatch):
+    fail_max_sharpe(monkeypatch)
+    at = run_app()
+    before = chart(at, "frontier")["layout"]
+    tick(at, "line")
+
+    assert not at.exception
+    figure = chart(at, "frontier")
+    assert set(kinds(figure)) == {"frontier", "halo", "method"}
+    assert at.checkbox(key="layer-line").value is True
+    inputs, run, frontier = package_frontier(at)
+    reason = capital_market_line(inputs, run, frontier).reason
+    assert reason == "Test reason."  # the failure's own words, from the package
+    assert chart_notes(at) == [reason, FRONTIER_IN_SAMPLE]
+    assert "Capital market line" not in legend(at, 0)
+    assert figure["layout"]["xaxis"]["range"] == before["xaxis"]["range"]
+    assert NO_TANGENCY.endswith("there is no capital market line to draw.")
+
+
+def test_the_target_slider_takes_its_limits_from_the_packages_range():
+    at = tick(run_app(), "target")
+    _, _, frontier = package_frontier(at)
+    limits = target_risk_range(frontier)
+
+    assert not at.exception
+    slider = at.slider(key="target")
+    assert slider.label == "Target volatility" and slider.help
+    assert slider.step == 0.1 and slider.proto.format == "%.1f%%"  # as volatility is printed
+    # The range's own ends, moved inward to a whole step: every position is a valid target.
+    assert slider.min == 0.0 == limits.lowest
+    assert slider.max == np.floor(round(limits.highest * 1000, 9)) / 10
+    assert limits.highest - 0.001 < slider.max / 100 <= limits.highest
+    # It opens at the first step where a fully invested portfolio exists.
+    assert slider.value == np.ceil(round(limits.fully_invested_from * 1000, 9)) / 10
+    assert limits.fully_invested_from <= slider.value / 100 < limits.tangency
+
+
+@pytest.mark.parametrize("percent", [None, 13.0, 14.0])
+def test_the_target_result_is_the_packages_rows_on_the_chart_and_in_the_cards(percent):
+    at = tick(run_app(), "target")
+    if percent is not None:
+        at.slider(key="target").set_value(percent).run()
+    inputs, run, frontier = package_frontier(at)
+    value = at.slider(key="target").value
+    target = target_risk_portfolio(inputs, run, frontier, round(value * 10) / 1000)
+    labels = sys.modules["labels"]
+
+    assert not at.exception
+    assert list(target.points.index) == ["with_cash", "fully_invested"]
+    figure = chart(at, "frontier")
+    markers = traces(figure, "target")
+    assert list(markers) == ["with_cash", "fully_invested"]
+    for row, marker in markers.items():
+        point = target.points.loc[row]
+        np.testing.assert_allclose(numbers(marker["x"]), [point["volatility"]], rtol=1e-12)
+        np.testing.assert_allclose(numbers(marker["y"]), [point["expected_return"]], rtol=1e-12)
+        assert marker["customdata"] == [
+            [
+                format_percent(point["expected_return"]),
+                format_percent(point["volatility"]),
+                format_percent(point["cash"]),
+            ]
+        ]
+        # A diamond in ink or white: never a method's dot, never a method's color.
+        assert marker["marker"]["symbol"] == "diamond"
+        assert {marker["marker"]["color"], marker["marker"]["line"]["color"]} == {
+            "#1A1A24",
+            "#FFFFFF",
+        }
+        assert f"<b>{labels.TARGET_NAMES[row]}</b>" in marker["hovertemplate"]
+    assert kinds(figure)[-2:] == ["target", "target"]  # on top of the method points
+    assert markers["with_cash"]["marker"]["color"] != markers["fully_invested"]["marker"]["color"]
+    assert format_percent(target.points["volatility"].iloc[0]) == f"{value:.1f}%"
+    # In words and numbers: one card per answer, with the table's formatting.
+    assert cards(at) == {
+        "Mix with cash": expected_card(target, "with_cash"),
+        "Fully invested": expected_card(target, "fully_invested"),
+    }
+    assert target_notes(at) == [labels.TARGET_MODEL]
+    assert labels.TARGET_INTRO in "".join(tab_text(at, 0))
+    assert legend(at, 0)[-3:] == ["Capital market line", "Mix with cash", "Fully invested"]
+    # A faint upright guide at the chosen volatility.
+    (guide,) = figure["layout"]["shapes"]
+    assert guide["x0"] == guide["x1"] == pytest.approx(value / 100)
+
+
+def test_the_capital_market_line_stays_on_while_a_mix_with_cash_is_shown():
+    at = tick(run_app(), "target")
+    labels = sys.modules["labels"]
+
+    line = at.checkbox(key="layer-line")
+    assert line.value is True and line.disabled
+    assert labels.LINE_STAYS_ON in [c.value for c in at.caption]
+    figure = chart(at, "frontier")
+    assert {"cml", "cml-theory", "risk-free"} <= set(kinds(figure))
+    assert figure["layout"]["xaxis"]["range"][0] < 0  # the axis holds any target from zero up
+    # The visitor's own choice for the line comes back when the slider goes.
+    at.checkbox(key="layer-target").uncheck().run()
+    line = at.checkbox(key="layer-line")
+    assert line.value is False and not line.disabled
+    assert "cml" not in kinds(chart(at, "frontier"))
+    assert labels.LINE_STAYS_ON not in [c.value for c in at.caption]
+
+
+def test_a_target_below_minimum_variance_has_only_the_mix_with_cash():
+    at = tick(run_app(), "target")
+    at.slider(key="target").set_value(5.0).run()
+    inputs, run, frontier = package_frontier(at)
+    target = target_risk_portfolio(inputs, run, frontier, 0.05)
+    labels = sys.modules["labels"]
+
+    assert not at.exception
+    assert list(target.points.index) == ["with_cash"]
+    assert list(traces(chart(at, "frontier"), "target")) == ["with_cash"]
+    assert cards(at) == {"Mix with cash": expected_card(target, "with_cash")}
+    assert target_notes(at) == [labels.TARGET_BELOW_FRONTIER, labels.TARGET_MODEL]
+    assert "Fully invested" not in legend(at, 0)
+
+    at.slider(key="target").set_value(0.0).run()  # the far end: everything in cash
+    assert not at.exception
+    assert cards(at)["Mix with cash"] == {
+        "figures": {
+            "Volatility": "0.0%",
+            "Average return": format_percent(inputs.rf),
+            "In cash": "100.0%",
+        },
+        "holdings": [labels.TARGET_ALL_CASH],
+    }
+    assert "nan" not in "".join(v for v in tab_text(at, 0) if "po-target" in v).lower()
+
+
+def test_a_target_above_maximum_sharpe_is_one_answer_fully_invested():
+    at = tick(run_app(), "target")
+    at.slider(key="target").set_value(15.0).run()
+    inputs, run, frontier = package_frontier(at)
+    target = target_risk_portfolio(inputs, run, frontier, 0.15)
+    labels = sys.modules["labels"]
+
+    assert not at.exception
+    assert list(target.points.index) == ["with_cash", "fully_invested"]  # the same portfolio
+    assert list(traces(chart(at, "frontier"), "target")) == ["fully_invested"]
+    assert cards(at) == {"Fully invested": expected_card(target, "fully_invested")}
+    assert cards(at)["Fully invested"]["figures"]["In cash"] == "0.0%"
+    assert target_notes(at) == [labels.TARGET_SAME, labels.TARGET_MODEL]
+    assert legend(at, 0)[-2:] == ["Capital market line", "Fully invested"]
+
+
+def test_without_maximum_sharpe_the_slider_covers_the_fully_invested_range_only(monkeypatch):
+    fail_max_sharpe(monkeypatch)
+    at = tick(run_app(), "target")
+    inputs, run, frontier = package_frontier(at)
+    limits = target_risk_range(frontier)
+    labels = sys.modules["labels"]
+
+    assert not at.exception
+    assert limits.tangency is None and limits.lowest == limits.fully_invested_from > 0
+    slider = at.slider(key="target")
+    assert slider.min == np.ceil(round(limits.lowest * 1000, 9)) / 10
+    assert slider.max == np.floor(round(limits.highest * 1000, 9)) / 10
+    assert limits.lowest <= slider.min / 100 and slider.max / 100 <= limits.highest
+    assert slider.min < slider.value < slider.max  # opens in the middle
+    target = target_risk_portfolio(inputs, run, frontier, round(slider.value * 10) / 1000)
+    assert list(target.points.index) == ["fully_invested"]
+    assert cards(at) == {"Fully invested": expected_card(target, "fully_invested")}
+    assert target_notes(at) == [labels.TARGET_NO_CASH_MIX]
+    figure = chart(at, "frontier")
+    assert list(traces(figure, "target")) == ["fully_invested"]
+    assert "cml" not in kinds(figure) and figure["layout"]["xaxis"]["range"][0] > 0
+    # No mix with cash to sit on the line, so the line's checkbox stays the visitor's.
+    line = at.checkbox(key="layer-line")
+    assert line.value is False and not line.disabled
+    assert labels.LINE_STAYS_ON not in [c.value for c in at.caption]
+
+
+def test_a_frontier_of_one_point_without_maximum_sharpe_has_a_sentence_instead_of_a_slider(
+    monkeypatch,
+):
+    fail_max_sharpe(monkeypatch)
+    at = run_app()
+    at.slider(key="max_weight").set_value(10).run()
+    tick(at, "target")
+    _, _, frontier = package_frontier(at, 0.10)
+    limits = target_risk_range(frontier)
+    labels = sys.modules["labels"]
+
+    assert not at.exception
+    assert limits.lowest == limits.highest  # nothing to slide between
+    assert "target" not in [s.key for s in at.slider]
+    assert labels.TARGET_ONE_LEVEL in chart_notes(at)
+    assert cards(at) == {} and traces(chart(at, "frontier"), "target") == {}
+    assert at.checkbox(key="layer-target").value is True
+
+
+def test_a_one_point_frontier_with_maximum_sharpe_slides_along_the_mix_with_cash():
+    at = run_app()
+    at.slider(key="max_weight").set_value(10).run()
+    tick(at, "target")
+    inputs, run, frontier = package_frontier(at, 0.10)
+    limits = target_risk_range(frontier)
+
+    assert not at.exception
+    assert len(frontier.points) == 1 and limits.lowest == 0 < limits.highest
+    slider = at.slider(key="target")
+    assert slider.min == 0 and slider.max / 100 <= limits.highest
+    target = target_risk_portfolio(inputs, run, frontier, round(slider.value * 10) / 1000)
+    assert set(cards(at)) == {sys.modules["labels"].TARGET_NAMES[r] for r in target.points.index}
+
+
+def test_slider_steps_follow_the_range_and_need_two_positions():
+    run_app()
+    steps = sys.modules["components.tab_comparison"].slider_steps
+    limits = optimizer.frontier.TargetRiskRange
+
+    assert steps(limits(0.0, 0.12222, 0.14067, 0.16795)) == (0, 167, 123)
+    assert steps(limits(0.12222, 0.12222, None, 0.16795)) == (123, 167, 145)
+    assert steps(limits(0.0, 0.123, 0.14, 0.167)) == (0, 167, 123)  # exact steps stay put
+    assert steps(limits(0.0, 0.1327, 0.1327, 0.1327)) == (0, 132, 132)  # held inside the range
+    assert steps(limits(0.1327, 0.1327, None, 0.1327)) is None  # one point
+    assert steps(limits(0.1221, 0.1221, None, 0.1229)) is None  # under one step wide
+    assert steps(limits(0.122, 0.122, None, 0.123)) == (122, 123, 122)
+
+
+@pytest.mark.parametrize(
+    ("error", "shown"),
+    [
+        (OptimizationError(TOO_LONG, detail="solver words"), TOO_LONG),
+        (ValueError("The target volatility 9 is outside 0 to 1."), None),
+    ],
+)
+def test_a_target_that_cannot_be_worked_out_is_a_calm_notice(monkeypatch, error, shown):
+    def fail(inputs, run, frontier, target):
+        raise error
+
+    monkeypatch.setattr(optimizer.frontier, "target_risk_portfolio", fail)
+    at = tick(run_app(), "target")
+    labels = sys.modules["labels"]
+
+    assert not at.exception
+    assert (
+        TOO_LONG == "This took too long for these assets. Try a different target or fewer assets."
+    )
+    notices = [v for v in tab_text(at, 0) if "po-notice" in v]
+    assert len(notices) == 1 and 'class="po-notice po-notice--info"' in notices[0]
+    assert labels.TARGET_ERROR_TITLE in notices[0]
+    assert (shown or labels.TARGET_OUT_OF_RANGE) in unescape(notices[0])
+    for hidden in ["solver words", "outside 0 to 1", "Traceback"]:
+        assert hidden not in page_text(at)
+    # The rest of the tab keeps working: the chart with its line, the slider, both tables.
+    figure = chart(at, "frontier")
+    assert "frontier" in kinds(figure) and "target" not in kinds(figure)
+    assert "shapes" not in figure["layout"]
+    assert at.slider(key="target").value > 0 and cards(at) == {}
+    assert len(method_columns(at)) == 5 and weights_table(weights_markup(at))[0] == METHOD_NAMES
+
+
+def test_the_layers_do_not_follow_the_method_selector_and_survive_a_run_without_tabs():
+    at = tick(run_app(), "cloud", "target")
+    at.slider(key="target").set_value(13.0).run()
+    before = chart(at, "frontier")
+
+    at.checkbox(key="pick-max_sharpe").uncheck().run()  # the method the line goes through
+    assert not at.exception
+    after = chart(at, "frontier")
+    for kind in ["cloud", "cml", "cml-theory", "risk-free", "target"]:
+        assert [t for t in after["data"] if t["meta"]["kind"] == kind] == [
+            t for t in before["data"] if t["meta"]["kind"] == kind
+        ]
+    assert "max_sharpe" not in traces(after, "method")
+    for axis in ["xaxis", "yaxis"]:
+        assert after["layout"][axis]["range"] == before["layout"][axis]["range"]
+
+    at.slider(key="max_weight").set_value(5).run()  # the cap warning: no tabs are drawn
+    assert len(at.tabs) == 0
+    at.slider(key="max_weight").set_value(30).run()
+    assert at.checkbox(key="layer-cloud").value and at.checkbox(key="layer-target").value
+    assert at.slider(key="target").value == 13.0  # the visitor's own target is kept
+    assert "cloud" in kinds(chart(at, "frontier"))
+
+
+def test_the_target_follows_its_default_until_moved_and_resets_when_out_of_range():
+    at = tick(run_app(), "target")
+    first = at.slider(key="target").value
+    at.slider(key="max_weight").set_value(100).run()  # another frontier, another default
+    _, _, frontier = package_frontier(at, 1.0)
+    limits = target_risk_range(frontier)
+    opens_at = np.ceil(round(limits.fully_invested_from * 1000, 9)) / 10
+    assert at.slider(key="target").value == opens_at != first
+
+    top = at.slider(key="target").max
+    at.slider(key="target").set_value(top).run()
+    at.slider(key="max_weight").set_value(12).run()  # a shorter line: that target is gone
+    assert not at.exception
+    slider = at.slider(key="target")
+    assert slider.max < top and slider.min <= slider.value <= slider.max
+
+
+# Methods on one point (review V2).
+
+
+def test_methods_that_share_a_point_get_a_count_beside_it_and_a_line_that_names_them():
+    at = run_app()
+    assert "annotations" not in chart(at, "frontier")["layout"]  # none on the example
+    assert not [n for n in chart_notes(at) if "share a point" in n]
+
+    at.slider(key="max_weight").set_value(10).run()  # 1/N: all five are one portfolio
+    _, run, _ = package_frontier(at, 0.10)
+    (sign,) = chart(at, "frontier")["layout"]["annotations"]
+    assert sign["text"] == "<b>×5</b>" and sign["showarrow"] is False
+    assert sign["font"]["color"] == "#1A1A24"  # ink: a count, not a rank or a method
+    assert sign["x"] == pytest.approx(run.results[0].volatility)
+    assert sign["y"] == pytest.approx(run.results[0].expected_return)
+    assert sign["xshift"] > 6.5  # clear of the dot
+    names = "Equal weight, Minimum variance, Maximum Sharpe, Risk parity and Inverse volatility"
+    assert chart_notes(at)[0] == f"{names} share a point on the chart, marked ×5."
+    for marker in traces(chart(at, "frontier"), "method").values():  # the hover is as it was
+        assert all(f"<b>{name}</b>" in marker["hovertemplate"] for name in METHOD_NAMES)
+
+    for key in ["equal_weight", "min_variance", "max_sharpe"]:
+        at.checkbox(key=f"pick-{key}").uncheck().run()
+    (sign,) = chart(at, "frontier")["layout"]["annotations"]
+    assert sign["text"] == "<b>×2</b>"  # only the dots that are drawn are counted
+    assert chart_notes(at)[0] == (
+        "Risk parity and Inverse volatility share a point on the chart, marked ×2."
+    )
+    at.checkbox(key="pick-risk_parity").uncheck().run()
+    assert "annotations" not in chart(at, "frontier")["layout"]
+    assert not [n for n in chart_notes(at) if "share a point" in n]
+
+
+def test_two_separate_shared_points_each_get_their_own_count():
+    run_app()
+    chart_module = sys.modules["charts.frontier"]
+    rows = {
+        "equal_weight": (0.572, 0.078),
+        "min_variance": (0.551, 0.060),
+        "max_sharpe": (0.551, 0.060),
+        "risk_parity": (0.558, 0.087),
+        "inverse_volatility": (0.558, 0.087),
+    }
+    methods = pd.DataFrame(
+        [[NAMES[k], v, r, r / v] for k, (v, r) in rows.items()],
+        index=list(rows),
+        columns=["name", "volatility", "expected_return", "sharpe"],
+    )
+    frontier = SimpleNamespace(
+        points=methods.iloc[[1]].drop(columns="name").reset_index(drop=True),
+        weights=pd.DataFrame([[1.0, 0.0]], columns=["BTC-USD", "ETH-USD"]),
+        methods=methods,
+    )
+    assert chart_module.shared_points(frontier, KEYS) == [
+        ["min_variance", "max_sharpe"],
+        ["risk_parity", "inverse_volatility"],
+    ]
+    assert chart_module.shared_points(frontier, ["equal_weight", "max_sharpe", "risk_parity"]) == []
+    figure = chart_module.figure(frontier, KEYS).to_plotly_json()
+    signs = figure["layout"]["annotations"]
+    assert [a["text"] for a in signs] == ["<b>×2</b>", "<b>×2</b>"]
+    assert [(a["x"], a["y"]) for a in signs] == [(0.551, 0.060), (0.558, 0.087)]
+
+
+# Review items T1 and K1.
+
+
+def test_the_axes_follow_every_solved_method_not_the_ticked_ones():
+    at = run_app()
+    _, _, frontier = package_frontier(at)
+    before = chart(at, "frontier")["layout"]
+    # Equal weight has the lowest average return of everything drawn on the example, so it
+    # alone sets where the return axis starts: axes that followed the ticks would move.
+    lowest = frontier.methods["expected_return"].idxmin()
+    assert lowest == "equal_weight"
+    assert (
+        frontier.methods.loc[lowest, "expected_return"] < frontier.points["expected_return"].min()
+    )
+    others = frontier.methods["expected_return"].drop(lowest).min()
+    assert others - frontier.methods.loc[lowest, "expected_return"] > 0.002
+
+    at.checkbox(key=f"pick-{lowest}").uncheck().run()
+    after = chart(at, "frontier")
+    assert lowest not in traces(after, "method")
+    for axis in ["xaxis", "yaxis"]:
+        assert after["layout"][axis]["range"] == before[axis]["range"]
+        assert after["layout"][axis]["dtick"] == before[axis]["dtick"]
+    # The same on the figure itself, for the volatility axis: a method to the right of the
+    # line's end sets the axis whether or not it is ticked.
+    figure = sys.modules["charts.frontier"].figure
+    wide = dataclasses.replace(frontier, methods=frontier.methods.copy())
+    wide.methods.loc["equal_weight", "volatility"] = frontier.points["volatility"].max() + 0.05
+    ticked = figure(wide, KEYS).to_plotly_json()["layout"]
+    unticked = figure(wide, [k for k in KEYS if k != "equal_weight"]).to_plotly_json()["layout"]
+    assert list(ticked["xaxis"]["range"]) == list(unticked["xaxis"]["range"])
+    assert ticked["xaxis"]["range"][1] > wide.methods.loc["equal_weight", "volatility"]
+
+
+def test_the_lines_points_are_also_a_table_that_needs_no_pointer():
+    at = run_app()
+    _, _, frontier = package_frontier(at)
+    labels = sys.modules["labels"]
+
+    assert labels.POINTS_TABLE in [e.label for e in at.tabs[0].expander]
+    found = [v for v in tab_text(at, 0) if "po-table--points" in v]
+    assert len(found) == 1
+    markup = found[0]
+    assert markup.startswith(
+        f'<div class="po-table-wrap" role="region" aria-label="{labels.POINTS_REGION}" tabindex="0">'
+    )
+    heads = re.findall(r'<th scope="col">([^<]+)</th>', markup)
+    assert heads == ["Volatility", "Average return", "Sharpe", "Largest holdings"]
+    rows = re.findall(
+        r'<tr><th scope="row">([^<]+)</th><td>([^<]+)</td><td>([^<]+)</td>'
+        r'<td class="po-table__text">([^<]*)</td></tr>',
+        markup,
+    )
+    assert len(rows) == len(frontier.points) == markup.count("<tr>") - 1
+    line = traces(chart(at, "frontier"), "frontier")["line"]
+    for i, (volatility, average, sharpe, held) in enumerate(rows):
+        point = frontier.points.loc[i]
+        assert [average, volatility, sharpe] == shown(point) == line["customdata"][i][:3]
+        top = frontier.weights.loc[i].sort_values(ascending=False).head(3)
+        assert held == ", ".join(
+            f"{a} {format_percent(w)}" for a, w in top.items() if format_percent(w) != "0.0%"
+        )
+
+
+# The caches of the layers, and their wording and styling.
+
+
+def test_the_layer_caches_hold_the_asset_types_and_the_target():
+    run_app()
+    cache = sys.modules["cache"]
+    base = ["price_frame", "rf", "max_weight", "covariance", "types"]
+    assert list(inspect.signature(cache.cloud).parameters) == base
+    assert list(inspect.signature(cache.market_line).parameters) == base
+    assert list(inspect.signature(cache.target_risk).parameters) == [*base, "target"]
+    for cached in (cache.cloud, cache.market_line, cache.target_risk):
+        assert hasattr(cached, "clear")  # st.cache_data functions
+
+    prices = example_prices()[["AAPL", "MSFT", "KO"]]
+    stocks = cache.types_key(dict.fromkeys(prices.columns, "equity"))
+    crypto = cache.types_key(dict.fromkeys(prices.columns, "cryptocurrency"))
+    for types in (stocks, crypto):  # crypto second: a key without the types would repeat stocks
+        inputs = build_inputs(prices, 0.04, 0.5, asset_types=dict(types))
+        run = run_all(inputs)
+        frontier = efficient_frontier(inputs, run)
+        key = (prices, 0.04, 0.5, "sample", types)
+        pd.testing.assert_frame_equal(cache.cloud(*key).points, random_cloud(inputs).points)
+        pd.testing.assert_frame_equal(
+            cache.market_line(*key).points, capital_market_line(inputs, run, frontier).points
+        )
+        limits = target_risk_range(frontier)
+        for target in [limits.tangency / 2, (limits.fully_invested_from + limits.highest) / 2]:
+            expected = target_risk_portfolio(inputs, run, frontier, target)
+            got = cache.target_risk(*key, target)
+            pd.testing.assert_frame_equal(got.points, expected.points)
+            pd.testing.assert_frame_equal(got.weights, expected.weights)
+    ratio = (
+        cache.cloud(prices, 0.04, 0.5, "sample", crypto).points["volatility"]
+        / (cache.cloud(prices, 0.04, 0.5, "sample", stocks).points["volatility"])
+    )
+    np.testing.assert_allclose(ratio, np.sqrt(365 / 252), rtol=1e-9)
+
+
+def test_the_layers_are_computed_in_the_cache_once_per_setting(monkeypatch):
+    calls = []
+    real_cloud, real_target = optimizer.frontier.random_cloud, target_risk_portfolio
+
+    def cloud(inputs, *args):
+        calls.append("cloud")
+        return real_cloud(inputs, *args)
+
+    def target(inputs, run, frontier, value):
+        calls.append(round(value, 6))
+        return real_target(inputs, run, frontier, value)
+
+    monkeypatch.setattr(optimizer.frontier, "random_cloud", cloud)
+    monkeypatch.setattr(optimizer.frontier, "target_risk_portfolio", target)
+    at = tick(run_app(), "cloud", "target")
+    at.run()
+    at.checkbox(key="pick-risk_parity").uncheck().run()
+    assert calls == ["cloud", 0.123]
+    at.slider(key="target").set_value(13.0).run()
+    at.slider(key="target").set_value(12.3).run()  # back to a target already worked out
+    assert calls == ["cloud", 0.123, 0.13]
+    app = STYLE_FILE.parent.parent
+    for file in ["components/tab_comparison.py", "charts/frontier.py"]:
+        source = (app / file).read_text(encoding="utf-8")
+        for name in ["random_cloud", "capital_market_line", "target_risk_portfolio", "run_all"]:
+            assert name not in source, (file, name)
+
+
+def test_the_layers_wording_is_the_one_in_labels():
+    at = tick(run_app(), "cloud", "target")
+    labels = sys.modules["labels"]
+
+    sentences = [
+        labels.LAYER_CLOUD_HELP,
+        labels.LAYER_LINE_HELP,
+        labels.LAYER_TARGET_HELP,
+        labels.LINE_NOTE,
+        labels.LINE_STAYS_ON,
+        labels.TARGET_INTRO,
+        labels.TARGET_MODEL,
+        labels.TARGET_ALL_CASH,
+        labels.TARGET_SAME,
+        labels.TARGET_BELOW_FRONTIER,
+        labels.TARGET_NO_CASH_MIX,
+        labels.TARGET_ONE_LEVEL,
+        labels.shared_point(["Risk parity", "Inverse volatility"]),
+        *labels.TARGET_SLIDER_HELP.replace(". ", ".\n").split("\n"),
+        *labels.TARGET_OUT_OF_RANGE.replace(". ", ".\n").split("\n"),
+        *CLOUD_CAPTION.replace(". ", ".\n").split("\n"),
+    ]
+    for sentence in sentences:
+        assert one_sentence(sentence), sentence
+    every = " ".join([*sentences, labels.LAYER_TARGET, labels.TARGET_SLIDER, labels.POINTS_TABLE])
+    for word in ["best", "better", "should", "recommend", "will ", "optimal", "–"]:
+        assert word not in every.lower(), word
+    # Descriptive and in hindsight: what the portfolio "had", over the period chosen.
+    assert "had the highest average return" in labels.TARGET_INTRO
+    assert "over the period you chose" in labels.TARGET_INTRO
+    assert "borrowing" in labels.LINE_NOTE and "theory" in labels.LINE_NOTE
+    assert "max weight per asset applies to the invested part" in labels.TARGET_MODEL
+    assert labels.MAX_SHARPE == "Maximum Sharpe" and labels.MAX_SHARPE in labels.TARGET_MODEL
+    assert labels.name_list(["A"]) == "A" and labels.name_list(["A", "B", "C"]) == "A, B and C"
+    assert labels.shared_sign(3) == "×3"
+    # On the page: the alt text says what was added, the info controls link to their sections.
+    assert [e.proto.alt for e in at.get("plotly_chart")] == [
+        " ".join([labels.FRONTIER_ALT, labels.ALT_CLOUD, labels.ALT_LINE, labels.ALT_TARGET])
+    ]
+    for name, section in labels.LAYER_SECTIONS.items():
+        assert section in labels.METHODOLOGY_SECTIONS, name
+    figure = chart(at, "frontier")
+    used = set(re.findall(r"#[0-9A-Fa-f]{6}\b", json.dumps(figure)))
+    assert used <= PALETTE and "rgb(" not in json.dumps(figure)
+    layers = [t for t in figure["data"] if t["meta"]["kind"] not in ("method", "halo")]
+    drawn_with = set(
+        re.findall(r"#[0-9A-Fa-f]{6}\b", json.dumps([t.get("marker") for t in layers]))
+    )
+    drawn_with |= {t["line"]["color"] for t in layers if "line" in t}
+    assert drawn_with <= {"#1A1A24", "#FFFFFF", "#E4E1EC"}  # ink and neutrals, no method color
+
+
+def test_the_layers_and_the_hover_boxes_are_styled():
+    at = tick(run_app(), "cloud", "target")
+    found = rules()
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+
+    assert "<" not in css
+    # The hover box: rounded and padded through its outline, with a soft shadow (review V1).
+    box = found[".st-key-po-chart-frontier .hoverlayer .hovertext path"]
+    assert "stroke-linejoin: round;" in box and "stroke: #FFFFFF !important;" in box
+    assert "drop-shadow(" in box and "#E4E1EC" in box
+    figure = chart(at, "frontier")
+    label = figure["layout"]["template"]["layout"]["hoverlabel"]
+    assert label["showarrow"] is False and label["font"]["family"] == "Inter, sans-serif"
+    for axis in ["xaxis", "yaxis"]:  # dotted guides from the hovered point to the axes
+        assert figure["layout"][axis]["showspikes"] is True
+        assert figure["layout"][axis]["spikecolor"] == "#6B6878"
+    # The layer row wraps on a phone and its bubbles stay inside it; the cards wrap too.
+    assert "position: relative;" in found[".st-key-po-layers"]
+    assert "max-width: min(24rem, 100%);" in found[".st-key-po-layers .po-info__tip"]
+    assert "flex-wrap: wrap;" in found[".po-target__cards"]
+    assert "min-width: 0;" in found[".po-target__card"]
+    # Every legend mark used on the page has its rule, and none takes a method color.
+    marks = set(re.findall(r'<span class="(po-legend__\w+)"></span>', "".join(tab_text(at, 0))))
+    assert marks == {
+        "po-legend__line",
+        "po-legend__cloud",
+        "po-legend__cml",
+        "po-legend__cash",
+        "po-legend__invested",
+    }
+    selectors = " ".join(found)
+    for mark in [*marks, "po-legend__ring"]:
+        assert f".{mark}" in selectors
+        body = " ".join(b for s, b in found.items() if f".{mark}" in s)
+        assert "var(--method)" not in body
+        assert set(re.findall(r"#[0-9A-Fa-f]{6}\b", body)) <= {"#1A1A24", "#FFFFFF", "#E4E1EC"}

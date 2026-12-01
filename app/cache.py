@@ -8,7 +8,16 @@ import streamlit as st
 
 from optimizer.data import PriceData, get_prices, saved_prices, saved_risk_free
 from optimizer.estimators import build_inputs, daily_returns, short_period_note
-from optimizer.frontier import Frontier, efficient_frontier
+from optimizer.frontier import (
+    CapitalMarketLine,
+    Cloud,
+    Frontier,
+    TargetRisk,
+    capital_market_line,
+    efficient_frontier,
+    random_cloud,
+    target_risk_portfolio,
+)
 from optimizer.metrics import historical_var_cvar, run_all
 from optimizer.narrative import one_sentence_answer
 
@@ -116,3 +125,42 @@ def frontier(
     run = results(price_frame, rf, max_weight, covariance, types)[0]
     inputs = inputs_for(price_frame, rf, max_weight, covariance, types)
     return efficient_frontier(inputs, run)
+
+
+@st.cache_data(show_spinner=False)
+def cloud(
+    price_frame: pd.DataFrame, rf: float, max_weight: float, covariance: str, types: TypesKey
+) -> Cloud:
+    """The random-portfolio cloud, from the same inputs as the frontier (the package's own
+    number of portfolios and seed, so the picture is the same on every run)."""
+    return random_cloud(inputs_for(price_frame, rf, max_weight, covariance, types))
+
+
+@st.cache_data(show_spinner=False)
+def market_line(
+    price_frame: pd.DataFrame, rf: float, max_weight: float, covariance: str, types: TypesKey
+) -> CapitalMarketLine:
+    """The capital market line of the same run and frontier as the chart; it has no points and
+    a plain `reason` when maximum Sharpe has no result."""
+    run = results(price_frame, rf, max_weight, covariance, types)[0]
+    inputs = inputs_for(price_frame, rf, max_weight, covariance, types)
+    line = frontier(price_frame, rf, max_weight, covariance, types)
+    return capital_market_line(inputs, run, line)
+
+
+@st.cache_data(show_spinner=False)
+def target_risk(
+    price_frame: pd.DataFrame,
+    rf: float,
+    max_weight: float,
+    covariance: str,
+    types: TypesKey,
+    target: float,
+) -> TargetRisk:
+    """The target-risk portfolio for one volatility; the target is part of the key. Raises
+    OptimizationError with a plain message when the search exceeds the package's fixed budget,
+    and ValueError for a target outside the range (neither is cached)."""
+    run = results(price_frame, rf, max_weight, covariance, types)[0]
+    inputs = inputs_for(price_frame, rf, max_weight, covariance, types)
+    line = frontier(price_frame, rf, max_weight, covariance, types)
+    return target_risk_portfolio(inputs, run, line, target)

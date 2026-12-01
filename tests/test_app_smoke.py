@@ -85,7 +85,8 @@ def latest_prices(at: AppTest) -> AppTest:
     return at.button(key="latest_button").click().run()
 
 
-SAVED = optimizer.data.load_snapshot(date(1900, 1, 1), date.today()).index[-1].date()
+# The saved prices' own last date, read from the whole file whatever today's date is.
+SAVED = optimizer.data.load_snapshot(pd.Timestamp.min, pd.Timestamp.max).index[-1].date()
 
 
 def example_prices(years: int = 5) -> pd.DataFrame:
@@ -721,9 +722,14 @@ def test_every_metric_row_has_an_info_control_with_its_definition():
         tip = re.search(
             rf'<span class="po-info__tip" role="tooltip" id="{tip_id}">(.*?)</span>', head
         )
-        assert tip and tip.group(1) == escape(definition)
+        assert tip and LEARN_MORE.sub("", tip.group(1)) == escape(definition)
         assert one_sentence(definition)
     assert "What do these numbers mean?" not in [e.label for e in at.expander]
+
+
+# The "Learn more" link a definition ends with (tests/test_app_methodology.py checks where it
+# goes); stripped here to compare the definition itself.
+LEARN_MORE = re.compile(r' <a class="po-learn" [^>]*>Learn more</a>')
 
 
 def method_info(at: AppTest, name: str) -> list[str]:
@@ -746,7 +752,7 @@ def test_every_method_has_its_own_info_control_outside_the_checkbox():
         assert info.startswith('<span class="po-info">')
         tip_id = re.search(r'aria-describedby="([^"]+)"', info).group(1)
         assert f'<span class="po-info__tip" role="tooltip" id="{tip_id}">{escape(line)}</span>' in (
-            info
+            LEARN_MORE.sub("", info)
         )
         assert one_sentence(line)
     ids = re.findall(r'id="(po-def-[^"]+)"', page_text(at))
@@ -765,28 +771,37 @@ def test_the_method_info_controls_do_not_change_the_selection():
     assert len(method_columns(at)) == 5
 
 
-def test_the_highlight_note_is_exact_and_has_no_link_without_the_methodology_tab():
+def test_the_highlight_note_is_exact_and_links_to_how_the_metrics_are_built():
     at = run_app()
 
-    assert f'<p class="po-table-note">{HIGHLIGHT_NOTE}</p>' in table_markup(at)
-    assert "Learn more" not in page_text(at)
+    assert (
+        f'<p class="po-table-note">{HIGHLIGHT_NOTE} <a class="po-learn" '
+        'href="?tab=methodology#the-metrics" target="_blank" rel="noopener">Learn more</a></p>'
+    ) in table_markup(at)
 
 
-def test_every_definition_and_the_note_link_to_methodology_once_the_tab_exists():
+def test_every_definition_and_the_note_link_to_the_methodology_tab():
     at = run_app()
-    sys.modules["labels"].METHODOLOGY_URL = "#methodology"
-
-    at.run()
 
     markup = table_markup(at)
     tips = re.findall(r'<span class="po-info__tip"[^>]*>(.*?)</span></span>', markup)
     assert len(tips) == len(DEFINITIONS)
-    assert all('<a class="po-learn" href="#methodology#' in tip for tip in tips)
+    assert all('<a class="po-learn" href="?tab=methodology#' in tip for tip in tips)
     note = re.search(r'<p class="po-table-note">(.*?)</p>', markup).group(1)
     assert note.startswith(HIGHLIGHT_NOTE) and "Learn more" in note
     names = {m.key: m.name for m in METHODS}
     for key in METHOD_LINES:
-        assert '<a class="po-learn" href="#methodology#' in method_info(at, names[key])[0]
+        assert '<a class="po-learn" href="?tab=methodology#' in method_info(at, names[key])[0]
+
+
+def test_the_links_stay_off_while_the_methodology_address_is_unset():
+    at = run_app()
+    sys.modules["labels"].METHODOLOGY_URL = None
+
+    at.run()
+
+    assert "Learn more" not in page_text(at)
+    assert f'<p class="po-table-note">{HIGHLIGHT_NOTE}</p>' in table_markup(at)
 
 
 INFO_CONTROL = re.compile(
@@ -1064,8 +1079,7 @@ def test_an_empty_selection_arriving_in_state_goes_back_to_all_five():
 FOOTER_SENTENCE = (
     "Figures ignore fees, taxes and trading costs, include only assets that still trade today "
     "(survivorship bias), and rest on simplified model assumptions described in the "
-    '<a href="https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md" '
-    'target="_blank" rel="noopener">methodology</a>.'
+    '<a href="?tab=methodology#limitations" target="_blank" rel="noopener">methodology</a>.'
 )
 
 
@@ -1084,7 +1098,6 @@ def check_frame(at: AppTest) -> None:
     # After the earlier disclosures, before the data source.
     assert text.index("guarantee future results.") < text.index(FOOTER_SENTENCE)
     assert text.index(FOOTER_SENTENCE) < text.index("Prices from Yahoo Finance")
-    assert "Learn more" not in page_text(at)
 
 
 @pytest.mark.parametrize(
@@ -1128,12 +1141,13 @@ def test_the_frame_stays_after_an_unexpected_error(monkeypatch):
     check_frame(at)
 
 
-def test_the_footer_link_is_set_in_one_place_apart_from_the_methodology_tab():
+def test_the_footer_link_opens_the_methodology_tab_at_limitations():
     at = run_app()
     labels = sys.modules["labels"]
 
-    assert labels.METHODOLOGY_URL is None  # no "Learn more" links yet
-    assert labels.FOOTER_METHODOLOGY_HREF == (
+    assert labels.METHODOLOGY_URL == "?tab=methodology"  # the "Learn more" links' address too
+    assert labels.FOOTER_METHODOLOGY_HREF == "?tab=methodology#limitations"
+    assert labels.METHODOLOGY_GITHUB_URL == (
         "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
     )
     assert footer(at).count("<a ") == 2
