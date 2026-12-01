@@ -656,6 +656,11 @@ def test_every_class_in_the_markup_has_a_rule_and_every_rule_is_used(monkeypatch
     seen = set()
     at = run_app()  # header, data line, educational line, answer, table, notes, footer
     seen |= markup_classes(at)
+    for layer in LAYERS:  # the chart's layers: their legend marks and the target's cards
+        at.checkbox(key=f"layer-{layer}").check().run()
+    seen |= markup_classes(at)
+    at.slider(key="max_weight").set_value(10).run()  # a frontier of one point: the ring
+    seen |= markup_classes(at)
     at.slider(key="max_weight").set_value(5).run()  # alerts with a detail line, in both places
     seen |= markup_classes(at)
     at.multiselect(key="assets").set_value([]).run()  # empty state
@@ -695,6 +700,13 @@ METHOD_LINES = {
     "their volatility.",
 }
 HIGHLIGHT_NOTE = "Highlighted: the strongest value in each row among the methods shown."
+# The layer checkboxes beside the frontier chart (Comparison tab), each with an info control
+# like a method's: {layer: the control's name}. tests/test_app_tabs.py holds their wording.
+LAYERS = {
+    "cloud": "Random portfolios",
+    "line": "Capital market line",
+    "target": "Choose a volatility",
+}
 
 
 def one_sentence(text: str) -> bool:
@@ -757,7 +769,13 @@ def test_every_method_has_its_own_info_control_outside_the_checkbox():
         assert one_sentence(line)
     ids = re.findall(r'id="(po-def-[^"]+)"', page_text(at))
     # Each control has two ids: its definition and its open state.
-    assert len(ids) == len(set(ids)) == 2 * (len(DEFINITIONS) + len(METHOD_LINES))
+    assert len(ids) == len(set(ids)) == 2 * (len(DEFINITIONS) + len(METHOD_LINES) + len(LAYERS))
+    # The layer checkboxes follow the same rule: a plain label, the info control beside it.
+    for layer, name in LAYERS.items():
+        box = at.checkbox(key=f"layer-{layer}")
+        assert box.label == name and not box.help
+        assert len(method_info(at, name)) == 1
+        assert method_info(at, name)[0].startswith('<span class="po-info">')
 
 
 def test_the_method_info_controls_do_not_change_the_selection():
@@ -820,7 +838,7 @@ def test_every_info_control_opens_and_closes_through_a_native_popover():
     at = run_app()
 
     controls = [m.groupdict() for m in INFO_CONTROL.finditer(page_text(at))]
-    names = {m.name for m in METHODS} | set(DEFINITIONS)
+    names = {m.name for m in METHODS} | set(DEFINITIONS) | set(LAYERS.values())
     assert sorted(unescape(c["name"]) for c in controls) == sorted(names)
     for c in controls:
         assert c["state"] == c["state_id"] != c["tip"] == c["tip_id"]

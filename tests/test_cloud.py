@@ -52,6 +52,13 @@ def preset_inputs(cap, rf=0.04):
     return build_inputs(SNAPSHOT.iloc[-1255:], rf, cap)
 
 
+def hard_window_inputs():
+    # The review's hard window, a fixed calendar period (its data is the point); fail loudly
+    # once a refresh of the saved file no longer reaches back to it.
+    assert SNAPSHOT.index[0] <= pd.Timestamp("2024-09-10"), "the saved file starts too late"
+    return build_inputs(SNAPSHOT.loc["2024-09-10":"2025-09-12"], 0.04153, 0.20)
+
+
 def built(inputs):
     run = run_all(inputs)
     return run, efficient_frontier(inputs, run)
@@ -148,7 +155,7 @@ def furthest_left_of_the_drawn_line(frontier, cloud):
 # dots showed left of the line when it had 40 points equally spaced in return.
 DRAWN_LINE_CASES = (
     [lambda cap=cap: preset_inputs(cap) for cap in (1.0, 0.5, 0.30, 0.20, 0.15, 0.12, 0.11)]
-    + [lambda: build_inputs(SNAPSHOT.loc["2024-09-10":"2025-09-12"], 0.04153, 0.20)]
+    + [hard_window_inputs]
     + [lambda: make_inputs(seed=0), lambda: make_inputs(seed=2, cap=0.2)]
 )
 

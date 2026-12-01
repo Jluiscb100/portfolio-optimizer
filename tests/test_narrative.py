@@ -39,7 +39,11 @@ def preset_inputs(cap=0.30, rf=0.04):
 
 
 def window_inputs(tickers, start, end, cap, rf=0.04153):
+    # Fixed calendar windows: each is a period whose data shows one case (a shared corner, a
+    # return below cash), which a window moved by even a month does not. Fail loudly once a
+    # refresh of the saved file no longer reaches back to one, rather than run on part of it.
     prices = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True)
+    assert prices.index[0] <= pd.Timestamp(start), f"{start} is before the saved file starts"
     return build_inputs(prices.loc[start:end, tickers], rf, cap)
 
 

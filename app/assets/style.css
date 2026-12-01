@@ -716,9 +716,11 @@
   max-width: min(24rem, 100%);
 }
 
-/* The slider of the chosen volatility: no wider than a comfortable drag. */
+/* The slider of the chosen volatility: no wider than a comfortable drag, with room under it
+   for its end labels before the legend. */
 .st-key-po-chart-frontier [data-testid="stSlider"] {
   max-width: 30rem;
+  margin-bottom: 0.9rem;
 }
 
 /* Legend marks for what is not a method: a ring for a frontier of one point, a pale dot for
@@ -803,6 +805,7 @@
 .po-target__card {
   flex: 1 1 17rem;
   min-width: 0;
+  max-width: 36rem;
   background: #FBFAFC;
   border: 1px solid #E4E1EC;
   border-radius: 12px;

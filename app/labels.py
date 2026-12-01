@@ -253,9 +253,8 @@ WEIGHTS_REGION = "Weights of each asset under the selected methods"  # the table
 
 # Comparison tab, Part 7c: the chart's layers, the target-volatility slider, the sign for
 # methods on one point, and the table of the line's points. One block, so the chart's extra
-# wording stays together. The sentence that says what the random portfolios are is the
-# package's own (`optimizer.frontier.CLOUD_CAPTION`), shown as it is; the reason for a missing
-# capital market line is the package's too (`CapitalMarketLine.reason`).
+# wording stays together. The reason for a missing capital market line is the package's
+# (`CapitalMarketLine.reason`), shown as it is.
 MAX_SHARPE = MaxSharpe.name  # the package's name for the method the line goes through
 
 # The layers' sections of the methodology, for the "Learn more" link of each info control;
@@ -289,6 +288,14 @@ LAYER_LINE_HELP = (
 LINE_NOTE = (
     f"The dashed stretch of the capital market line, beyond {MAX_SHARPE}, would need borrowing "
     "at the risk-free rate, which this app does not offer: it is shown only as theory."
+)
+# Under the chart while the random portfolios are drawn: what they are, and that they are not
+# a simulation of returns. The package's own sentence, word for word (its CLOUD_CAPTION); it is
+# written out here because the app's modules do not read the package's wording constants
+# (tests/test_note_presentation.py), and tests/test_app_tabs.py fails if the two ever differ.
+CLOUD_NOTE = (
+    "Each dot is a random mix of the same assets, measured with the same historical averages "
+    "and covariances as everything else on this chart. It is not a simulation of returns."
 )
 RISK_FREE_NAME = "Risk-free rate"  # hover title of the line's start, at zero volatility
 

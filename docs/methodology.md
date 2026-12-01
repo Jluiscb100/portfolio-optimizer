@@ -193,7 +193,7 @@ $$N_{\text{eff}} = \frac{1}{\sum_i w_i^2}$$
 
 ### Largest weight
 
-The share of money in the biggest single holding, $\max_i w_i$. The app also computes the top 3 weight, the three biggest holdings together.
+The share of money in the biggest single holding, $\max_i w_i$.
 
 ### 1-day VaR (95%)
 

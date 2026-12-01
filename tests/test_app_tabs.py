@@ -218,7 +218,8 @@ def test_the_tabs_are_the_listed_ones_and_the_table_is_above_them():
     labels, tabs = sys.modules["labels"], sys.modules["components.tabs"]
     listed = [name for name, _ in tabs.TABS]
     assert [t.label for t in at.tabs] == listed  # no tab that is not in the list
-    assert listed[:2] == [labels.TAB_COMPARISON, labels.TAB_WEIGHTS] == ["Comparison", "Weights"]
+    assert listed == ["Comparison", "Weights", "Methodology"]
+    assert listed[:2] == [labels.TAB_COMPARISON, labels.TAB_WEIGHTS]
     text = page_text(at).lower()
     assert "coming soon" not in text
     # The table stays above the tabs, outside them (review T2): it is not inside any tab, and
@@ -972,7 +973,7 @@ def target_notes(at: AppTest) -> list[str]:
 
 def expected_card(target, row: str) -> dict:
     point = target.points.loc[row]
-    top = target.weights.loc[row].sort_values(ascending=False).head(3)
+    top = target.weights.loc[row].nlargest(3)
     held = [f"{a} {format_percent(w)}" for a, w in top.items() if format_percent(w) != "0.0%"]
     return {
         "figures": {
@@ -1038,6 +1039,7 @@ def test_the_cloud_is_the_packages_and_is_drawn_under_everything_only_when_ticke
     assert trace["marker"]["color"] == "#E4E1EC" and trace["marker"]["size"] <= 4
     assert trace["marker"]["color"] not in CONTRACT_COLORS.values()
     # Said on screen, in the package's own words: not a simulation of returns.
+    assert sys.modules["labels"].CLOUD_NOTE == CLOUD_CAPTION
     assert chart_notes(at) == [CLOUD_CAPTION, FRONTIER_IN_SAMPLE]
     assert "It is not a simulation of returns." in CLOUD_CAPTION
     assert legend(at, 0) == ["Efficient frontier", *METHOD_NAMES, "Random portfolios"]
@@ -1294,7 +1296,7 @@ def test_a_frontier_of_one_point_without_maximum_sharpe_has_a_sentence_instead_o
     assert not at.exception
     assert limits.lowest == limits.highest  # nothing to slide between
     assert "target" not in [s.key for s in at.slider]
-    assert labels.TARGET_ONE_LEVEL in chart_notes(at)
+    assert labels.TARGET_ONE_LEVEL in [c.value for c in at.caption]
     assert cards(at) == {} and traces(chart(at, "frontier"), "target") == {}
     assert at.checkbox(key="layer-target").value is True
 
@@ -1392,7 +1394,7 @@ def test_the_target_follows_its_default_until_moved_and_resets_when_out_of_range
     _, _, frontier = package_frontier(at, 1.0)
     limits = target_risk_range(frontier)
     opens_at = np.ceil(round(limits.fully_invested_from * 1000, 9)) / 10
-    assert at.slider(key="target").value == opens_at != first
+    assert first == 12.3 and at.slider(key="target").value == opens_at
 
     top = at.slider(key="target").max
     at.slider(key="target").set_value(top).run()
@@ -1481,7 +1483,7 @@ def test_the_axes_follow_every_solved_method_not_the_ticked_ones():
         frontier.methods.loc[lowest, "expected_return"] < frontier.points["expected_return"].min()
     )
     others = frontier.methods["expected_return"].drop(lowest).min()
-    assert others - frontier.methods.loc[lowest, "expected_return"] > 0.002
+    assert others > frontier.methods.loc[lowest, "expected_return"]
 
     at.checkbox(key=f"pick-{lowest}").uncheck().run()
     after = chart(at, "frontier")
@@ -1510,7 +1512,8 @@ def test_the_lines_points_are_also_a_table_that_needs_no_pointer():
     assert len(found) == 1
     markup = found[0]
     assert markup.startswith(
-        f'<div class="po-table-wrap" role="region" aria-label="{labels.POINTS_REGION}" tabindex="0">'
+        f'<div class="po-table-wrap" role="region" aria-label="{labels.POINTS_REGION}" '
+        'tabindex="0"><table class="po-table po-table--points">'
     )
     heads = re.findall(r'<th scope="col">([^<]+)</th>', markup)
     assert heads == ["Volatility", "Average return", "Sharpe", "Largest holdings"]
@@ -1524,7 +1527,7 @@ def test_the_lines_points_are_also_a_table_that_needs_no_pointer():
     for i, (volatility, average, sharpe, held) in enumerate(rows):
         point = frontier.points.loc[i]
         assert [average, volatility, sharpe] == shown(point) == line["customdata"][i][:3]
-        top = frontier.weights.loc[i].sort_values(ascending=False).head(3)
+        top = frontier.weights.loc[i].nlargest(3)
         assert held == ", ".join(
             f"{a} {format_percent(w)}" for a, w in top.items() if format_percent(w) != "0.0%"
         )

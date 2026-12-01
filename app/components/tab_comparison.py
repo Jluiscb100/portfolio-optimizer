@@ -17,6 +17,7 @@ import cache
 from charts import frontier as frontier_chart
 from components import page
 from labels import (
+    CLOUD_NOTE,
     FRONTIER_APPROXIMATE,
     FRONTIER_ERROR_TITLE,
     FRONTIER_IN_SAMPLE,
@@ -54,7 +55,7 @@ from labels import (
     percent,
     shared_point,
 )
-from optimizer.frontier import CLOUD_CAPTION, target_risk_range
+from optimizer.frontier import target_risk_range
 from optimizer.methods import OptimizationError
 
 LAYERS = {  # name: (label, one-line help); all off until the visitor ticks them
@@ -289,7 +290,7 @@ def render(view) -> None:
         if on["target"]:
             steps = slider_steps(limits)
             if steps is None:
-                page.chart_note(TARGET_ONE_LEVEL)
+                st.caption(TARGET_ONE_LEVEL)
             else:
                 try:
                     result = cache.target_risk(*key, target_slider(steps))
@@ -326,7 +327,7 @@ def render(view) -> None:
     for keys in frontier_chart.shared_points(frontier, view.selected):
         page.chart_note(shared_point([names[k] for k in keys]))
     if cloud is not None:
-        page.chart_note(CLOUD_CAPTION)
+        page.chart_note(CLOUD_NOTE)
     if line is not None:
         page.chart_note(LINE_NOTE)
     elif market_line is not None:

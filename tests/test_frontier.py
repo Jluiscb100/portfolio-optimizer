@@ -263,6 +263,9 @@ def test_frontier_point_that_misses_its_target_return_raises(monkeypatch):
 
 def window_inputs(start, end, cap, rf=0.04153):
     prices = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True)
+    # HARD is a fixed calendar window (its data is the point); fail loudly once a refresh of
+    # the saved file no longer reaches back to it, rather than run on part of it.
+    assert prices.index[0] <= pd.Timestamp(start), f"{start} is before the saved file starts"
     return build_inputs(prices.loc[start:end], rf, cap)
 
 
@@ -353,11 +356,20 @@ def test_drawn_line_is_within_the_stated_tolerance(case):
     assert worst <= FRONTIER_TOLERANCE and lowest >= -1e-6
 
 
+# Eight one-year windows with their ends spread over the saved file, then its last five years,
+# all counted back from the file's last date, so the monthly refresh never leaves one outside
+# the file. On the file ending 27 Nov 2026 the ends run from 1 Mar 2018 to 1 Nov 2026.
+LAST = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True).index[-1]
 REAL_WINDOWS = [
     (str((end - pd.DateOffset(years=1)).date()), str(end.date()), cap)
-    for end in pd.date_range("2018-03-01", "2026-11-01", periods=8)
+    for end in pd.date_range(
+        LAST - pd.DateOffset(years=8, months=8, days=26), LAST - pd.Timedelta(days=26), periods=8
+    )
     for cap in (1.0, 0.30, 0.20)
-] + [("2021-11-29", "2026-11-27", cap) for cap in (1.0, 0.30, 0.15, 0.12)]
+] + [
+    (str((LAST - pd.DateOffset(years=5)).date()), str(LAST.date()), cap)
+    for cap in (1.0, 0.30, 0.15, 0.12)
+]
 
 
 @pytest.mark.parametrize("window", REAL_WINDOWS, ids=lambda w: f"{w[0]}-{w[1]}-cap{w[2]}")
