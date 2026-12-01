@@ -4,7 +4,7 @@
 
 Read this first. Everything below it is detail.
 
-**Status: the minimum cut is on `main` (1 Dec 2026).** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and the Comparison (efficient frontier) and Weights tabs; every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: Part 7c (Methodology tab; the cloud, capital market line and target-risk slider on the Comparison tab), then the Risk tab. The plan is `docs/PLAN.md`. Target: a working, deployed v1 by **30 Nov 2026**. If time runs short, ship the minimum cut defined in `docs/PLAN.md` section 9 rather than a broken full scope.
+**Status: the minimum cut is on `main` (1 Dec 2026).** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and the Comparison (efficient frontier) and Weights tabs; every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: Part 7c (Methodology tab; the cloud, capital market line and target-risk slider on the Comparison tab), then the Risk tab. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
 
 ## What this is
 
