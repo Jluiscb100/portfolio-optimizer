@@ -24,7 +24,7 @@ portfolio-optimizer/
 │  └─ narrative.py           one-sentence answer from templates
 ├─ app/
 │  ├─ Home.py                Streamlit entry point
-│  ├─ components/            sidebar, cards, tabs (one file each)
+│  ├─ components/            sidebar, answer, selection, table, tabs and one file per tab
 │  └─ charts/                theme.py and one file per chart
 ├─ data/snapshots/           preset_prices.csv (the default preset) and risk_free.csv (saved T-bill rate)
 ├─ tests/
@@ -155,7 +155,7 @@ class Frontier:
     unchecked_segments: int    # 0 normally; above 0 a stretch of the line could not be confirmed within the 0.5%
                                # tolerance (a point the solver could not find), and the app should say the line is approximate
     methods: pd.DataFrame      # index = method key (fixed order, solved methods only); columns name, volatility,
-                               # expected_return, sharpe; copied from the RunResult so markers and cards agree
+                               # expected_return, sharpe; copied from the RunResult so markers and the table agree
 
 def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = 11) -> Frontier: ...
 # n_points is the first pass; the line is refined where it bends, so the row count varies (up to 200) and can be 1
@@ -231,4 +231,4 @@ Adding a method in v2 means adding one file in `methods/` and registering its ke
 | Risk parity | `#0BA376` (aqua) |
 | Inverse volatility | `#BE8610` (amber; changed from deep blue because it was too close to the minimum variance blue) |
 
-If two colors are too close on a chart, the app-builder proposes an adjustment within the palette and logs it.
+If two colors are too close on a chart, the app-builder proposes an adjustment and the owner decides (as he did for the amber). Every method color reaches 3:1 on white and on the page background, and none is used for text.
