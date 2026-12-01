@@ -198,7 +198,7 @@ WEIGHTS_INTRO = "Each cell is the share of the portfolio that a method puts in o
 # Under the weights table. The scale runs from no fill at 0% to the strongest tint at the max
 # weight per asset, so the shade says how close a weight is to the limit; `weights_shade` fills
 # in the cap as the slider shows it.
-WEIGHTS_SHADE = "Shade: darker means closer to the max weight per asset ({cap})"
+WEIGHTS_SHADE = "Shade: darker means closer to the max weight per asset ({cap})."
 
 
 def weights_shade(cap: float) -> str:

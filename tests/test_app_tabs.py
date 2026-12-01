@@ -81,7 +81,7 @@ FRONTIER_APPROXIMATE = (
     "The line is approximate in places: some of its points could not be confirmed."
 )
 WEIGHTS_INTRO = "Each cell is the share of the portfolio that a method puts in one asset."
-WEIGHTS_SHADE = "Shade: darker means closer to the max weight per asset ({cap})"
+WEIGHTS_SHADE = "Shade: darker means closer to the max weight per asset ({cap})."
 STRONGEST = 0.5  # the strongest tint: violet at half strength, at a weight equal to the cap
 METHOD_HEADER = r'<th scope="col" class="po-method--(\w+)"><span class="po-dot"></span>([^<]+)</th>'
 NO_RESULT = ("–", ' class="po-table__none" aria-label="No result"')
@@ -507,7 +507,7 @@ def test_the_weights_table_is_the_packages_weights():
     assert [key for key, _ in re.findall(METHOD_HEADER, markup)] == KEYS
     assert markup.count('<th scope="row">') == 10 and "<script" not in markup
     assert tab_text(at, 1)[0] == WEIGHTS_INTRO
-    caption = "Shade: darker means closer to the max weight per asset (30%)"
+    caption = "Shade: darker means closer to the max weight per asset (30%)."
     assert markup.endswith(f'</table></div><p class="po-table-note">{caption}</p>')
     assert one_sentence(WEIGHTS_INTRO)
 
@@ -572,7 +572,7 @@ def test_changing_the_cap_changes_the_shade_and_the_caption():
     assert not at.exception
     markup = weights_markup(at)
     assert table_cap(markup) == 0.15
-    caption = "Shade: darker means closer to the max weight per asset (15%)"
+    caption = "Shade: darker means closer to the max weight per asset (15%)."
     assert markup.endswith(f'<p class="po-table-note">{caption}</p>')
     cells = tints(at)
     # Equal weight is 10% whatever the cap: two thirds of the strongest tint here, a third at 30%.
@@ -592,7 +592,7 @@ def test_a_cap_of_100_percent_is_the_whole_scale():
     assert not at.exception
     markup = weights_markup(at)
     assert table_cap(markup) == 1.0
-    caption = "Shade: darker means closer to the max weight per asset (100%)"
+    caption = "Shade: darker means closer to the max weight per asset (100%)."
     assert markup.endswith(f'<p class="po-table-note">{caption}</p>')
     for weight, strength in tints(at):
         assert strength == pytest.approx(weight * STRONGEST, abs=0.0005)
@@ -605,7 +605,7 @@ def test_a_cap_at_one_over_n_puts_every_cell_at_the_strongest_tint():
     assert not at.exception
     markup = weights_markup(at)
     assert markup.endswith(
-        '<p class="po-table-note">Shade: darker means closer to the max weight per asset (10%)</p>'
+        '<p class="po-table-note">Shade: darker means closer to the max weight per asset (10%).</p>'
     )
     cells = tints(at)
     assert len(cells) == 50
