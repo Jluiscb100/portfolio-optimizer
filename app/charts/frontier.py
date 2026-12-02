@@ -146,7 +146,7 @@ def line_traces(line, x_span: float) -> list[go.Scatter]:
         hover_row(METRICS["volatility"].label, METRICS["volatility"].show(start["volatility"])),
     ]
     theory = stretch(
-        ["tangency", "end"], "cml-theory", line=dict(color=INK, width=1.5, dash="dot"), opacity=0.4
+        ["tangency", "end"], "cml-theory", line=dict(color=INK, width=1.5, dash="dash"), opacity=0.4
     )
     return [
         *([theory] if length > MIN_STRETCH * x_span else []),

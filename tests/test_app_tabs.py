@@ -1123,7 +1123,7 @@ def test_the_capital_market_line_is_the_packages_and_the_axis_reaches_zero_only_
     assert numbers(held["x"])[0] == 0 and numbers(held["y"])[0] == inputs.rf
     assert list(numbers(start["x"])) == [0] and list(numbers(start["y"])) == [inputs.rf]
     # The stretch that would need borrowing is theory: dashed and lighter than the rest.
-    assert theory["line"]["dash"] == "dot" and "dash" not in held["line"]
+    assert theory["line"]["dash"] == "dash" and "dash" not in held["line"]
     assert theory["opacity"] < held["opacity"] < 1
     for trace in (held, theory):
         assert trace["line"]["color"] == "#1A1A24" and trace["hoverinfo"] == "skip"

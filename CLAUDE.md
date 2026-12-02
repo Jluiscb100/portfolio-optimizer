@@ -48,6 +48,15 @@ The main session is the **orchestrator**: it assigns each part, runs the reviewe
 
 **Model per task (dynamic).** The orchestrator chooses the model for each task it assigns, not per agent: the strongest available for deciding, planning, judging, deep reviews and ambiguous or high-risk work (the math, confidentiality); a mid-tier model for building what the plan and contracts already specify; the lightest for mechanical tasks (renaming, moving, searching, running commands). Log the choice in `docs/STATUS.md` when it is not the obvious one. Usage limits are real; spend the strongest model where judgment matters.
 
+**Working rules for sessions, tasks and limits (owner, 2 Dec 2026).**
+1. One orchestrator session per part or merge, resumed from "Resume here" in `docs/STATUS.md`, instead of one ever-growing session. When a part merges, close the session after updating "Resume here".
+2. Split work into small tasks, each ending in a checkpoint, so each task runs on the model it needs and a usage cut loses at most one small task.
+3. Run tasks in parallel when they touch different files and none needs another's result; one after another when they depend on each other or edit the same files. No fixed cap on agents: show the waves in the plan.
+4. Near the usage limit, finish what is running before starting anything new. If a task is cut, resume it on the same model.
+5. Bounded reviews: the change review looks only at what changed; the browser pass runs once, on the final version; screenshots only where there is a visual judgment.
+
+**Working without stopping (owner, 2 Dec 2026).** The orchestrator goes through the approved order without waiting for the owner. When something needs his decision, it takes the most conservative option, logs it in `docs/STATUS.md` as "pending owner decision" and continues. It stops only for a hard line or an owner sign-off gate. At a natural stopping point (the end of a part, or before a merge to `main`) it sends one report: what was done; "Decisions for you", numbered, each with a recommendation; the on-screen wording to review; the list of things to check by hand.
+
 **Two review levels.** A *change review* for small fixes: only the changed files and what they affect, plus lint, tests and the app starting; heavy checks once and only if relevant. A *full review* when closing a part, before release, or when the orchestrator judges it necessary. Any review of a change that touches what the screen shows includes a fixed step: start a fresh copy of the app and look at it in the browser, because the automated tests cannot see styling. If the reviewer has no browser, the orchestrator does this step before anything goes to `main`.
 
 No backend and no database in v1: the app stores nothing per user. Accounts and saved portfolios are v2 (FastAPI plus Next.js, like the owner's Prelegal project).
