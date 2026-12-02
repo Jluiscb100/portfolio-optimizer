@@ -1,9 +1,10 @@
 """The Data tab: each asset on its own, and the daily prices and returns, with CSV downloads.
 
 Everything here is the package's: the returns are `daily_returns` of the prices every other tab
-uses, and the statistics are `asset_statistics` of those returns, annualized with the inputs'
-own periods per year. The volatility is always the sample one, whatever the estimator, and the
-screen says so (owner's decision of 2 Dec).
+uses, and the statistics are `asset_statistics` of those returns, annualized with the package's
+rule for the selection's types (`annualization_factor`, the one the inputs apply). The
+volatility is always the sample one, whatever the estimator, and the screen says so (owner's
+decision of 2 Dec).
 
 The statistics are a plain HTML table like the others (sticky asset column on phones). Its
 columns' definitions sit in a row of info controls above it, not in the headers: a bubble in a
@@ -20,7 +21,6 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
-import cache
 from components import page
 from labels import (
     CSV_ASSET,
@@ -51,7 +51,7 @@ from labels import (
     number,
     percent,
 )
-from optimizer.estimators import asset_statistics, daily_returns
+from optimizer.estimators import annualization_factor, asset_statistics, daily_returns
 
 GRID_HEIGHT = 360  # px: about ten rows, the rest scrolls inside the grid
 DOWNLOAD_ICON = ":material/download:"
@@ -148,8 +148,7 @@ def render(view) -> None:
     """view is a components.tabs.View."""
     prices = view.prices
     returns = daily_returns(prices)
-    inputs = cache.inputs_for(prices, view.rf, view.max_weight, view.covariance, view.types)
-    stats = asset_statistics(returns, view.rf, inputs.periods_per_year)
+    stats = asset_statistics(returns, view.rf, annualization_factor(dict(view.types)))
     start, end = prices.index[0], prices.index[-1]
 
     st.markdown(DATA_INTRO)

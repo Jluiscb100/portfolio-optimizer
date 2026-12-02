@@ -648,6 +648,41 @@
   text-align: left;
 }
 
+/* On a narrow screen the tab names may not all fit (five need 391px of 358 at 390px, and more
+   tabs are coming). The bar then scrolls sideways within itself, with no scrollbar, so a fade
+   at each edge where names are hidden says there is more (merge C review, L1). Where scroll
+   timelines exist the fade follows the bar's own scroll: the right edge at the start, both in
+   the middle, the left edge at the end, and none while everything fits (an inactive timeline
+   has no effect). Elsewhere the right edge fades at phone width (with the table's fallback
+   further down). Only the bar's look changes: the tabs and their clicks are Streamlit's own. */
+@keyframes po-tabs-edge {
+  from,
+  4% {
+    mask-image: linear-gradient(to right, black calc(100% - 2.5rem), transparent);
+  }
+  6%,
+  94% {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black 2.5rem,
+      black calc(100% - 2.5rem),
+      transparent
+    );
+  }
+  96%,
+  to {
+    mask-image: linear-gradient(to right, transparent, black 2.5rem);
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .st-key-po-tabs [role="tablist"] {
+    animation: po-tabs-edge linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
 /* A chart's frame: the same card as the table. The legend sits inside it, above the plot. */
 .st-key-po-chart-frontier {
   background: #FFFFFF;
@@ -1187,13 +1222,25 @@
     .po-table th:first-child {
       box-shadow: 1px 0 0 #F0EEF5, inset -10px 0 10px -10px rgba(26, 26, 36, 0.22);
     }
+
+    /* The tab bar's right edge (see .st-key-po-tabs). */
+    .st-key-po-tabs [role="tablist"] {
+      mask-image: linear-gradient(to right, black calc(100% - 2.5rem), transparent);
+    }
   }
 }
 
 /* Risk tab, merge B (one block). Each block opens with a heading in the heading face and its
    info control. The two charts sit in the same card as the frontier; the concentration block
-   and the table of shares use the comparison table's frame and cells. */
+   and the table of shares use the comparison table's frame and cells.
+   The heading's bubble is anchored to the whole heading row like the method selector's: the
+   icon's wrapper is static, so the bubble opens from the row's left edge, just below it, at
+   most the row's width, and cannot leave a 390px screen. The row stacks above what follows it
+   (the Data tab's row of keys is at 6), so nothing draws over the open bubble or takes its
+   taps (merge C review, D1 and D2). */
 .po-block-head {
+  position: relative;
+  z-index: 7;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -1212,7 +1259,14 @@
 }
 
 .po-block-head .po-info {
+  position: static;
   margin-right: 0;
+}
+
+.po-block-head .po-info__tip {
+  left: 0;
+  top: calc(100% + 0.3rem);
+  max-width: min(24rem, 100%);
 }
 
 .st-key-po-chart-risk,
@@ -1316,6 +1370,18 @@
 
 .po-table--data thead th {
   min-width: 6.5rem;
+}
+
+/* The comparison table's headers leave room on the left for a dot or an icon; the rows here
+   have none, so "Asset" starts where the tickers below it start (merge C review, L2). */
+.po-table--data thead th:first-child {
+  padding-left: 0.7rem;
+}
+
+@container (max-width: 44rem) {
+  .po-table--data thead th:first-child {
+    padding-left: 0.5rem;
+  }
 }
 
 .po-table--data tbody th {

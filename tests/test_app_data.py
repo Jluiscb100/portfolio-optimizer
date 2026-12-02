@@ -177,6 +177,7 @@ def test_the_volatility_is_the_sample_one_and_says_so_whatever_the_estimator():
     text = unescape(data_markup(at))
     assert "Volatility (sample)" in text and labels.STATS_NOTE in text
     assert labels.STATS_LEDOIT_WOLF not in text
+    assert "volatility and Sharpe columns" in labels.STATS_LEDOIT_WOLF  # review merge C, N1
 
     at.radio(key="covariance").set_value("ledoit_wolf").run()
 
@@ -389,3 +390,92 @@ def test_the_data_blocks_are_styled():
     keys = re.search(r"\.po-data-keys \{(.*?)\}", css, re.S).group(1)
     assert "position: relative" in keys
     assert re.search(r"\.po-data-key,\s*\.po-data-keys \.po-info \{\s*position: static;", css)
+
+
+def css_rule(css: str, selector: str) -> str:
+    """The body of the stylesheet's first rule for exactly this selector."""
+    return re.search(rf"(?:^|\}}\s*){re.escape(selector)} \{{(.*?)\}}", css, re.S).group(1)
+
+
+def z_index(body: str) -> int:
+    return int(re.search(r"z-index: (\d+);", body).group(1))
+
+
+def test_a_heading_bubble_opens_above_the_keys_and_inside_its_heading_row():
+    # Review merge C, D1 and D2: the bubble of a block's heading (Data and Risk) is anchored to
+    # the whole heading row, like the keys' bubbles to theirs, so it opens from the row's left
+    # edge at most the row's width (on screen at 390 px), and the row stacks above the row of
+    # keys that follows it, so nothing draws over the open bubble or catches its taps.
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+
+    head = css_rule(css, ".po-block-head")
+    assert "position: relative" in head
+    assert z_index(head) > z_index(css_rule(css, ".po-data-keys"))
+    assert "position: static" in css_rule(css, ".po-block-head .po-info")
+    tip = css_rule(css, ".po-block-head .po-info__tip")
+    assert "left: 0" in tip and "max-width: min(24rem, 100%)" in tip
+
+
+def test_the_data_tab_reads_the_periods_per_year_without_building_the_inputs():
+    # Review merge C, code L1: the package's rule for the selection's types, as Home.py uses it,
+    # instead of the whole inputs (with their covariance) for one number.
+    source = (STYLE_FILE.parent.parent / "components" / "tab_data.py").read_text(encoding="utf-8")
+    assert "inputs_for" not in source and "build_inputs" not in source
+    assert "annualization_factor(dict(view.types))" in source
+
+
+def test_a_price_below_one_shows_six_decimals_in_the_grid(monkeypatch):
+    # Review merge C, code L2: an asset priced below 1 (here MSFT's walk divided by 1000, about
+    # 0.1) prints six decimals, so it never reads 0.10 for 0.104321; the others keep two.
+    import yfinance
+
+    fake_yahoo(monkeypatch)
+    walk = yfinance.download
+
+    def cheap_msft(tickers, start, end, **kwargs):
+        frame = walk(tickers, start, end, **kwargs)
+        frame[("Close", "MSFT")] = frame[("Close", "MSFT")] / 1000
+        return frame
+
+    monkeypatch.setattr(yfinance, "download", cheap_msft)
+    at = run_app()
+    at.multiselect(key="assets").set_value(["AAPL", "MSFT"]).run()
+
+    assert not at.exception
+    grid = data_tab(at).expander[0].dataframe[0]
+    assert grid.value["MSFT"].max() < 1 <= grid.value["AAPL"].min()
+    config = json.loads(grid.proto.columns)
+    assert config["MSFT"]["type_config"]["format"] == "%.6f"
+    assert config["AAPL"]["type_config"]["format"] == "%.2f"
+    returns = json.loads(data_tab(at).expander[1].dataframe[0].proto.columns)
+    assert {returns[a]["type_config"]["format"] for a in ["AAPL", "MSFT"]} == {"%.2f%%"}
+
+
+def test_the_asset_header_starts_where_the_tickers_start():
+    # Review merge C, L2: the comparison table's header padding (room for a dot) is not used
+    # here, where the rows have no icon; the comparison table keeps its own.
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+    assert "padding-left: 0.7rem" in css_rule(css, ".po-table--data thead th:first-child")
+    narrow = re.search(
+        r"@container \(max-width: 44rem\) \{\s*\.po-table--data thead th:first-child", css
+    )
+    assert narrow
+    assert "padding-left: 1.6rem" in css_rule(css, ".po-table thead th")
+
+
+def test_the_tab_bar_says_when_it_scrolls():
+    # Review merge C, L1: a fade at each edge of the tab bar where names are hidden, driven by
+    # the bar's own scroll, so it shows only while the bar can scroll; a right-edge fade at
+    # phone width where scroll timelines are not known. The tabs stay Streamlit's own.
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+    bar = '.st-key-po-tabs [role="tablist"]'
+    timed = re.search(
+        r"@supports \(animation-timeline: scroll\(\)\) \{\s*" + re.escape(bar) + r" \{(.*?)\}",
+        css,
+        re.S,
+    )
+    assert timed and "animation-timeline: scroll(self inline)" in timed.group(1)
+    assert "po-tabs-edge" in timed.group(1) and "@keyframes po-tabs-edge" in css
+    fallback = css[css.index("@supports not (animation-timeline: scroll())") :]
+    assert bar in fallback[: fallback.index("\n}\n")]
+    assert "@media (max-width: 640px)" in fallback[: fallback.index("\n}\n")]

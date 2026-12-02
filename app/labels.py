@@ -1,8 +1,8 @@
 """On-screen metric labels, and one-line definitions of the metrics and methods, in one place.
 
-The Data tab passes `inputs.periods_per_year` (365 for a crypto-only selection, else 252) to
-`optimizer.estimators.asset_statistics`, with the inputs from `cache.inputs_for`, so its
-per-asset figures are annualized like the ones the methods use.
+The Data tab passes `annualization_factor` of the selection's types (365 for a crypto-only
+selection, else 252), the rule the inputs apply, to `optimizer.estimators.asset_statistics`,
+so its per-asset figures are annualized like the ones the methods use.
 
 The comparison table, the method selector, and the Risk, Data and Methodology tabs take
 their words from here, so they cannot drift apart. Method display names come from the package
@@ -654,7 +654,7 @@ STATS_NOTE = (
 # Under the table while Ledoit-Wolf is chosen, after the note above.
 STATS_LEDOIT_WOLF = (
     "You chose Ledoit-Wolf under More options: the portfolios and the Risk tab's correlation "
-    "use it, while this column stays the sample volatility."
+    "use it, while the volatility and Sharpe columns here keep the sample volatility."
 )
 
 SERIES_TITLE = "Daily prices and returns"

@@ -166,6 +166,18 @@ def test_asset_statistics(prices):
     assert np.allclose(stats["std"] ** 2, np.diag(inputs.cov))
 
 
+def test_asset_statistics_cv_nan_when_mean_is_exactly_zero():
+    # +0.01 and -0.01 alternate: the sum cancels exactly, so the mean is exactly 0.0.
+    values = np.tile([0.01, -0.01], 50)
+    returns = pd.DataFrame({"ZERO": values})
+    assert returns["ZERO"].to_numpy().mean() == 0.0
+    row = asset_statistics(returns, rf=0.02, periods_per_year=252).loc["ZERO"]
+    assert row["mean"] == 0.0
+    assert np.isnan(row["cv"])
+    assert np.isfinite(row["std"]) and row["std"] > 0
+    assert np.isfinite(row["sharpe"])
+
+
 # --- annualization by asset type (owner decision) ---------------------------------------------
 
 CRYPTO_TYPES = {"BTC-USD": "cryptocurrency", "ETH-USD": "cryptocurrency"}
