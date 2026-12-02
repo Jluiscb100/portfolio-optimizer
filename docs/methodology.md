@@ -305,7 +305,7 @@ Minimum variance, maximum Sharpe and the frontier (and with it the target-volati
 
 Above the results the app shows a short reminder: "Educational tool. Not investment advice. Past performance does not guarantee future results." The full disclosures are:
 
-1. For educational and informational purposes only; not investment advice or a recommendation to buy or sell any security, and it does not consider your particular situation. Any securities named are used only to illustrate the method.
+1. For educational and informational purposes only. It is not investment advice or a recommendation to buy or sell any security, and it does not consider your particular situation. Any securities named are used only to illustrate the method.
 2. The author accepts no responsibility for the use of this tool or for decisions made with it.
 3. Past performance does not guarantee future results.
 4. Results are hypothetical and in-sample; they are not a forecast.
