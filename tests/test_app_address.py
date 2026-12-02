@@ -5,6 +5,7 @@ address the app wrote after it. Yahoo is replaced as in the smoke tests, so any 
 the example on a quick period comes from the saved prices of the example's tickers.
 """
 
+import math
 import sys
 from datetime import date, timedelta
 from html import escape
@@ -14,11 +15,15 @@ from streamlit.testing.v1 import AppTest
 
 import optimizer.data
 from optimizer.data import DEFAULT_PRESET
+from optimizer.estimators import build_inputs
+from optimizer.frontier import efficient_frontier, target_risk_range
 from optimizer.methods import METHODS
+from optimizer.metrics import run_all
 from test_app_methodology import opening_index
 from test_app_smoke import (
     HOME,
     METHOD_NAMES,
+    NETWORK_CALLS,
     SAVED,
     column_names,
     method_columns,
@@ -36,6 +41,17 @@ DEFAULT_RF = round(optimizer.data.saved_risk_free().rate * 100, 2)
 LINK_TITLE = "A note on this link"
 LIMIT_TITLE = "Too many assets"
 LIMIT_SENTENCE = "This app compares up to 30 assets at a time, so only the first 30 are used."
+REFUSED_TITLE = "Check the tickers"
+ONE_REFUSED = (
+    "1 entry was left out because it does not look like a ticker symbol such as AAPL or BTC-USD."
+)
+
+
+def several_refused(count: int) -> str:
+    return (
+        f"{count} entries were left out because they do not look like ticker symbols such as "
+        "AAPL or BTC-USD."
+    )
 
 
 def open_at(params: dict) -> AppTest:
@@ -51,8 +67,9 @@ def notices(at: AppTest, title: str) -> list[str]:
 
 
 def input_notices(at: AppTest) -> list[str]:
-    """The notices about a link or the asset limit (the data layer's own notes are not these)."""
-    return notices(at, LINK_TITLE) + notices(at, LIMIT_TITLE)
+    """The notices about a link, entries that are not tickers or the asset limit (the data
+    layer's own notes are not these)."""
+    return notices(at, LINK_TITLE) + notices(at, REFUSED_TITLE) + notices(at, LIMIT_TITLE)
 
 
 def link_sentence(*controls: str) -> str:
@@ -429,15 +446,225 @@ def test_the_link_notice_is_said_once():
     assert dict(at.query_params) == {}
 
 
-def test_a_script_tag_as_a_ticker_goes_to_the_data_layers_checks_and_is_escaped():
+# The assets: an entry is used, looked up and shown only if it looks like a ticker (review C1).
+
+
+def asked_of_yahoo() -> str:
+    """Everything the app tried to send to Yahoo in this test, as one text."""
+    return " ".join(str(argument) for _, argument in NETWORK_CALLS)
+
+
+def refused_notice(at: AppTest) -> str:
+    shown = notices(at, REFUSED_TITLE)
+    assert len(shown) == 1 and "po-notice--alert" in shown[0]
+    return shown[0]
+
+
+def saved_tickers() -> set[str]:
+    """Every ticker of the saved prices, the fixture and the frozen windows."""
+    root = HOME.parent.parent
+    files = [
+        root / "data" / "snapshots" / "preset_prices.csv",
+        root / "tests" / "resources" / "prices_fixture.csv",
+        root / "tests" / "resources" / "frozen_windows.csv",
+    ]
+    found = set()
+    for file in files:
+        rows = [row for row in file.read_text(encoding="utf-8").splitlines() if row[0] != "#"]
+        found |= set(rows[0].split(",")[1:])  # the header: the date column, then the tickers
+    return found
+
+
+TICKERS = [  # one of each kind of symbol Yahoo Finance uses
+    "AAPL",  # a stock
+    "F",
+    "SPY",  # an ETF
+    "BRK-B",  # a share class, both ways of writing it
+    "BRK.B",
+    "BAC-PL",  # a preferred share
+    "VFIAX",  # a fund
+    "BTC-USD",  # crypto
+    "1INCH-USD",
+    "PEPE24478-USD",
+    "VIRTUAL29420-USD",
+    "7203.T",  # other exchanges
+    "0700.HK",
+    "WALMEX.MX",
+    "BAJAJ-AUTO.NS",
+    "^GSPC",  # an index
+    "ES=F",  # a future
+    "EURUSD=X",  # a currency pair
+    "NOTATICKER",  # the form of one, whether or not it exists
+    # Known remainder: a word, or a word with digits, has the form of a ticker too. The check
+    # cannot tell these from one; the data layer then says it has no prices for them, by name.
+    "CALL-555-0100",
+    "A" * 20,
+]
+NOT_TICKERS = [
+    "555-0100",  # no letter
+    "12345",
+    "A" * 21,  # too long
+    "A" * 3000,
+    "^",
+    "^^GSPC",
+    "GSPC^",
+    "A^B",
+    "-A",
+    "A-",
+    ".A",
+    "A.",
+    "=X",
+    "A..B",
+    "A.-B",
+    "A--B",
+    "A&B",
+    "A/B",
+    "A:B",
+    "A_B",
+    "A+B",
+    "A'B",
+    'A"B',
+    "$AAPL",
+    "AAPL!",
+    "(AAPL)",
+    "#AAPL",
+    "@AAPL",
+    "A%20B",
+    "<B>X</B>",
+    SCRIPT,
+    "stra\u00dfe",  # a letter whose upper case is two
+    "\uff21\uff21\uff30\uff2c",  # full-width AAPL
+    "A\u200bB",  # a zero-width space
+    "\u0410\u0410PL",  # Cyrillic letters that look Latin
+    "A\u00b2",  # a superscript digit
+    "A\x00B",
+]
+
+
+def test_a_ticker_has_the_shape_of_a_yahoo_symbol():
+    run_app()
+    sidebar = sys.modules["components.sidebar"]
+
+    assert sidebar.TICKER_MAX == 20 and sidebar.TICKER_MARKS == ".-="
+    for ticker in [*TICKERS, *saved_tickers(), *DEFAULT_PRESET, *MANY]:
+        assert sidebar.looks_like_ticker(ticker), ticker
+        assert sidebar.looks_like_ticker(ticker.lower()), ticker  # typed in any case
+    assert len(saved_tickers()) >= 10
+    for entry in NOT_TICKERS:
+        assert not sidebar.looks_like_ticker(entry), repr(entry[:30])
+    assert not sidebar.looks_like_ticker("")
+    # The two halves agree: every entry is either a ticker or counted, never both.
+    given = [" ".join(TICKERS), ",".join(e for e in NOT_TICKERS if " " not in e and "," not in e)]
+    kept, refused = sidebar.clean_tickers(given), sidebar.not_tickers(given)
+    assert kept == TICKERS
+    assert refused == len({e for e in NOT_TICKERS if " " not in e and "," not in e})
+    assert sidebar.clean_tickers(["aapl,AAPL Aapl"]) == ["AAPL"]
+    assert sidebar.not_tickers(["a!b a!b A!B"]) == 2  # counted as written, each once
+
+
+@pytest.mark.parametrize("ticker", TICKERS[1:-1])
+def test_a_ticker_of_each_kind_in_an_address_goes_on_to_the_data_layer(ticker):
+    at = open_at({"assets": f"{ticker.lower()} AAPL"})
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == [ticker, "AAPL"]
+    assert at.query_params["assets"] == f"{ticker} AAPL"
+    assert notices(at, REFUSED_TITLE) == [] and notices(at, LINK_TITLE) == []
+    assert ticker in asked_of_yahoo()  # looked up like a typed one
+
+
+def test_the_words_of_a_message_that_are_not_tickers_reach_neither_yahoo_nor_the_page():
+    # The review's reproduction. Six of its words have a ticker's form and are handled as a
+    # typed ticker Yahoo does not know (the remainder the review was told of); the one that
+    # does not, the telephone number, is counted and goes nowhere.
+    at = open_at({"assets": "your account is locked, call 555-0100 now"})
+
+    assert not at.exception
+    kept = ["YOUR", "ACCOUNT", "IS", "LOCKED", "CALL", "NOW"]
+    assert at.multiselect(key="assets").value == kept
+    assert at.query_params["assets"] == " ".join(kept)
+    assert f"<p>{ONE_REFUSED}</p>" in refused_notice(at)
+    assert notices(at, LINK_TITLE) == []
+    for text in [asked_of_yahoo(), everything_shown(at), str(dict(at.query_params))]:
+        assert "555" not in text and "0100" not in text
+    assert at.session_state["assets"] == kept  # and the session keeps only the tickers
+
+    at.run()
+    assert notices(at, REFUSED_TITLE) == []  # said once
+
+
+def test_a_message_in_punctuation_or_another_script_is_refused_whole():
+    hostile = "call:555-0100! frozen_account <b>locked</b> a/b x&y (urgent) $$$ "
+    hostile += "\u0431\u0430\u043d\u043a"  # a word in Cyrillic
+    at = open_at({"assets": hostile})
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == []
+    assert "Pick at least one asset" in page_text(at)
+    assert f"<p>{several_refused(8)}</p>" in refused_notice(at)
+    assert dict(at.query_params) == {"assets": ""}
+    assert NETWORK_CALLS == []
+    sent = everything_shown(at).lower()
+    for word in ["555", "frozen", "locked", "x&amp;y", "urgent", "$$$", "\u0431\u0430"]:
+        assert word not in sent, word
+    assert at.session_state["assets"] == []
+
+
+def test_a_word_of_three_thousand_characters_is_refused_before_any_lookup():
+    long = "A" * 3000
+    at = open_at({"assets": f"AAPL {long} MSFT"})
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == ["AAPL", "MSFT"]
+    assert at.query_params["assets"] == "AAPL MSFT"
+    assert f"<p>{ONE_REFUSED}</p>" in refused_notice(at)
+    assert len(method_columns(at)) == 5  # the two tickers are used as usual
+    for text in [asked_of_yahoo(), everything_shown(at), str(at.session_state["assets"])]:
+        assert "AAAAA" not in text
+
+
+def test_a_script_tag_as_a_ticker_is_refused_and_never_shown():
     at = open_at({"assets": SCRIPT})
 
     assert not at.exception
-    assert at.multiselect(key="assets").value == ["<SCRIPT>ALERT(1)</SCRIPT>"]
-    assert notices(at, LINK_TITLE) == []  # a ticker is the data layer's to judge
-    assert "None of these tickers could be used" in page_text(at)
-    assert "&lt;SCRIPT&gt;ALERT(1)&lt;/SCRIPT&gt; removed" in page_text(at)
-    assert "<script" not in everything_shown(at).lower()
+    assert at.multiselect(key="assets").value == []
+    assert notices(at, LINK_TITLE) == [] and f"<p>{ONE_REFUSED}</p>" in refused_notice(at)
+    assert "Pick at least one asset" in page_text(at) and NETWORK_CALLS == []
+    sent = everything_shown(at).lower()
+    assert "<script" not in sent and "&lt;script" not in sent and "alert(1)" not in sent
+
+
+def test_typed_entries_that_are_not_tickers_are_refused_like_a_links():
+    at = run_app()
+
+    at.multiselect(key="assets").set_value(["aapl", "call:555-0100!", "msft <b>x</b>"]).run()
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == ["AAPL", "MSFT"]
+    assert at.query_params["assets"] == "AAPL MSFT"
+    assert f"<p>{several_refused(2)}</p>" in refused_notice(at)
+    assert len(method_columns(at)) == 5
+    for text in [asked_of_yahoo(), everything_shown(at)]:
+        assert "555" not in text and "<b>x" not in text.lower() and "&lt;b" not in text.lower()
+
+    at.run()
+    assert notices(at, REFUSED_TITLE) == []  # said once
+    # The same entries in a link give the same selection and the same notice.
+    theirs = open_at({"assets": "aapl call:555-0100! msft <b>x</b>"})
+    assert at.multiselect(key="assets").value == theirs.multiselect(key="assets").value
+    assert f"<p>{several_refused(2)}</p>" in refused_notice(theirs)
+
+
+def test_refused_entries_do_not_count_towards_the_limit_and_both_notices_can_show():
+    at = open_at({"assets": " ".join(["a!b", *MANY[:30], "c?d"])})
+    assert at.multiselect(key="assets").value == MANY[:30]
+    assert f"<p>{several_refused(2)}</p>" in refused_notice(at)
+    assert notices(at, LIMIT_TITLE) == []  # thirty tickers: within the limit
+
+    over = open_at({"assets": " ".join(["a!b", *MANY[:31]])})
+    assert over.multiselect(key="assets").value == MANY[:30]
+    assert f"<p>{ONE_REFUSED}</p>" in refused_notice(over)
+    assert len(notices(over, LIMIT_TITLE)) == 1
 
 
 # The asset limit, for an address and for typed input alike.
@@ -542,7 +769,24 @@ def layers(at: AppTest) -> dict[str, tuple[bool, bool]]:
 
 OFF = {"cloud": (False, False), "line": (False, False), "target": (False, False)}
 HELD = (True, True)  # the line beside a mix with cash: on, and not the visitor's to untick
-EXAMPLE_DEFAULT, EXAMPLE_TOP = 12.3, 16.7  # the example's target slider: where it opens, its end
+
+
+def example_slider() -> tuple[float, float]:
+    """Where the example's target slider opens and where it ends, in percent: the first step
+    with a fully invested portfolio and the last step inside the package's range. Worked out
+    here from the package and the saved prices, never typed: the saved data is refreshed
+    every month, and only tests/test_example_figures.py pins its figures. The prices are read
+    as the app reads them for the example, from the saved file alone: this runs when the
+    tests are collected, before the fixture that keeps Yahoo out is in place."""
+    saved = optimizer.data.saved_prices(list(DEFAULT_PRESET), 5).prices
+    inputs = build_inputs(saved, DEFAULT_RF / 100, DEFAULTS["cap"] / 100)
+    limits = target_risk_range(efficient_frontier(inputs, run_all(inputs)))
+    top = math.floor(round(limits.highest * 1000, 9)) / 10
+    return min(math.ceil(round(limits.fully_invested_from * 1000, 9)) / 10, top), top
+
+
+EXAMPLE_DEFAULT, EXAMPLE_TOP = example_slider()
+ABOVE_THE_TOP = f"{EXAMPLE_TOP + 0.1:.1f}"  # one step past the slider's end
 
 
 def target(at: AppTest) -> float | None:
@@ -596,7 +840,12 @@ def test_a_click_on_a_tab_writes_it_and_the_first_tab_takes_it_out():
         ({"target": "13.0"}, {"target": (True, False), "line": HELD}, 13.0, None),
         ({"target": "13"}, {"target": (True, False), "line": HELD}, 13.0, {"target": "13.0"}),
         ({"target": "0"}, {"target": (True, False), "line": HELD}, 0.0, {"target": "0.0"}),
-        ({"target": "16.7"}, {"target": (True, False), "line": HELD}, EXAMPLE_TOP, None),
+        (
+            {"target": f"{EXAMPLE_TOP:.1f}"},
+            {"target": (True, False), "line": HELD},
+            EXAMPLE_TOP,
+            None,
+        ),
         (
             {"cloud": "1", "line": "1", "target": "15.2"},
             {"cloud": (True, False), "line": HELD, "target": (True, False)},
@@ -640,7 +889,8 @@ def test_each_layer_writes_its_parameter_and_unticking_takes_it_out():
     at.slider(key="target").set_value(9.0).run()
     assert dict(at.query_params) == {"target": "9.0"}  # always one decimal
     at.slider(key="target").set_value(EXAMPLE_DEFAULT).run()
-    assert dict(at.query_params) == {"target": "12.3"}  # moved there: the visitor's now
+    # Moved there: the visitor's now.
+    assert dict(at.query_params) == {"target": f"{EXAMPLE_DEFAULT:.1f}"}
     at.checkbox(key="layer-target").uncheck().run()
     assert dict(at.query_params) == {} and not at.exception
 
@@ -713,10 +963,13 @@ def test_an_unusable_tab_layer_or_target_falls_back_with_the_notice(params, name
     assert notices(at, LINK_TITLE) == []  # said once
 
 
-@pytest.mark.parametrize("asked", ["16.8", "99", "99.9", "1000"])
+@pytest.mark.parametrize(
+    "asked", [ABOVE_THE_TOP, "99", "99.9", "1000"], ids=["one step above", "99", "99.9", "1000"]
+)
 def test_a_target_outside_this_selections_range_goes_back_to_the_default_with_the_notice(asked):
     # Only known once the prices are loaded and the frontier is computed: the example's slider
-    # ends at 16.7%.
+    # ends at EXAMPLE_TOP.
+    assert float(asked) > EXAMPLE_TOP
     at = open_at({"target": asked})
 
     assert not at.exception and not at.warning
@@ -1042,6 +1295,12 @@ def test_parse_reports_names_and_never_raises():
     assert address().parse({}) == ({}, [])
     assert address().parse({"assets": ""}) == ({"assets": []}, [])
     assert address().parse({"assets": " ".join(MANY)})[0]["assets"] == MANY  # the limit is put
+    # Only what looks like a ticker comes out of the parser, whatever goes in.
+    looks_like_ticker = sys.modules["components.sidebar"].looks_like_ticker
+    for raw in [*hostile, *NOT_TICKERS, " ".join(NOT_TICKERS), "aapl " + SCRIPT + " msft"]:
+        found, unusable = address().parse({"assets": raw})
+        assert unusable == [] and all(looks_like_ticker(t) for t in found["assets"])
+    assert address().parse({"assets": "aapl " + SCRIPT + " msft"})[0]["assets"] == ["AAPL", "MSFT"]
 
 
 def test_every_value_of_the_two_sliders_round_trips_exactly():
@@ -1063,6 +1322,41 @@ def test_every_value_of_the_two_sliders_round_trips_exactly():
     for bad in ["4", "101", "30.5", "3e1", "0x1E", "", "thirty"]:
         with pytest.raises(ValueError):
             params["cap"].parse(bad)
+
+
+LONG_NUMBERS = {  # review C2: each was read as the step beside it, 28 digits in
+    "cap": ["29." + "9" * 35, "30." + "0" * 35 + "1", "0" * 30 + "30", "30." + "0" * 30],
+    "rf": ["4.15" + "0" * 32 + "1", "4.1" + "9" * 35, "0" * 30 + "4.15", "4.150000000000"],
+    "target": ["12.2" + "9" * 34, "12.3" + "0" * 33 + "1", "0" * 30 + "12.3", "12.3000000000"],
+}
+
+
+@pytest.mark.parametrize("name", list(LONG_NUMBERS))
+def test_a_number_too_long_to_be_a_slider_value_is_refused_not_rounded(name):
+    run_app()
+    param = {p.name: p for p in address().PARAMS}[name]
+
+    assert address().NUMBER_MAX == 12
+    for raw in LONG_NUMBERS[name]:
+        assert len(raw) > address().NUMBER_MAX
+        with pytest.raises(ValueError):
+            param.parse(raw)
+        assert address().parse({name: raw}) == ({}, [name])
+    # Every form a control writes, and the same with spare zeros, is far inside the length.
+    for raw in ["30", "030", "4.15", "04.150", "10", "12.3", "012.30", "1000", "1000.0"]:
+        assert len(raw) <= address().NUMBER_MAX // 2
+    assert param.parse({"cap": "030", "rf": "04.150", "target": "012.30"}[name]) in (30, 4.15, 123)
+
+
+def test_a_long_number_in_an_address_gets_the_notice_and_the_default():
+    at = open_at({"cap": "29." + "9" * 35, "rf": "4.15" + "0" * 32 + "1"})
+
+    assert not at.exception
+    shown = notices(at, LINK_TITLE)
+    assert len(shown) == 1
+    names = ["the risk-free rate", "the max weight per asset"]
+    assert f"<p>{escape(link_sentence(*names))}</p>" in shown[0]
+    assert controls(at) == DEFAULTS and dict(at.query_params) == {}
 
 
 def test_every_period_estimator_and_method_has_a_code_that_round_trips():
@@ -1132,7 +1426,13 @@ def test_the_notice_sentences_are_plain_single_sentences():
         labels.link_dropped(["rf"]),
         labels.link_dropped(["rf", "cap"]),
         LIMIT_SENTENCE,
+        labels.assets_refused(1),
+        labels.assets_refused(2),
     ]:
         assert one_sentence(sentence)
+        assert "\u2014" not in sentence
+    assert labels.ASSETS_REFUSED_TITLE == REFUSED_TITLE
+    assert labels.assets_refused(1) == ONE_REFUSED
+    assert labels.assets_refused(7) == several_refused(7)
     # Every parameter that can be unusable has a name for the notice (assets never are).
     assert set(labels.LINK_CONTROLS) == {p.name for p in address().PARAMS} - {"assets"}

@@ -1,6 +1,6 @@
 # On-screen wording added in Part 7c
 
-The source is `app/labels.py`; this page copies it for the owner's review, and a test (`tests/test_app_tabs.py`) fails if a line in the tables below is not in that file word for word. "Maximum Sharpe" is the package's name for the method. `{names}` and `{sign}` are filled in by the app (for example "Risk parity and Inverse volatility" and "×2").
+The source is `app/labels.py`; this page copies it for the owner's review, and a test (`tests/test_app_tabs.py`) fails if a line in the tables below is not in that file word for word. "Maximum Sharpe" is the package's name for the method. `{names}`, `{sign}`, `{limit}` and `{count}` are filled in by the app (for example "Risk parity and Inverse volatility" and "×2").
 
 ## Comparison tab: the layers beside the chart
 
@@ -23,11 +23,13 @@ The source is `app/labels.py`; this page copies it for the owner's review, and a
 | Text | Where it appears |
 |---|---|
 | Choose a volatility | Checkbox above the chart; ticking it shows the slider |
-| Adds a slider: pick a level of volatility and see the portfolio that had the highest average return at that level over the period you chose. | Info bubble beside the "Choose a volatility" checkbox |
+| Adds a slider: pick a level of volatility and see which portfolio had the highest average return at that level over the period you chose, with cash and without. | Info bubble beside the "Choose a volatility" checkbox |
 | The capital market line stays on here: the mix with cash sits on it. | Under the checkboxes while the slider is shown and Maximum Sharpe has a result (the line's checkbox is then ticked and greyed) |
 | Target volatility | Label of the slider |
 | How much the portfolio's value swings in a year. The result is worked out when you let go of the slider. | The "?" help of the slider |
-| Each marker is the portfolio that had the highest average return at this volatility over the period you chose. | Above the result cards, under the chart |
+| Each marker had the highest average return at this volatility over the period you chose: the mix with cash among all portfolios, the fully invested one among those that hold no cash. | Above the result cards, under the chart, when there are two cards |
+| The marker is the portfolio that had the highest average return at this volatility over the period you chose. | Above the single card when it is the mix with cash (the target is below the volatility of Minimum variance) |
+| The marker is the fully invested portfolio that had the highest average return at this volatility over the period you chose. | Above the single card when it is the fully invested portfolio (the target is at or above the volatility of Maximum Sharpe, or Maximum Sharpe has no result) |
 | Mix with cash | Legend entry, card title and hover title of the filled diamond |
 | Fully invested | Legend entry, card title and hover title of the open diamond |
 | In cash | Figure label in each result card and in the diamonds' hover boxes |
@@ -35,12 +37,16 @@ The source is `app/labels.py`; this page copies it for the owner's review, and a
 | Below the volatility of Maximum Sharpe, the mix with cash is that portfolio plus cash at the risk-free rate, as the capital market line shows; the max weight per asset applies to the invested part. | Under the result cards whenever Maximum Sharpe has a result |
 | At this volatility, holding cash would not have raised the average return, so the only answer is fully invested. | Under the single card when the target is at or above the volatility of Maximum Sharpe |
 | No fully invested mix of these assets was this calm, so the only answer holds cash. | Under the single card when the target is below the volatility of Minimum variance |
+| No fully invested mix of these assets was this calm, so the only answer holds cash, though too little to show in the figure above. | The same place, when the card prints "In cash 0.0%": the mix holds cash, but less than the figure's one decimal can show (for example the slider's top step on a frontier of one point) |
 | Maximum Sharpe has no result here, so there is no mix with cash to show. | Under the single card when Maximum Sharpe has no result |
 | Only one level of volatility is possible here, so there is nothing to choose. | In place of the slider when Maximum Sharpe has no result and the frontier is a single point |
 | This target could not be worked out | Title of the notice when the calculation for a target fails |
 | That volatility is outside what these assets can reach. Pick one inside the slider's range. | Body of that notice for a target outside the range (the slider's limits should prevent it) |
 
-Also shown, in the calculation package's own words (not in `app/labels.py`): the reason under the chart when "Capital market line" is ticked and there is no line to draw, and the body of the notice when a target takes too long ("This took too long for these assets. Try a different target or fewer assets.").
+Also shown, in the calculation package's own words (not in `app/labels.py`; the same test checks both quotations against the package):
+
+- Under the chart when "Capital market line" is ticked and there is no line to draw: the reason Maximum Sharpe has no result, the same sentence as under the comparison table (for example the one that says no portfolio within the cap averaged more than the risk-free rate). If Maximum Sharpe is missing without a reason of its own, the line's own sentence is shown: "Maximum Sharpe has no result, so there is no capital market line to draw."
+- Body of the notice when a target takes too long: "This took too long for these assets. Try a different target or fewer assets."
 
 ## Comparison tab: the chart's text alternative
 
@@ -69,6 +75,8 @@ The tab's body is `docs/methodology.md`; only the tab's own words are listed her
 
 The selection is kept in the page address, with the open tab, the two chart layers and the chosen volatility, so it can be shared by link. A value in a link that cannot be used falls back to the default, with one notice above the results that names the controls and never repeats the value. `{names}` is filled in from the control names below (for example "the period and the risk-free rate") and `{limit}` with the most assets the app takes (30). Each notice is shown once: it is gone at the visitor's next action.
 
+Assets, typed or in a link, are used only if they look like a ticker symbol: at most 20 plain characters, letters and digits (at least one letter) that may be joined by a single ".", "-" or "=", with "^" allowed in front. Anything else is left out before any lookup and is never repeated on the page: one notice gives the number of entries left out, `{count}`.
+
 | Text | Where it appears |
 |---|---|
 | A note on this link | Title of the notice when a link holds a value that cannot be used |
@@ -87,3 +95,6 @@ The selection is kept in the page address, with the open tab, the two chart laye
 | the open tab | In `{names}`: an unknown tab |
 | Too many assets | Title of the notice when more assets are given than the limit, typed or in a link |
 | This app compares up to {limit} assets at a time, so only the first {limit} are used. | Body of that notice |
+| Check the tickers | Title of the notice when entries that do not look like a ticker symbol were left out, typed or in a link |
+| 1 entry was left out because it does not look like a ticker symbol such as AAPL or BTC-USD. | Body of that notice for one entry |
+| {count} entries were left out because they do not look like ticker symbols such as AAPL or BTC-USD. | Body of that notice for two or more entries |

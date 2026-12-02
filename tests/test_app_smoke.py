@@ -322,17 +322,22 @@ def test_a_failed_method_shows_its_reason_and_the_others_their_numbers(monkeypat
     assert "<b>not bold</b>" not in text
 
 
-def test_a_ticker_with_html_is_escaped():
+def test_a_typed_entry_with_html_is_refused_and_never_shown():
     at = run_app()
 
     at.multiselect(key="assets").set_value(["<img src=x onerror=alert(1)>"]).run()
 
     assert not at.exception
+    # Typed entries are split on spaces, as an address's are: three entries. The middle one
+    # has the form of a ticker (like ES=F) and goes on to the data layer; the two with markup
+    # are left out and never shown, escaped or not.
+    assert at.multiselect(key="assets").value == ["SRC=X"]
+    assert "<img" not in str(NETWORK_CALLS).lower() and "alert" not in str(NETWORK_CALLS).lower()
     text = page_text(at)
-    # Typed tickers are split on spaces, as an address's are: three tickers, each escaped.
-    assert at.multiselect(key="assets").value == ["<IMG", "SRC=X", "ONERROR=ALERT(1)>"]
-    assert "&lt;IMG " in text and "ONERROR=ALERT(1)&gt; " in text
-    assert "<IMG" not in text and "ALERT(1)>" not in text
+    assert "None of these tickers could be used" in text and "SRC=X removed" in text
+    assert "2 entries were left out because they do not look like ticker symbols" in text
+    for part in ["<img", "&lt;img", "onerror", "alert(1)"]:
+        assert part not in text.lower(), part
 
 
 def test_all_rejected_tickers_show_the_empty_state_and_their_notes(monkeypatch):
@@ -1102,7 +1107,10 @@ def test_an_empty_selection_arriving_in_state_goes_back_to_all_five():
 FOOTER_SENTENCE = (
     "Figures ignore fees, taxes and trading costs, include only assets that still trade today "
     "(survivorship bias), and rest on simplified model assumptions described in the "
-    '<a href="{address}" target="_self">methodology</a>.'
+    "{link}methodology</a>."
+)
+METHODOLOGY_ON_GITHUB = (
+    "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
 )
 
 
@@ -1117,11 +1125,17 @@ def check_frame(at: AppTest) -> None:
     assert educational_before(at, "po-footer")
     assert "po-footer" in at.main.markdown[-1].value
     text = footer(at)
-    # The link opens the Methodology tab at Limitations; the selection it carries with it
-    # depends on the state (tests/test_app_links.py).
-    address = re.search(r'described in the <a href="(\?[^"]*tab=methodology#limitations)"', text)
-    assert address is not None
-    sentence = FOOTER_SENTENCE.format(address=address.group(1))
+    if len(at.tabs):
+        # The link opens the Methodology tab at Limitations in this browser tab; the selection
+        # it carries with it depends on the state (tests/test_app_links.py).
+        found = re.search(r'described in the <a href="(\?[^"]*tab=methodology#limitations)"', text)
+        assert found is not None
+        link = f'<a href="{found.group(1)}" target="_self">'
+    else:
+        # No tabs in this run, so no Methodology tab to open: the public document, which holds
+        # the full disclosures, in a new browser tab.
+        link = f'<a href="{METHODOLOGY_ON_GITHUB}" target="_blank" rel="noopener">'
+    sentence = FOOTER_SENTENCE.format(link=link)
     assert sentence in text
     # After the earlier disclosures, before the data source.
     assert text.index("guarantee future results.") < text.index(sentence)

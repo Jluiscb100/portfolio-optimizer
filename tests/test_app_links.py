@@ -18,8 +18,10 @@ import pytest
 import streamlit
 from streamlit.testing.v1 import AppTest
 
+import optimizer.frontier
 import optimizer.metrics
 from optimizer.data import DEFAULT_PRESET
+from optimizer.methods import OptimizationError
 from test_app_address import (
     HELD,
     LINK_TITLE,
@@ -86,20 +88,18 @@ def anchors() -> dict[str, str]:
     }
 
 
-def check_links(at: AppTest, results: bool = True) -> dict[str, str]:
-    """Every link on the page opens in the same browser tab on the selection the address
-    holds, with the Methodology tab open, at its own heading. Returns the parameters."""
+def check_links(at: AppTest) -> dict[str, str]:
+    """Every link on a page with results opens in the same browser tab on the selection the
+    address holds, with the Methodology tab open, at its own heading. Returns the parameters."""
     expected = dict(at.query_params) | {"tab": "methodology"}
     wanted = anchors()
+    assert len(at.tabs) > 0
     params, fragment = parts(href(footer_tag(at)))
     assert footer_tag(at).endswith(' target="_self">') and "rel=" not in footer_tag(at)
     assert (params, fragment) == (expected, wanted["footer"])
 
     tags = learn_more_tags(at)
     assert page_text(at).count("Learn more") == len(tags)
-    if not results:
-        assert tags == []  # nothing that carries a bubble is drawn
-        return params
     found = sorted(parts(href(tag))[1] for tag in tags)
     assert found == sorted(a for owner, a in wanted.items() if owner != "footer")
     assert len(tags) == 7 + 5 + 3 + 1  # metrics, methods, layers, the highlight note
@@ -287,7 +287,11 @@ def test_use_the_latest_prices_is_the_one_thing_a_link_does_not_carry():
     assert "the example's saved prices" in page_text(landed)
 
 
-# The states without results: the footer still shows, and its link still carries the selection.
+# The states without results: no tabs are drawn, so the footer's link cannot open the
+# Methodology tab. It opens the public document instead, in a new browser tab, so the full
+# disclosures can be reached from every state (reviews I1 and B6).
+
+PUBLIC_DOCUMENT = f'<a href="{GITHUB}" target="_blank" rel="noopener">'
 
 
 def too_low_a_cap(at):
@@ -307,70 +311,103 @@ def too_few_prices(at):
 
 
 def unusable(at):
-    return at.multiselect(key="assets").set_value(['x&y"<b>', "NOTATICKER"]).run()
+    return at.multiselect(key="assets").set_value(["NOTATICKER"]).run()
 
 
-@pytest.mark.parametrize(
-    ("state", "expected"),
-    [
-        (too_low_a_cap, {"cap": "5"}),
-        (no_assets, {"assets": ""}),
-        (wrong_dates, {"period": "dates", "from": str(SAVED), "to": str(SAVED)}),
-        (
-            too_few_prices,
-            {"period": "dates", "from": str(SAVED - timedelta(days=30)), "to": str(SAVED)},
-        ),
-        (unusable, {"assets": 'X&Y"<B> NOTATICKER'}),
-    ],
-    ids=["cap warning", "empty selection", "wrong dates", "input error", "unusable"],
-)
-def test_without_results_the_footer_link_still_carries_the_selection(state, expected):
+def not_tickers(at):
+    return at.multiselect(key="assets").set_value(['x&y"<b>', "call:now!"]).run()
+
+
+WITHOUT_TABS = {
+    "cap warning": (too_low_a_cap, {"cap": "5"}),
+    "empty selection": (no_assets, {"assets": ""}),
+    "wrong dates": (wrong_dates, {"period": "dates", "from": str(SAVED), "to": str(SAVED)}),
+    "input error": (
+        too_few_prices,
+        {"period": "dates", "from": str(SAVED - timedelta(days=30)), "to": str(SAVED)},
+    ),
+    "unusable": (unusable, {"assets": "NOTATICKER"}),
+    "not tickers": (not_tickers, {"assets": ""}),
+}
+
+
+@pytest.mark.parametrize("name", list(WITHOUT_TABS))
+def test_without_the_tabs_the_footer_link_opens_the_public_document_in_a_new_tab(name):
+    state, written = WITHOUT_TABS[name]
     at = tick(run_app(), "cloud", "target")
     at.slider(key="target").set_value(13.0).run()
-    carried = expected | {"cloud": "1", "target": "13.0", "tab": "methodology"}
+    mine = {"cloud": "1", "target": "13.0"}
+    assert check_links(at) == mine | {"tab": "methodology"}  # with the tabs: this browser tab
 
     at = state(at)
 
     assert not at.exception and len(at.tabs) == 0 and method_columns(at) == []
-    assert check_links(at, results=False) == carried
-    written = re.search(r'href="([^"]*)"', footer_tag(at)).group(1)
-    assert not set(written) & set('<> "') and "&amp;" in written  # an address, escaped as one
+    assert footer_tag(at) == PUBLIC_DOCUMENT
+    assert footer(at).count("<a ") == 2 and "_self" not in footer(at)  # and the owner's site
+    assert "tab=methodology" not in page_text(at) and learn_more_tags(at) == []
+    assert dict(at.query_params) == written | mine  # the selection stays in the address
 
-    # Following it gives the same state on the same selection, the tab kept for when the
-    # results are back. Dates out of order are the exception: a link's are not taken.
-    landed = open_at(parts(href(footer_tag(at)))[0])
+    # The same state opened by its address, as a shared link or a reload gives it. Dates out
+    # of order are the exception: a link's are not taken, so that page has results.
+    landed = open_at(dict(at.query_params))
     assert not landed.exception
-    if state is wrong_dates:
-        assert len(notices(landed, LINK_TITLE)) == 1
-        assert opening_index(landed) == 2 and controls(landed)["period"] == "Exact dates"
+    if name == "wrong dates":
+        assert len(notices(landed, LINK_TITLE)) == 1 and len(landed.tabs) > 0
         return
-    assert len(landed.tabs) == 0 and input_notices(landed) == []
-    assert dict(landed.query_params) == carried
-    assert check_links(landed, results=False) == carried
+    assert len(landed.tabs) == 0 and footer_tag(landed) == PUBLIC_DOCUMENT
 
 
-def test_results_come_back_on_the_methodology_tab_after_a_link_from_a_state_without_them():
-    at = too_low_a_cap(run_app())
-    landed = open_at(parts(href(footer_tag(at)))[0])
-    assert len(landed.tabs) == 0
+@pytest.mark.parametrize("name", list(WITHOUT_TABS))
+def test_the_footer_link_opens_the_tab_again_once_the_tabs_are_back(name):
+    state, _ = WITHOUT_TABS[name]
+    at = state(run_app())
+    assert len(at.tabs) == 0 and footer_tag(at) == PUBLIC_DOCUMENT
 
-    landed.slider(key="max_weight").set_value(30).run()
+    at.multiselect(key="assets").set_value(THREE).run()
+    at.button_group[0].set_value("3 years").run()
+    at.slider(key="max_weight").set_value(40).run()
 
-    assert opening_index(landed) == 2 and len(method_columns(landed)) == 5
-    assert check_links(landed) == {"cap": "30", "tab": "methodology"}
+    assert not at.exception and len(at.tabs) > 0
+    params = check_links(at)
+    assert params == {"assets": "AAPL MSFT KO", "period": "3y", "cap": "40", "tab": "methodology"}
 
 
-def test_after_an_unexpected_error_the_footer_link_opens_the_example(monkeypatch):
+def test_an_address_with_the_methodology_tab_on_a_state_without_tabs_opens_the_document():
+    # What the footer's link used to be in these states: it reloaded a page with no tabs.
+    at = open_at({"cap": "5", "tab": "methodology"})
+    assert len(at.tabs) == 0 and footer_tag(at) == PUBLIC_DOCUMENT
+
+    at.slider(key="max_weight").set_value(30).run()
+
+    assert opening_index(at) == 2 and len(method_columns(at)) == 5
+    assert check_links(at) == {"cap": "30", "tab": "methodology"}
+
+
+def test_after_an_unexpected_error_the_footer_link_opens_the_public_document(monkeypatch):
     def broken(*args, **kwargs):
         raise RuntimeError("an unexpected failure")
 
     monkeypatch.setattr(optimizer.metrics, "historical_var_cvar", broken)
     at = open_at({"rf": "2.5"})
 
-    assert len(at.exception) == 1
-    # The same selection would only fail again: the link is the tab on the ready-made example.
-    assert footer_tag(at) == '<a href="?tab=methodology#limitations" target="_self">'
+    assert len(at.exception) == 1 and len(at.tabs) == 0
+    # The run stopped before the tabs: the full disclosures are still one click away.
+    assert footer_tag(at) == PUBLIC_DOCUMENT
     assert learn_more_tags(at) == []
+
+
+def test_the_footer_goes_by_whether_the_tabs_were_drawn_not_by_what_they_show(monkeypatch):
+    # A chart that cannot be drawn is not a state without tabs: the Methodology tab is there,
+    # so the link opens it in this browser tab.
+    def fail(inputs, run, n_points=11):
+        raise OptimizationError("Plain reason.")
+
+    monkeypatch.setattr(optimizer.frontier, "efficient_frontier", fail)
+    at = open_at({"rf": "2.5"})
+
+    assert not at.exception and len(at.tabs) > 0
+    assert "The chart could not be drawn" in page_text(at)
+    assert footer_tag(at) == '<a href="?rf=2.5&amp;tab=methodology#limitations" target="_self">'
 
 
 # The switch.
@@ -402,7 +439,38 @@ def test_the_link_builder_gives_one_address_per_section():
     assert found["limitations"] == "?assets=BRK-B+%5EGSPC+A%26B&rf=2.5&tab=methodology#limitations"
     params, fragment = parts(found["limitations"])
     assert params == {"assets": "BRK-B ^GSPC A&B", "rf": "2.5", "tab": "methodology"}
-    assert address.parse(params)[0]["assets"] == ["BRK-B", "^GSPC", "A&B"]
+    # Read back, only what looks like a ticker is taken (the builder itself is given the
+    # selection on screen, which never holds anything else).
+    assert address.parse(params)[0]["assets"] == ["BRK-B", "^GSPC"]
+
+
+def test_an_address_is_escaped_where_it_is_written_into_a_link():
+    # Review G2. Today nothing a visitor controls reaches a link unencoded (the builder
+    # percent-encodes the query); the escaping is the second lock, and this holds it.
+    at = run_app()
+    page, address = sys.modules["components.page"], sys.modules["components.address"]
+    hostile = "?x=\"><b onmouseover=alert(1)>&y='#z"
+
+    written = page.learn_more(hostile)
+    assert written == (
+        ' <a class="po-learn" href="?x=&quot;&gt;&lt;b onmouseover=alert(1)&gt;&amp;y=&#x27;#z"'
+        ' target="_self">Learn more</a>'
+    )
+    assert written.count("<") == 2 and written.count('"') == 6  # one tag, three attributes
+    assert page.learn_more(None) == "" and page.learn_more("") == ""
+
+    # On the page: every link the app draws from an address, the footer's too.
+    sections = sys.modules["labels"].METHODOLOGY_SECTIONS
+    address.methodology_links = lambda *given: dict.fromkeys(sections, hostile)
+    at.run()
+
+    assert not at.exception
+    tags = [*learn_more_tags(at), footer_tag(at)]
+    assert len(tags) == 7 + 5 + 3 + 1 + 1
+    for tag in tags:
+        assert 'href="?x=&quot;&gt;&lt;b onmouseover=alert(1)&gt;&amp;y=&#x27;#z"' in tag
+        assert href(tag) == hostile
+    assert "<b onmouseover" not in page_text(at)
 
 
 # The page's one script.

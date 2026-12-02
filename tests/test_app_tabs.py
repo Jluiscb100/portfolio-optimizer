@@ -1008,6 +1008,15 @@ def target_notes(at: AppTest) -> list[str]:
     return re.findall(r'<p class="po-target__note">([^<]+)</p>', found[0]) if found else []
 
 
+def target_intro(at: AppTest) -> str:
+    """The sentence above the result cards."""
+    found = [v for v in tab_text(at, 0) if 'class="po-target"' in v]
+    return unescape(re.search(r'<p class="po-target__intro">([^<]+)</p>', found[0]).group(1))
+
+
+BOTH = ("with_cash", "fully_invested")
+
+
 def expected_card(target, row: str) -> dict:
     point = target.points.loc[row]
     top = target.weights.loc[row].nlargest(3)
@@ -1228,7 +1237,7 @@ def test_the_target_result_is_the_packages_rows_on_the_chart_and_in_the_cards(pe
         "Fully invested": expected_card(target, "fully_invested"),
     }
     assert target_notes(at) == [labels.TARGET_MODEL]
-    assert labels.TARGET_INTRO in "".join(tab_text(at, 0))
+    assert target_intro(at) == labels.TARGET_INTRO[BOTH]
     assert legend(at, 0)[-3:] == ["Capital market line", "Mix with cash", "Fully invested"]
     # A faint upright guide at the chosen volatility.
     (guide,) = figure["layout"]["shapes"]
@@ -1265,6 +1274,7 @@ def test_a_target_below_minimum_variance_has_only_the_mix_with_cash():
     assert list(traces(chart(at, "frontier"), "target")) == ["with_cash"]
     assert cards(at) == {"Mix with cash": expected_card(target, "with_cash")}
     assert target_notes(at) == [labels.TARGET_BELOW_FRONTIER, labels.TARGET_MODEL]
+    assert target_intro(at) == labels.TARGET_INTRO[("with_cash",)]
     assert "Fully invested" not in legend(at, 0)
 
     at.slider(key="target").set_value(0.0).run()  # the far end: everything in cash
@@ -1293,7 +1303,40 @@ def test_a_target_above_maximum_sharpe_is_one_answer_fully_invested():
     assert cards(at) == {"Fully invested": expected_card(target, "fully_invested")}
     assert cards(at)["Fully invested"]["figures"]["In cash"] == "0.0%"
     assert target_notes(at) == [labels.TARGET_SAME, labels.TARGET_MODEL]
+    assert target_intro(at) == labels.TARGET_INTRO[("fully_invested",)]
     assert legend(at, 0)[-2:] == ["Capital market line", "Fully invested"]
+
+
+def test_the_sentence_above_the_cards_is_true_of_every_marker_shown():
+    # Review J1. With two markers at one volatility, both cannot be "the portfolio that had the
+    # highest average return": each is the highest of its kind, and the sentence says which.
+    at = tick(run_app(), "target")
+    labels = sys.modules["labels"]
+    inputs, run, frontier = package_frontier(at)
+    value = at.slider(key="target").value
+    points = target_risk_portfolio(inputs, run, frontier, round(value * 10) / 1000).points
+
+    assert set(labels.TARGET_INTRO) == {("with_cash",), ("fully_invested",), BOTH}
+    assert list(points.index) == list(BOTH)
+    # The case the old sentence got wrong: same volatility, the mix with cash ahead.
+    assert (
+        points.loc["with_cash", "expected_return"] > points.loc["fully_invested", "expected_return"]
+    )
+    both = labels.TARGET_INTRO[BOTH]
+    assert target_intro(at) == both and both.startswith("Each marker had the highest")
+    assert "the mix with cash among all portfolios" in both
+    assert "the fully invested one among those that hold no cash" in both
+    # With one marker the sentence speaks of one, and names the kind when it is the highest
+    # only among fully invested portfolios (no mix with cash to compare with).
+    for rows in [("with_cash",), ("fully_invested",)]:
+        assert labels.TARGET_INTRO[rows].startswith("The marker is the ")
+        assert "Each" not in labels.TARGET_INTRO[rows]
+    assert "the fully invested portfolio" in labels.TARGET_INTRO[("fully_invested",)]
+    for sentence in labels.TARGET_INTRO.values():  # hindsight, in the owner's words
+        assert "had the highest average return" in sentence
+        assert "over the period you chose" in sentence
+    assert "with cash and without" in labels.LAYER_TARGET_HELP
+    assert "the portfolio that had the highest" not in labels.LAYER_TARGET_HELP
 
 
 def test_without_maximum_sharpe_the_slider_covers_the_fully_invested_range_only(monkeypatch):
@@ -1314,6 +1357,7 @@ def test_without_maximum_sharpe_the_slider_covers_the_fully_invested_range_only(
     assert list(target.points.index) == ["fully_invested"]
     assert cards(at) == {"Fully invested": expected_card(target, "fully_invested")}
     assert target_notes(at) == [labels.TARGET_NO_CASH_MIX]
+    assert target_intro(at) == labels.TARGET_INTRO[("fully_invested",)]
     figure = chart(at, "frontier")
     assert list(traces(figure, "target")) == ["fully_invested"]
     assert "cml" not in kinds(figure) and figure["layout"]["xaxis"]["range"][0] > 0
@@ -1355,6 +1399,55 @@ def test_a_one_point_frontier_with_maximum_sharpe_slides_along_the_mix_with_cash
     assert slider.min == 0 and slider.max / 100 <= limits.highest
     target = target_risk_portfolio(inputs, run, frontier, round(slider.value * 10) / 1000)
     assert set(cards(at)) == {sys.modules["labels"].TARGET_NAMES[r] for r in target.points.index}
+
+
+def test_a_mix_whose_cash_prints_as_zero_is_still_said_to_hold_cash(monkeypatch):
+    # Review B3. On a frontier of one point, a target a hair under that point has no fully
+    # invested answer, and its mix with cash holds so little cash that the card prints 0.0%.
+    # The card is the package's and is not touched; the sentence under it goes by what the
+    # card prints. The target is the package's own lowest fully invested volatility less a
+    # ten-thousandth of itself, given in place of the slider's, so no figure here is typed.
+    real = target_risk_portfolio
+
+    def a_hair_under(inputs, run, frontier, value):
+        point = target_risk_range(frontier).fully_invested_from
+        return real(inputs, run, frontier, point * (1 - 1e-4))
+
+    monkeypatch.setattr(optimizer.frontier, "target_risk_portfolio", a_hair_under)
+    at = run_app()
+    at.slider(key="max_weight").set_value(10).run()
+    tick(at, "target")
+    labels = sys.modules["labels"]
+    inputs, run, frontier = package_frontier(at, 0.10)
+    target = a_hair_under(inputs, run, frontier, None)
+
+    assert not at.exception
+    assert list(target.points.index) == ["with_cash"]
+    cash = target.points.loc["with_cash", "cash"]
+    assert 0 < cash < 0.0005 and format_percent(cash) == "0.0%"  # held, and printed as zero
+    assert cards(at) == {"Mix with cash": expected_card(target, "with_cash")}
+    assert cards(at)["Mix with cash"]["figures"]["In cash"] == "0.0%"
+    assert target_notes(at) == [labels.TARGET_BELOW_FRONTIER_BARELY, labels.TARGET_MODEL]
+    assert labels.TARGET_BELOW_FRONTIER not in target_notes(at)
+    # The same sentence with one clause more, and no number in it.
+    assert labels.TARGET_BELOW_FRONTIER_BARELY == (
+        labels.TARGET_BELOW_FRONTIER[:-1] + ", though too little to show in the figure above."
+    )
+    assert not re.search(r"\d", labels.TARGET_BELOW_FRONTIER_BARELY)
+
+
+def test_a_mix_whose_cash_shows_keeps_the_plain_sentence():
+    at = run_app()
+    at.slider(key="max_weight").set_value(10).run()  # a frontier of one point
+    tick(at, "target")  # the slider opens on its top step, just under that point
+    labels = sys.modules["labels"]
+
+    shown = cards(at)["Mix with cash"]["figures"]["In cash"]
+    expected = (
+        labels.TARGET_BELOW_FRONTIER_BARELY if shown == "0.0%" else labels.TARGET_BELOW_FRONTIER
+    )
+    assert set(cards(at)) == {"Mix with cash"}
+    assert target_notes(at) == [expected, labels.TARGET_MODEL]  # whichever the card prints
 
 
 def test_slider_steps_follow_the_range_and_need_two_positions():
@@ -1429,13 +1522,16 @@ def test_the_layers_do_not_follow_the_method_selector_and_survive_a_run_without_
 
 
 def test_the_target_follows_its_default_until_moved_and_resets_when_out_of_range():
+    def opens_at(cap: float) -> float:
+        """The first step with a fully invested portfolio, from the package's range."""
+        limits = target_risk_range(package_frontier(at, cap)[2])
+        return np.ceil(round(limits.fully_invested_from * 1000, 9)) / 10
+
     at = tick(run_app(), "target")
     first = at.slider(key="target").value
+    assert first == opens_at(0.30)
     at.slider(key="max_weight").set_value(100).run()  # another frontier, another default
-    _, _, frontier = package_frontier(at, 1.0)
-    limits = target_risk_range(frontier)
-    opens_at = np.ceil(round(limits.fully_invested_from * 1000, 9)) / 10
-    assert first == 12.3 and at.slider(key="target").value == opens_at
+    assert at.slider(key="target").value == opens_at(1.0)
 
     top = at.slider(key="target").max
     at.slider(key="target").set_value(top).run()
@@ -1630,10 +1726,13 @@ def test_the_layers_are_computed_in_the_cache_once_per_setting(monkeypatch):
     at = tick(run_app(), "cloud", "target")
     at.run()
     at.checkbox(key="pick-risk_parity").uncheck().run()
-    assert calls == ["cloud", 0.123]
-    at.slider(key="target").set_value(13.0).run()
-    at.slider(key="target").set_value(12.3).run()  # back to a target already worked out
-    assert calls == ["cloud", 0.123, 0.13]
+    opened = at.slider(key="target").value  # where the slider opens on these prices
+    other = at.slider(key="target").max
+    assert other != opened
+    assert calls == ["cloud", round(opened / 100, 6)]
+    at.slider(key="target").set_value(other).run()
+    at.slider(key="target").set_value(opened).run()  # back to a target already worked out
+    assert calls == ["cloud", round(opened / 100, 6), round(other / 100, 6)]
     app = STYLE_FILE.parent.parent
     for file in ["components/tab_comparison.py", "charts/frontier.py"]:
         source = (app / file).read_text(encoding="utf-8")
@@ -1651,11 +1750,12 @@ def test_the_layers_wording_is_the_one_in_labels():
         labels.LAYER_TARGET_HELP,
         labels.LINE_NOTE,
         labels.LINE_STAYS_ON,
-        labels.TARGET_INTRO,
+        *labels.TARGET_INTRO.values(),
         labels.TARGET_MODEL,
         labels.TARGET_ALL_CASH,
         labels.TARGET_SAME,
         labels.TARGET_BELOW_FRONTIER,
+        labels.TARGET_BELOW_FRONTIER_BARELY,
         labels.TARGET_NO_CASH_MIX,
         labels.TARGET_ONE_LEVEL,
         labels.shared_point(["Risk parity", "Inverse volatility"]),
@@ -1669,8 +1769,9 @@ def test_the_layers_wording_is_the_one_in_labels():
     for word in ["best", "better", "should", "recommend", "will ", "optimal", "–"]:
         assert word not in every.lower(), word
     # Descriptive and in hindsight: what the portfolio "had", over the period chosen.
-    assert "had the highest average return" in labels.TARGET_INTRO
-    assert "over the period you chose" in labels.TARGET_INTRO
+    for intro in labels.TARGET_INTRO.values():
+        assert "had the highest average return" in intro
+        assert "over the period you chose" in intro
     assert labels.LINE_NOTE == (  # the owner's wording
         "Beyond Maximum Sharpe the line is dashed: reaching it would mean borrowing at the "
         "risk-free rate, which this app does not model, so it is shown only as theory."
@@ -1746,7 +1847,9 @@ def test_the_borrowing_note_shows_only_with_a_dashed_stretch_on_the_chart():
     at.slider(key="max_weight").set_value(10).run()  # one point: the line ends at maximum Sharpe
     inputs, run, frontier = package_frontier(at, 0.10)
     line = capital_market_line(inputs, run, frontier)
-    assert line.points.loc["end", "volatility"] == line.points.loc["tangency", "volatility"]
+    # The same point, to the last digit or one off it: the two come from separate solves.
+    end, tangency = line.points.loc["end", "volatility"], line.points.loc["tangency", "volatility"]
+    assert end == pytest.approx(tangency, rel=1e-12)
     figure = chart(at, "frontier")
     assert "cml" in kinds(figure) and "cml-theory" not in kinds(figure)  # the line, no stretch
     assert labels.LINE_NOTE not in page_text(at)
@@ -1829,11 +1932,21 @@ def test_the_copy_document_quotes_the_labels_exactly():
             on_screen |= {v for v in value.values() if isinstance(v, str)}
     quoted = [row.split(" | ")[0][2:] for row in document.splitlines() if row.startswith("| ")]
     quoted = [text for text in quoted if text not in ("Text", "---")]
-    assert len(quoted) == 53  # 37 of the tabs and 16 of the "Page address" table
+    assert len(quoted) == 59  # 40 of the tabs and 19 of the "Page address" table
+    assert len(set(quoted)) == len(quoted)
     assert [text for text in quoted if text not in on_screen] == []
     for name in ["LINE_NOTE", "TARGET_MODEL", "LAYER_TARGET_HELP", "METHODOLOGY_UNAVAILABLE"]:
         assert getattr(labels, name) in quoted, name
+    assert "TARGET_BELOW_FRONTIER_BARELY" in vars(labels)
+    assert labels.TARGET_BELOW_FRONTIER_BARELY in quoted
+    assert set(labels.TARGET_INTRO.values()) <= set(quoted)
     for name in ["LINK_ONE_DROPPED", "LINK_SEVERAL_DROPPED", "ASSETS_LIMIT"]:
         assert getattr(labels, name) in quoted, name
+    for name in ["ASSETS_REFUSED_TITLE", "ASSETS_ONE_REFUSED", "ASSETS_SEVERAL_REFUSED"]:
+        assert getattr(labels, name) in quoted, name
     assert set(labels.LINK_CONTROLS.values()) <= set(quoted)
+    # The two sentences shown in the calculation package's own words are quoted from it
+    # exactly (they are not in labels.py, so the table above cannot hold them; review I4).
+    for sentence in [NO_TANGENCY, TOO_LONG]:
+        assert f'"{sentence}"' in document, sentence
     assert "\u2014" not in document and ":\\" not in document  # no em dash, no local path

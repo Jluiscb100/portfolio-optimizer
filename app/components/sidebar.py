@@ -32,8 +32,8 @@ MAX_ASSETS = 30
 ASSETS_CUT = "assets_cut"  # session key: the assets just given were over the limit
 ASSETS_REFUSED = "assets_refused"  # session key: how many entries just given were not tickers
 # What a ticker may look like, typed or from the page address (`looks_like_ticker`). The length
-# is the longest symbol Yahoo Finance uses for the assets this app takes, with room to spare:
-# crypto symbols carry a name, a number and "-USD" (16 characters seen).
+# leaves room for the longest symbols of the assets this app takes: crypto ones, which can
+# carry a name, a number and "-USD" (about 16 characters). A judgment, in one place.
 TICKER_MAX = 20
 TICKER_MARKS = ".-="  # between the letters and digits of real symbols: BRK.B, BTC-USD, ES=F
 
