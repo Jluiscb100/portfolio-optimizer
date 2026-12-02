@@ -9,6 +9,13 @@ Data quality rules (applied identically to Yahoo and snapshot data):
    not crypto; if all of them are crypto, they all vote (a daily calendar). Crypto therefore
    never sets the dates: its weekend prices are not used, and the weekend move folds into the
    next common date's price-to-price return. An unknown quote type counts as not crypto.
+   With exactly two voters a majority means both, so one with many gaps would cost the other
+   its dates and never be dropped: instead each voter is measured on the other's dates (Monday
+   to Friday only, unless both are crypto, so that a ticker of unknown type that trades every
+   day does not make a stock's weekends count as gaps), and the calendar then comes from the
+   voters that remain (a survivor keeps its own dates; if neither remains, from the other
+   kept tickers, if any). The other tickers are measured on that calendar. With one voter, or
+   three or more, nothing of this applies.
 4. Dates outside the reference calendar are left out, and reference dates where a kept ticker
    has no price are removed (nothing is filled); the notes give the counts and the tickers.
 """
@@ -123,6 +130,10 @@ def _no_prices(ticker: str, looked_up: tuple[str, ...]) -> Note:
     return _removed(ticker, REASON_NO_PRICES)
 
 
+def _missing(prices: pd.Series, dates: pd.Index) -> float:
+    return prices.loc[dates].isna().mean()
+
+
 def clean(
     raw: pd.DataFrame,
     tickers: list[str],
@@ -155,9 +166,17 @@ def clean(
         dropped.append(t)
         notes.append(note)
     voters = [t for t in eligible if t not in crypto] or eligible
+    reference = {}  # rule 3 with two voters: each is measured on the other's dates
+    if len(voters) == 2:
+        a, b = voters
+        # weekdays only unless both are crypto: a weekend price says nothing of a stock's gaps
+        days = True if all(t in crypto for t in voters) else raw.index.day_of_week < 5
+        reference = {a: raw.index[raw[b].notna() & days], b: raw.index[raw[a].notna() & days]}
+        survivors = [t for t in voters if _missing(raw[t], reference[t]) <= MAX_MISSING_FRACTION]
+        voters = survivors or [t for t in eligible if t not in voters]
     calendar = raw.index[raw[voters].notna().sum(axis=1) * 2 > len(voters)]
     for t in eligible:  # rule 2, against the reference calendar
-        missing = raw[t].loc[calendar].isna().mean()
+        missing = _missing(raw[t], reference.get(t, calendar))
         if missing > MAX_MISSING_FRACTION:
             dropped.append(t)
             reason = REASON_MISSING.format(missing=missing, limit=MAX_MISSING_FRACTION)

@@ -102,7 +102,7 @@ Prices are daily adjusted closing prices from Yahoo Finance, read through the op
 
 1. **Full history.** An asset whose first price is more than 7 days after the start of your period does not cover the period and is removed. The 7 days allow for weekends and holidays.
 2. **The trading days.** The dates used are the trading days of the stocks and ETFs in your selection: the dates on which more than half of them have a price. Dates outside those trading days are left out. When every asset is a cryptocurrency, every calendar day is used. An asset whose type Yahoo Finance cannot confirm is counted with the stocks.
-3. **Missing data.** An asset with no price on more than 5% of those trading days is removed.
+3. **Missing data.** An asset with no price on more than 5% of those trading days is removed. With exactly two stocks or ETFs there is no majority, so each is checked against the other's trading days: one with many missing prices is removed instead of costing the other its dates, and the one that remains keeps all of its own.
 4. **Nothing is filled in.** If a remaining asset has no price on one of those days, that date is removed for every asset. No price is ever estimated, carried forward or interpolated.
 
 After these steps all assets share exactly the same dates. Whenever an asset or a date is removed, the app tells you which one and why, in notes such as "no price on N% of the trading days (limit 5%)" for an asset, or "N dates left out: half or more of your stocks and ETFs had no price on them" for dates.
