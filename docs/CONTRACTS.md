@@ -274,7 +274,9 @@ def max_drawdown(growth: pd.Series) -> Drawdown: ...
 # Of a value series such as growth_of_one. Drawdown on each date: 1 - W_t / max(W_s, s <= t); the maximum is the
 # deepest. Ties: the earliest trough of that depth; its peak is the last date at the peak value before the trough.
 # Recovery: the first later date whose value is at or above the peak. A series that never falls below an earlier
-# value gives NO_DRAWDOWN. The duration is that of the deepest drawdown, not the longest time under water. No rolling figures.
+# value gives NO_DRAWDOWN. The duration is that of the deepest drawdown, not the longest time under water;
+# on screen and in the methodology it is labelled as exactly that, never "maximum drawdown duration" (owner, 2 Dec).
+# Depth shown as a fall ("-25.0%"); the duration's unit always visible ("days with a price" for crypto-only). No rolling figures.
 ```
 
 In `estimators.py`:
