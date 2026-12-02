@@ -30,6 +30,7 @@ CAP_MIN, CAP_MAX, CAP_STEP = 5, 100, 1  # the cap slider, in whole percent
 # kept and a notice says so. The one place this number lives.
 MAX_ASSETS = 30
 ASSETS_CUT = "assets_cut"  # session key: the assets just given were over the limit
+ASSETS_TYPED = "assets_typed"  # session key: this run follows a change in the asset box
 ASSETS_REFUSED = "assets_refused"  # session key: how many entries just given were not tickers
 ASSETS_BY_LINK = "assets_by_link"  # session key: this run's assets were read from the address
 ASSETS_LEFT_OUT = "assets_left_out"  # session key: how many of a link's assets had no prices
@@ -62,6 +63,7 @@ class DataChoice:
     rf: float  # annual, decimal
     years: int | None  # the quick period, or None for exact dates
     saved_example: bool  # the example on a quick period: saved prices, no network call
+    box_notes: object  # the sidebar container under the asset box, for phone-width notices
 
 
 @dataclass
@@ -132,6 +134,13 @@ def take_assets(given: list[str]) -> None:
 def assets_typed() -> None:
     """The asset box changed: what was typed goes through the same steps as an address."""
     take_assets(st.session_state["assets"])
+    st.session_state[ASSETS_TYPED] = True
+
+
+def assets_typed_now() -> bool:
+    """Whether this run follows a change in the asset box, not a link; asked once. The notices
+    it causes are also drawn under the box, where a phone's visitor is looking."""
+    return st.session_state.pop(ASSETS_TYPED, False)
 
 
 def assets_cut() -> bool:
@@ -273,6 +282,9 @@ def data_controls(risk_free) -> DataChoice:
                 "AAPL and press Enter; remove one with its x."
             ),
         )
+        # Filled after the results are drawn. The stylesheet shows it at phone widths only,
+        # where the sidebar covers the page and a notice in the main area is out of sight.
+        box_notes = st.container(key="po-phone-notes")
         is_example = sorted(tickers) == sorted(DEFAULT_PRESET)
         if is_example:
             st.caption(f"Ready-made example: {PRESET_NAME}.")
@@ -349,7 +361,7 @@ def data_controls(risk_free) -> DataChoice:
             f"Default: 3-month US Treasury bill yield, {percent(risk_free.rate, 2)} on "
             f"{day(risk_free.as_of)} (saved value)."
         )
-    return DataChoice(tuple(tickers), start, end, rf_percent / 100, years, saved_example)
+    return DataChoice(tuple(tickers), start, end, rf_percent / 100, years, saved_example, box_notes)
 
 
 def cap_chosen() -> None:

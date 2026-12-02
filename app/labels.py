@@ -105,6 +105,15 @@ METRICS = {
         "lower",
         "largest-weight",
     ),
+    # Shown in the Risk tab's concentration block only, not in the comparison table.
+    "top3_weight": Metric(
+        "Top 3 weight",
+        "The share of money in the three biggest holdings together.",
+        True,
+        1,
+        None,
+        "top-3-weight",
+    ),
     "var": Metric(
         "1-day VaR (95%)",
         "On 1 day in 20, the loss was at least this much.",
@@ -237,6 +246,87 @@ def weights_shade(cap: float) -> str:
 
 WEIGHTS_FIRST_COLUMN = "Asset"  # the first column's header, for screen readers
 WEIGHTS_REGION = "Weights of each asset under the selected methods"  # the table's name
+
+
+# Risk tab, merge B (components/tab_risk.py, charts/risk.py). Three blocks, each with a heading
+# and an info control that links to its Methodology section: concentration, risk contribution,
+# correlation. VaR and CVaR stay in the comparison table (owner's decision of 2 Dec).
+TAB_RISK = "Risk"
+RISK_INTRO = (
+    "Where each portfolio's risk sits: how much of the money is in a few holdings, which "
+    "assets bring the risk, and how the assets moved together."
+)
+# The blocks' sections, for the "Learn more" link beside each heading.
+RISK_SECTIONS = {
+    "concentration": "concentration",
+    "contribution": "risk-contribution",
+    "correlation": "correlation",
+}
+METHODOLOGY_SECTIONS.update(
+    {
+        "concentration": "Concentration",
+        "top-3-weight": "Top 3 weight",
+        "risk-contribution": "Risk contribution",
+        "correlation": "Correlation",
+    }
+)
+
+CONCENTRATION_TITLE = "Concentration"
+CONCENTRATION_HELP = (
+    "How much of the money sits in a few holdings. Read the three numbers together."
+)
+CONCENTRATION_ROWS = ["effective_n", "max_weight", "top3_weight"]  # METRICS keys, in order
+CONCENTRATION_REGION = "Concentration of the selected methods"  # the table's name
+
+CONTRIBUTION_TITLE = "Risk contribution"
+CONTRIBUTION_HELP = (
+    "The share of a portfolio's risk that comes from each asset. It can be quite different "
+    "from the share of the money."
+)
+CONTRIBUTION_INTRO = (
+    "Each dot is the share of a portfolio's risk that comes from one asset, and each method's "
+    "shares add up to 100%. Hover over or tap a row to compare an asset's share of the risk "
+    "with its share of the money."
+)
+# Instead of the intro when no ticked method has a result: the card has no dots, and the
+# methods' own reasons follow, as under the comparison table.
+CONTRIBUTION_NONE = "No method you ticked has a result here."
+CONTRIBUTION_AXIS = "Share of risk"
+CONTRIBUTION_HOVER_RISK = "Risk"  # in the hover box, before the share of risk
+CONTRIBUTION_HOVER_WEIGHT = "Weight"  # and before the weight
+# Under the chart only when a ticked method has an asset with a share below zero.
+CONTRIBUTION_HEDGE = (
+    "A share below zero is not an error: that asset tended to move against the others, so it "
+    "took risk away, like a hedge. The other shares then add up to more than 100%, and all of "
+    "them together still make 100%."
+)
+CONTRIBUTION_ALT = (
+    "Chart of the share of risk each asset brings to each selected method: one row per asset, "
+    "one dot per method, and a line at zero."
+)
+CONTRIBUTION_TABLE = "The shares of risk as a table"  # the expander under the chart
+CONTRIBUTION_REGION = "Share of risk from each asset under the selected methods"
+
+CORRELATION_TITLE = "Correlation"
+CORRELATION_HELP = "How closely two assets moved together, from −1 (opposite) to 1 (as one)."
+CORRELATION_HOVER = "Correlation"
+CORRELATION_PAIR = "{a} and {b}"  # the hover box's title: the two assets of a cell
+CORRELATION_READ = (
+    "Violet means the two assets tended to move together, blue that they tended to move in "
+    "opposite directions, and white that there was little link either way."
+)
+# Under the heatmap: which covariance estimator it was computed from (the sidebar's choice).
+CORRELATION_SOURCE = {
+    "sample": "Computed from the sample covariance, the estimator chosen under More options.",
+    "ledoit_wolf": (
+        "Computed from the Ledoit-Wolf covariance, the estimator chosen under More options, "
+        "which pulls correlations towards zero."
+    ),
+}
+CORRELATION_ALT = (
+    "Heatmap of the correlation between every pair of selected assets, from −1 in blue to "
+    "1 in violet."
+)
 
 
 # Comparison tab, Part 7c: the chart's layers, the target-volatility slider, the sign for

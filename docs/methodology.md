@@ -185,6 +185,10 @@ The return above the risk-free rate for each unit of volatility. Higher means mo
 
 $$S_p = \frac{\mu_p - r_f}{\sigma_p}$$
 
+### Concentration
+
+How much of the money sits in a few holdings. Three numbers describe it, each explained below: Effective N (how many equal-sized holdings the mix is worth), Largest weight (the biggest single holding) and Top 3 weight (the three biggest together). The Risk tab shows them side by side for every method you ticked. A portfolio can look spread out on one of them and not on another, so they are best read together: a high Effective N with a small top 3 means the money is truly spread, while a low Effective N means a few holdings carry most of it.
+
 ### Effective N
 
 How many equal-sized holdings the mix is worth. $N$ assets held in equal shares give exactly $N$; if one asset holds almost everything the number falls towards 1.
@@ -194,6 +198,14 @@ $$N_{\text{eff}} = \frac{1}{\sum_i w_i^2}$$
 ### Largest weight
 
 The share of money in the biggest single holding, $\max_i w_i$.
+
+### Top 3 weight
+
+The three biggest holdings together, as a share of the portfolio: the sum of the three largest weights. Equal weight over $N$ assets gives $3/N$; a value close to 100% means almost everything sits in three holdings.
+
+$$\text{Top 3} = \sum_{k=1}^{3} w_{(k)}$$
+
+where $w_{(1)} \ge w_{(2)} \ge w_{(3)}$ are the three largest weights. With fewer than three assets it is the sum of all of them.
 
 ### 1-day VaR (95%)
 
@@ -211,15 +223,23 @@ Both VaR and CVaR are losses shown as positive numbers, over one day. This is th
 
 ### Risk contribution
 
-The share of the portfolio's variance that comes from each asset. The shares add up to 100%. A share can be negative: that asset lowers the portfolio's risk, because it tends to move against the others.
+The share of the portfolio's risk that comes from each asset. It is not the same as the share of the money: an asset with 10% of the money can bring 25% of the risk if it is volatile and moves with the rest. The shares add up to 100%.
 
-$$RC_i = \frac{w_i (\Sigma w)_i}{w^\top \Sigma w}$$
+A share can be negative. Imagine one asset that tends to go up when the others go down. Holding it makes the portfolio's swings smaller, so it takes risk away instead of adding it, and its share is below zero. Because all the shares must still add up to 100%, the other assets then have to carry more than the whole: one of them, or all of them together, can show a share above 100%, with the negative share of the hedging asset bringing the total back to 100%. Neither is an error. It is what a hedge looks like in the numbers, and it is more likely when the assets differ a lot in how they move together.
+
+The code measures it with variance, because variance adds up neatly across assets: the portfolio's variance is the sum over the assets of $w_i (\Sigma w)_i$, so each term, divided by the total, is that asset's share. With $w$ the weights and $\Sigma$ the covariance matrix:
+
+$$RC_i = \frac{w_i (\Sigma w)_i}{w^\top \Sigma w}, \qquad \sum_i RC_i = 1$$
+
+This is the same quantity that risk parity equalizes (see Risk parity: formula). Measured as shares of volatility instead, each asset's share is exactly the same number. What does not add up is each asset's own weighted volatility, because the portfolio's volatility is lower than the sum of those figures unless the assets held move perfectly together.
 
 ### Correlation
 
 How closely two assets move together, from $-1$ (opposite) to $1$ (as one).
 
 $$\rho_{ij} = \frac{\Sigma_{ij}}{\sigma_i \sigma_j}$$
+
+The heatmap is computed from the covariance estimator you chose (sample or Ledoit-Wolf, see Returns and inputs), so it is the same one the methods use. With Ledoit-Wolf the correlations are pulled towards zero, so they look less extreme than with the sample covariance, above all when there are many assets and a short period.
 
 ### Statistics for each asset
 

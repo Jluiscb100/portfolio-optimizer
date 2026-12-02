@@ -189,6 +189,18 @@
   padding-left: 1.1rem;
 }
 
+/* The copy of the asset box's notices under the box: for phone widths only, where the sidebar
+   covers the page. Above 640px the notice is in the main area and this copy stays hidden. */
+.st-key-po-phone-notes {
+  display: none;
+}
+
+/* Its layout wrapper too: a flex item of the sidebar's column, it would keep the column's
+   16px gap under the box with nothing in it. */
+[data-testid="stLayoutWrapper"]:has(> .st-key-po-phone-notes) {
+  display: none;
+}
+
 /* The one-sentence answer: the most important line on the page, in the text face; justified
    like body text where its line is long enough. The card carries the sentence's font size, so
    its container query measures in it. */
@@ -1115,6 +1127,30 @@
 /* Phone width (about 390px; Streamlit collapses the sidebar). The table scrolls inside its
    own frame (see .po-table-wrap). */
 @media (max-width: 640px) {
+  [data-testid="stLayoutWrapper"]:has(> .st-key-po-phone-notes) {
+    display: flex;
+  }
+
+  .st-key-po-phone-notes {
+    display: block;
+  }
+
+  /* The heatmap's figures: at this width a cell is about 20px wide with 10 assets, too small
+     for "0.53", so they are left out and a tap on a cell says it (merge B review, R1). Plotly
+     draws each figure in a g.heatmap-label and redraws them on every relayout; this rule
+     holds through each redraw. */
+  .st-key-po-chart-correlation g.heatmap-label {
+    display: none;
+  }
+
+  .st-key-po-phone-notes .po-notice {
+    margin: 0.25rem 0 0.5rem;
+  }
+
+  .st-key-po-phone-notes .po-notice p {
+    text-align: left;
+  }
+
   .po-header {
     padding: 1.2rem 1.25rem;
     border-radius: 16px;
@@ -1152,4 +1188,85 @@
       box-shadow: 1px 0 0 #F0EEF5, inset -10px 0 10px -10px rgba(26, 26, 36, 0.22);
     }
   }
+}
+
+/* Risk tab, merge B (one block). Each block opens with a heading in the heading face and its
+   info control. The two charts sit in the same card as the frontier; the concentration block
+   and the table of shares use the comparison table's frame and cells. */
+.po-risk-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1.1rem 0 0.35rem;
+}
+
+/* The title is not an h3 (see components/tab_risk.py `heading`): no id, no anchor link. */
+.stMainBlockContainer .po-risk-head .po-risk-title {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #1A1A24;
+  margin: 0;
+  padding: 0;
+  line-height: 1.3;
+}
+
+.po-risk-head .po-info {
+  margin-right: 0;
+}
+
+.st-key-po-chart-risk,
+.st-key-po-chart-correlation {
+  background: #FFFFFF;
+  border: 1px solid #E4E1EC;
+  border-radius: 16px;
+  padding: 0.2rem 1rem 0.6rem;
+  overflow: hidden;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+.st-key-po-chart-risk .po-risk-head,
+.st-key-po-chart-correlation .po-risk-head {
+  margin-top: 0.7rem;
+}
+
+/* The intro inside the card is a narrow-ish line under the heading: left-aligned. */
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-risk-intro {
+  color: #1A1A24;
+  font-size: 0.95rem;
+  text-align: left;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+  margin: 0 0 0.6rem;
+}
+
+/* The concentration rows hold an info control before the label, as in the comparison table. */
+.po-table--risk tbody th {
+  color: #6B6878;
+}
+
+/* Hover boxes in the look of the frontier's: a rounded white card with a hairline and a soft
+   shadow. The risk chart lists every method of a row in one box (Plotly's unified hover),
+   drawn as a legend-like group. */
+.st-key-po-chart-risk .hoverlayer .hovertext path,
+.st-key-po-chart-correlation .hoverlayer .hovertext path {
+  stroke: #FFFFFF !important;
+  stroke-width: 10px !important;
+  stroke-linejoin: round;
+  filter: drop-shadow(1px 0 0 #E4E1EC) drop-shadow(-1px 0 0 #E4E1EC)
+    drop-shadow(0 1px 0 #E4E1EC) drop-shadow(0 -1px 0 #E4E1EC)
+    drop-shadow(0 6px 14px rgba(26, 26, 36, 0.14));
+}
+
+.st-key-po-chart-risk .hoverlayer .legend rect.bg {
+  rx: 10px;
+  ry: 10px;
+  stroke: #E4E1EC !important;
+  filter: drop-shadow(0 6px 14px rgba(26, 26, 36, 0.14));
+}
+
+/* The risk chart's legend sits under the intro line, with a little air between them. */
+.st-key-po-chart-risk .po-legend {
+  margin-top: 0.4rem;
 }

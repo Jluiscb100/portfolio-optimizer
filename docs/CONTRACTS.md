@@ -28,7 +28,7 @@ portfolio-optimizer/
 │  ├─ labels.py              every word the app puts on screen, the Methodology section keys and anchors
 │  ├─ assets/
 │  │  ├─ style.css           the app's stylesheet
-│  │  └─ anchor.js           the one script: lands a link on its Methodology heading
+│  │  └─ anchor.js           the one script: lands a link on its Methodology heading; keeps address writes out of the history
 │  ├─ components/
 │  │  ├─ address.py          the page address: parameters, parsing, reading and writing, Methodology links
 │  │  ├─ page.py             page frame: styles, the script element, notices, data line, legend, footer
@@ -39,10 +39,12 @@ portfolio-optimizer/
 │  │  ├─ tabs.py             the tabs, in order, and which one is open
 │  │  ├─ tab_comparison.py   frontier, layers, target-volatility slider and cards, points table
 │  │  ├─ tab_weights.py      weights heatmap table
+│  │  ├─ tab_risk.py         concentration table, risk contribution dot plot, correlation heatmap
 │  │  └─ tab_methodology.py  the Methodology tab, drawn from docs/methodology.md
 │  └─ charts/
 │     ├─ theme.py            Plotly theme and the method colors
-│     └─ frontier.py         the frontier chart and its layers
+│     ├─ frontier.py         the frontier chart and its layers
+│     └─ risk.py             the risk contribution dot plot and the correlation heatmap
 ├─ data/snapshots/           preset_prices.csv (the default preset) and risk_free.csv (saved T-bill rate)
 ├─ tests/
 │  ├─ resources/             prices_fixture.csv; frozen_windows.csv (four test windows cut from the snapshot)
@@ -69,6 +71,13 @@ class PriceData:
     notes: list[Note]           # plain-English messages the app can show
     asset_types: dict[str, str] # kept tickers in column order: "equity", "etf", "cryptocurrency", or "unknown" if
                                 # the lookup failed; saved data is "equity"; {} for the empty result
+    unanswered: list[str]       # subset of `dropped`, request order, default []: tickers Yahoo returned no prices for
+                                # in this download although it knows the symbol (its lookup answered with a currency
+                                # or a type), so a passing failure is likely, not a ticker that does not exist.
+                                # Never lists tickers rejected for type or currency, nor tickers dropped for poor
+                                # data (prices arrived). A ticker whose lookup also failed is not listed (it cannot
+                                # be told from a typo) and stays dropped. Filled by get_prices only; saved_prices()
+                                # leaves it [].
 
 # Calendar: the trading days come from the non-crypto tickers that pass the full-history rule (all tickers if every
 # one is crypto; an unknown type counts as non-crypto). Crypto is read on those dates, so its weekend moves fold into
@@ -236,6 +245,49 @@ def one_sentence_answer(run: RunResult, inputs: Inputs, selected: Sequence[str] 
 
 Historical VaR and CVaR are a separate function, `historical_var_cvar(returns, weights, level=0.95)`, because they need the daily returns, which `Inputs` does not carry. Convention: one-day horizon, losses as positive numbers, historical method on the portfolio's daily simple returns.
 
+Portfolio daily returns, growth of 1 USD and maximum drawdown (merges B to D) live in `metrics.py`:
+
+```python
+def portfolio_returns(returns: pd.DataFrame, weights: pd.Series) -> pd.Series: ...
+# The portfolio's daily simple return on each date of `returns` (from daily_returns): sum_i w_i r_i,t.
+# Constant weights, i.e. rebalanced daily to the same weights. Weights matched to the columns by label.
+# Index: the dates of `returns`. historical_var_cvar uses this same series.
+
+def growth_of_one(prices: pd.DataFrame, weights: pd.Series) -> pd.Series: ...
+# What 1 USD invested on the first price date is worth on each price date, rebalanced daily to the same weights.
+# Index: every date of `prices`; exactly 1.0 on the first date, then the cumulative product of 1 + portfolio return.
+# The ending value shown on screen is growth.iloc[-1] (not a compound growth rate).
+
+@dataclass
+class Drawdown:
+    depth: float                          # largest fall from a peak, a positive fraction (0.25 = 25%); 0.0 if none
+    peak_date: pd.Timestamp | None        # last date at the peak value before the fall; None if no drawdown
+    trough_date: pd.Timestamp | None      # lowest point of that fall; None if no drawdown
+    recovery_date: pd.Timestamp | None    # first date after the trough at or above the peak; None if not recovered
+    recovered: bool                       # False: the period ends before the peak is reached again ("not yet recovered")
+    duration_days: int | None             # price dates from peak to recovery; None if not recovered; 0 if no drawdown
+    duration_calendar_days: int | None    # calendar days from peak to recovery; None if not recovered; 0 if no drawdown
+
+NO_DRAWDOWN = Drawdown(0.0, None, None, None, True, 0, 0)
+
+def max_drawdown(growth: pd.Series) -> Drawdown: ...
+# Of a value series such as growth_of_one. Drawdown on each date: 1 - W_t / max(W_s, s <= t); the maximum is the
+# deepest. Ties: the earliest trough of that depth; its peak is the last date at the peak value before the trough.
+# Recovery: the first later date whose value is at or above the peak. A series that never falls below an earlier
+# value gives NO_DRAWDOWN. The duration is that of the deepest drawdown, not the longest time under water;
+# on screen and in the methodology it is labelled as exactly that, never "maximum drawdown duration" (owner, 2 Dec).
+# Depth shown as a fall ("-25.0%"); the duration's unit always visible ("days with a price" for crypto-only). No rolling figures.
+```
+
+In `estimators.py`:
+
+```python
+def asset_statistics(returns: pd.DataFrame, rf: float, periods_per_year: int) -> pd.DataFrame: ...
+# periods_per_year is required (pass Inputs.periods_per_year). Columns mean, std, min, max, cv, sharpe, one row
+# per asset. std is always the sample standard deviation (n - 1), whatever covariance estimator the inputs use.
+# cv = std / mean, NaN (shown as "n/a") when the mean is zero or negative.
+```
+
 Adding a method in v2 means adding one file in `methods/` and registering its key and color here.
 
 ## Page address
@@ -249,7 +301,7 @@ Rules:
 - An absent parameter means the control's default. A value at its default is left out when the app writes the address, so the ready-made example keeps a clean address until the visitor changes something.
 - An unusable value gives the control's default, and one notice ("A note on this link") names the control, never the value. It is shown once, on the page the link opened (owner's decision of 2 Dec).
 - A parameter given more than once counts once: the last one.
-- The address is read before any widget is drawn, when it differs from the one this session last wrote (a first load with parameters, Back, Forward), and written once after the last widget, only if it changed. Back undoes one change at a time.
+- The address is read before any widget is drawn, when it differs from the one this session last wrote (a first load with parameters, Back, Forward), and written once after the last widget, only if it changed. The address is replaced, never added to the history (owner's decision of 2 Dec, replacing "Back undoes one change at a time", which did not hold on Streamlit Community Cloud): one Back leaves the app, Forward reloads it with the selection the address carries, and after a "Learn more" (a real page load inside the app's frame) Back returns to where the visitor was. The one script does this (below).
 - Parameters the app does not own stay in the address but are not copied into the links the app builds (pending owner decision; conservative option in place).
 - "Use the latest prices" is never in the address. Following a link drops it, and nothing is said (owner's decision of 2 Dec).
 - Lists are written with their items separated by `+` (a space in the query).
@@ -257,7 +309,7 @@ Rules:
 
 | Parameter | Written as | Left out when | Unusable value |
 |---|---|---|---|
-| `assets` | the tickers in use, in the asset box's order (`AAPL+MSFT`): the box's assets without the ones the data layer dropped in that run, which stay in the box with their note but are never written into the address or into a link the app builds | the assets in use are the ready-made example, in its own order | Cleaned like typed tickers: split on spaces and commas, upper case, no duplicates. An entry must have a ticker's shape before it is looked up or shown: at most 20 ASCII characters, letters and digits in groups joined by a single `.`, `-` or `=`, at least one letter, one `^` allowed in front only; entries that fail are left out and only counted, in the notice "Check the tickers". More than 30: the first 30 are kept, with the notice "Too many assets" (owner's decision of 2 Dec: the limit stays). An asset that arrives by link (first load, a followed link, Back or Forward) and that the data layer drops is left out of the selection and never named: the notice gives only how many, and the address is rewritten without it (owner's decision of 2 Dec); an asset the visitor types keeps the data note that names it. When Yahoo Finance gives nothing for the selection as a whole (`PriceData.source` is `snapshot`, or `prices` is empty), nothing is dropped and the address keeps every asset: typed assets are named in the data notes as before, and a link's assets that the saved data cannot confirm are held back from the page (not shown, not named, not in the links the app builds), counted in the link notice, and shown again when the link is opened once Yahoo answers (owner's decision of 2 Dec). A partial answer is not covered: when Yahoo returns prices for some assets and nothing for a good one, the data layer reports that asset exactly as it reports an unknown one (`dropped`, with `source` `yahoo`), so from a link it is left out and counted like any other, and comes back when the original link is opened again. `assets=` with no value is the empty selection |
+| `assets` | the tickers in use, in the asset box's order (`AAPL+MSFT`): the box's assets without the ones the data layer dropped in that run, which stay in the box with their note but are never written into the address or into a link the app builds | the assets in use are the ready-made example, in its own order | Cleaned like typed tickers: split on spaces and commas, upper case, no duplicates. An entry must have a ticker's shape before it is looked up or shown: at most 20 ASCII characters, letters and digits in groups joined by a single `.`, `-` or `=`, at least one letter, one `^` allowed in front only; entries that fail are left out and only counted, in the notice "Check the tickers". More than 30: the first 30 are kept, with the notice "Too many assets" (owner's decision of 2 Dec: the limit stays). An asset that arrives by link (first load, a followed link, Back or Forward) and that the data layer drops is left out of the selection and never named: the notice gives only how many, and the address is rewritten without it (owner's decision of 2 Dec); an asset the visitor types keeps the data note that names it. When Yahoo Finance gives nothing for the selection as a whole (`PriceData.source` is `snapshot`, or `prices` is empty), nothing is dropped and the address keeps every asset: typed assets are named in the data notes as before, and a link's assets that the saved data cannot confirm are held back from the page (not shown, not named, not in the links the app builds), counted in the link notice, and shown again when the link is opened once Yahoo answers (owner's decision of 2 Dec). A partial answer, where Yahoo returns prices for some assets and nothing for one it knows (`PriceData.unanswered`), is treated the same way: that asset is not dropped and the address keeps it; from a link it is held back from the page (not shown, not named, not in the links the app builds) and counted in the same notice, and a typed one is named in the data notes and stays in the address and the links. Only `dropped` without `unanswered` is a dropped asset. A good asset whose lookup also failed cannot be told from a typo and is still dropped. A partial answer is kept in the price cache for two minutes, not an hour, so trying again soon brings the whole selection. `assets=` with no value is the empty selection |
 | `period` | `3y`, `5y`, `10y` or `dates` | `5y`, the default | 5 years, notice |
 | `from`, `to` | an ISO date, `2024-01-31` | the period is not `dates`; with `dates` both are always written, so a link means the same days whenever it is opened | Read only with `period=dates`. Not a date, before 1 Jan 1980 or after today: that box's default (5 years ago, today), notice. A start not before the end: the dates given go back to their defaults, notice |
 | `rf` | the risk-free rate in percent, plain digits (`4.15`) | it equals the slider's default (the saved rate, to two decimals) | Plain digits with at most one point, 0 to 10 on steps of 0.05; otherwise the default, notice |
@@ -276,7 +328,7 @@ In a state without results the tabs are not drawn: there the footer's link opens
 
 Stable, because addresses and shared links name them.
 
-- Tabs, in order: Comparison, Weights, Methodology (`app/components/tabs.py`). Risk, Data, Inputs and Returns join as each is built; a tab that is not ready is not listed. In the address a tab is its name in lower case, so renaming a tab breaks the links that name it.
+- Tabs, in order: Comparison, Weights, Risk, Methodology (`app/components/tabs.py`). Data, Inputs and Returns join as each is built; a tab that is not ready is not listed. In the address a tab is its name in lower case, so renaming a tab breaks the links that name it.
 - Every heading of `docs/methodology.md` the tab draws gets the anchor `labels.methodology_anchor(heading)`: lower case, each run of characters that is not a letter or a digit becomes one hyphen, none at either end ("1-day VaR (95%)" gives `1-day-var-95`). Renaming a heading changes its anchor: the links the app builds follow it (through the keys below), links already shared no longer land on it.
 - Every "Learn more" link and the footer's link are built from one table of section keys (`labels.METHODOLOGY_SECTIONS`); a test checks that every key names a heading the document has.
 
@@ -299,6 +351,10 @@ Stable, because addresses and shared links name them.
 | `random-portfolios` | The cloud of random portfolios | `the-cloud-of-random-portfolios` |
 | `capital-market-line` | The capital market line | `the-capital-market-line` |
 | `target-risk` | The target-volatility portfolio | `the-target-volatility-portfolio` |
+| `concentration` | Concentration | `concentration` |
+| `top-3-weight` | Top 3 weight | `top-3-weight` |
+| `risk-contribution` | Risk contribution | `risk-contribution` |
+| `correlation` | Correlation | `correlation` |
 
 What the tab expects of the document: each method under a level-2 heading named as above, with its formula under a level-3 heading below it (shown in the closed "Formula" block); a level-2 heading "Disclosures" (anchor `disclosures`), drawn last. If the document cannot be read, or has no disclosures, the tab takes the numbered lines under "7. Disclosures" in `docs/PLAN.md`, so that heading and its eight lines stay word for word.
 
@@ -324,6 +380,7 @@ Every cache in `app/cache.py` has a maximum number of entries (the entry used lo
 `app/assets/anchor.js` is the only script the app adds to the page, given through `st.html(..., unsafe_allow_javascript=True)` in a hidden container (`components/page.py`). Any other script is the owner's decision.
 
 - It may read the address's fragment, the heading with that id (whether it is drawn and where its top is) and the app root's `data-test-script-state` attribute (a test pins that name against the installed Streamlit), and it may scroll that heading to the top.
+- It replaces `history.pushState` with `history.replaceState` for the app's page and, when the outer page shares its origin (the Cloud's wrapper does), for the outer page too, so an address write never adds a history entry. This depends on how Streamlit Community Cloud wraps the app; if that changes, the address simply adds entries again and nothing breaks. A hand-check after each deploy covers it.
 - It stops at the visitor's first wheel, touch, key or mouse-button event; after ten checks in a row with the heading in place and the app idle (pending owner decision: ten checks instead of the proof's one quiet second); and never later than 15 seconds after a load or a change of anchor. One instance per page.
 - It must not make any network request, use storage or cookies, read text or input values, write into the page, evaluate the fragment, or block input. Nothing from a visitor is put into its text, and the file never contains a less-than sign (Streamlit's sanitizer reads one as markup).
 

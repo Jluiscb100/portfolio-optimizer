@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from optimizer.constraints import require_feasible
-from optimizer.estimators import MIN_VOLATILITY, Inputs
+from optimizer.estimators import MIN_VOLATILITY, Inputs, daily_returns
 from optimizer.methods import METHODS, OptimizationError
 
 VALIDITY_TOLERANCE = 1e-8  # on the sum of the weights and on the bounds
@@ -139,6 +139,71 @@ def historical_var_cvar(
     held constant every day). VaR is minus the (1 - level) quantile of that series; CVaR is
     minus the mean of the days at or below that quantile.
     """
-    portfolio = returns[weights.index].to_numpy() @ weights.to_numpy()
+    portfolio = portfolio_returns(returns, weights).to_numpy()
     cutoff = np.quantile(portfolio, 1 - level)
     return float(-cutoff), float(-portfolio[portfolio <= cutoff].mean())
+
+
+def portfolio_returns(returns: pd.DataFrame, weights: pd.Series) -> pd.Series:
+    """The portfolio's daily simple return on each date of `returns`: sum_i w_i r_{i,t}.
+
+    The weights are the same every day, so the portfolio is rebalanced daily back to them.
+    They are matched to the columns by label; columns without a weight are ignored.
+    """
+    return pd.Series(returns[weights.index].to_numpy() @ weights.to_numpy(), index=returns.index)
+
+
+def growth_of_one(prices: pd.DataFrame, weights: pd.Series) -> pd.Series:
+    """What 1 USD invested on the first price date is worth on each price date, rebalanced
+    daily to the same weights: 1.0 on the first date, then the cumulative product of
+    1 + the portfolio's daily return. The ending value is the last element.
+    """
+    growth = (1 + portfolio_returns(daily_returns(prices), weights)).cumprod()
+    return pd.concat([pd.Series([1.0], index=prices.index[:1]), growth])
+
+
+@dataclass
+class Drawdown:
+    depth: float  # the largest fall from a peak, as a positive fraction (0.25 is 25%); 0.0 if none
+    peak_date: pd.Timestamp | None  # the last date at the peak before the fall; None if none
+    trough_date: pd.Timestamp | None  # the lowest point of that fall; None if none
+    recovery_date: pd.Timestamp | None  # the first date back at or above the peak
+    recovered: bool  # False: the period ends before the peak is reached again
+    duration_days: int | None  # price dates from peak to recovery; None if not recovered
+    duration_calendar_days: int | None  # calendar days from peak to recovery; None likewise
+
+
+NO_DRAWDOWN = Drawdown(0.0, None, None, None, True, 0, 0)
+
+
+def max_drawdown(growth: pd.Series) -> Drawdown:
+    """The maximum drawdown of a value series (such as growth_of_one) and its duration.
+
+    Drawdown on each date: 1 - W_t / max(W_s, s <= t). The maximum is the deepest one. Ties:
+    the earliest trough of that depth; its peak is the last date at the peak value before the
+    trough (the fall starts there). Recovery is the first date after the trough with a value at
+    or above the peak. The duration runs from the peak to the recovery, counted in price dates
+    and in calendar days; when the period ends first, recovered is False and both are None. A
+    series that never falls below an earlier value gives NO_DRAWDOWN.
+    """
+    w = growth.to_numpy()
+    peaks = np.maximum.accumulate(w)
+    falls = 1 - w / peaks
+    trough = int(np.argmax(falls))
+    if falls[trough] <= 0:
+        return NO_DRAWDOWN
+    peak = int(np.flatnonzero(w[: trough + 1] == peaks[trough])[-1])
+    back = np.flatnonzero(w[trough + 1 :] >= w[peak])
+    dates = growth.index
+    if len(back) == 0:
+        return Drawdown(float(falls[trough]), dates[peak], dates[trough], None, False, None, None)
+    recovery = trough + 1 + int(back[0])
+    return Drawdown(
+        depth=float(falls[trough]),
+        peak_date=dates[peak],
+        trough_date=dates[trough],
+        recovery_date=dates[recovery],
+        recovered=True,
+        duration_days=recovery - peak,
+        duration_calendar_days=(dates[recovery] - dates[peak]).days,
+    )

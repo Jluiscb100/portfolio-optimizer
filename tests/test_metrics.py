@@ -30,9 +30,13 @@ from optimizer.estimators import (
 )
 from optimizer.methods import OptimizationError
 from optimizer.metrics import (
+    Drawdown,
     correlation,
+    growth_of_one,
     historical_var_cvar,
+    max_drawdown,
     portfolio_result,
+    portfolio_returns,
     risk_contribution,
     run_all,
 )
@@ -144,7 +148,7 @@ print(json.dumps({"solved": solved, "before": before, "after": "sklearn" in sys.
 
 def test_asset_statistics(prices):
     returns = daily_returns(prices)
-    stats = asset_statistics(returns, rf=0.02)
+    stats = asset_statistics(returns, rf=0.02, periods_per_year=252)
     assert list(stats.columns) == ["mean", "std", "min", "max", "cv", "sharpe"]
     assert list(stats.index) == list(prices.columns)
     one = returns["KO"].to_numpy()
@@ -152,7 +156,9 @@ def test_asset_statistics(prices):
     row = stats.loc["KO"]
     assert row["mean"] == pytest.approx(mean) and row["std"] == pytest.approx(std)
     assert row["min"] == one.min() and row["max"] == one.max()
-    assert row["cv"] == pytest.approx(std / mean)
+    assert np.isnan(row["cv"])  # KO's mean is negative in the fixture: not available
+    msft = stats.loc["MSFT"]
+    assert msft["cv"] == pytest.approx(msft["std"] / msft["mean"])
     assert row["sharpe"] == pytest.approx((mean - 0.02) / std)
     # The same numbers the methods use.
     inputs = build_inputs(prices, rf=0.02, max_weight=1.0)
@@ -280,7 +286,7 @@ def test_asset_statistics_follow_the_factor_of_the_inputs(crypto_prices):
     assert np.allclose(stats["std"] ** 2, np.diag(inputs.cov), rtol=1e-12)
     assert np.allclose(stats["sharpe"], (inputs.mu - 0.04) / np.sqrt(np.diag(inputs.cov)))
     # The single-day figures are not annualized: the same with either factor.
-    default = asset_statistics(returns, rf=0.04)
+    default = asset_statistics(returns, rf=0.04, periods_per_year=TRADING_DAYS)
     pd.testing.assert_frame_equal(stats[["min", "max"]], default[["min", "max"]], check_exact=True)
     assert np.allclose(stats["mean"] / default["mean"], 365 / 252)
     assert np.allclose(stats["std"] / default["std"], np.sqrt(365 / 252))
@@ -666,3 +672,219 @@ def test_portfolio_result_refuses_inputs_that_are_not_finite(hand, field):
         inputs.cov.iloc[0, 1] = inputs.cov.iloc[1, 0] = np.nan
     with pytest.raises(OptimizationError, match="undefined"):
         portfolio_result("x", weights, inputs)
+
+
+# --- per-asset statistics for the Data tab (owner decisions of 2 Dec) ---------------------------
+
+
+def test_asset_statistics_need_the_periods_per_year(prices):
+    with pytest.raises(TypeError):
+        asset_statistics(daily_returns(prices), rf=0.02)
+
+
+def test_coefficient_of_variation_is_not_available_unless_the_mean_is_positive():
+    returns = pd.DataFrame(
+        {"up": [0.01, 0.03, -0.01], "flat": [0.01, -0.02, 0.01], "down": [-0.02, 0.01, -0.02]}
+    )
+    stats = asset_statistics(returns, rf=0.0, periods_per_year=TRADING_DAYS)
+    up = returns["up"]
+    expected = up.std(ddof=1) * np.sqrt(252) / (up.mean() * 252)
+    assert stats.loc["up", "cv"] == pytest.approx(expected)
+    assert np.isnan(stats.loc["flat", "cv"]) and np.isnan(stats.loc["down", "cv"])
+    # The other columns are still there for every asset.
+    assert stats.drop(columns="cv").notna().all().all()
+
+
+def test_asset_statistics_use_the_sample_volatility_whatever_the_estimator(snapshot_prices):
+    returns = daily_returns(snapshot_prices)
+    stats = asset_statistics(returns, rf=0.04, periods_per_year=TRADING_DAYS)
+    shrunk = build_inputs(snapshot_prices, rf=0.04, max_weight=1.0, covariance="ledoit_wolf")
+    assert np.allclose(stats["std"], returns.std(ddof=1) * np.sqrt(252), rtol=1e-12, atol=0)
+    assert not np.allclose(stats["std"] ** 2, np.diag(shrunk.cov), rtol=1e-6, atol=0)
+
+
+# --- portfolio returns, growth of 1 USD, maximum drawdown --------------------------------------
+
+
+def test_portfolio_returns_by_hand():
+    returns = pd.DataFrame(
+        {"A": [0.10, -0.05], "B": [0.00, 0.05]}, index=pd.to_datetime(["2024-01-02", "2024-01-03"])
+    )
+    out = portfolio_returns(returns, pd.Series({"B": 0.25, "A": 0.75}))  # order does not matter
+    assert list(out.index) == list(returns.index)
+    assert out.to_numpy() == pytest.approx([0.075, -0.025], abs=1e-15)
+
+
+def test_portfolio_returns_on_the_fixture_are_the_weighted_sum(prices):
+    returns = daily_returns(prices)
+    weights = pd.Series([0.4, 0.3, 0.2, 0.1], index=prices.columns)
+    expected = sum(weights[t] * returns[t] for t in prices.columns)
+    assert np.allclose(portfolio_returns(returns, weights), expected, rtol=1e-12, atol=1e-15)
+
+
+def test_var_and_cvar_rest_on_the_same_portfolio_returns(prices):
+    returns = daily_returns(prices)
+    weights = pd.Series(0.25, index=prices.columns)
+    series = portfolio_returns(returns, weights).to_numpy()
+    cutoff = np.quantile(series, 1 - 0.95)
+    var, cvar = historical_var_cvar(returns, weights)
+    assert var == -cutoff and cvar == -series[series <= cutoff].mean()
+
+
+def test_growth_of_one_by_hand():
+    prices = pd.DataFrame(
+        {"A": [100.0, 110.0, 99.0]},
+        index=pd.to_datetime(["2024-01-02", "2024-01-03", "2024-01-04"]),
+    )
+    growth = growth_of_one(prices, pd.Series({"A": 1.0}))
+    assert list(growth.index) == list(prices.index)
+    assert growth.iloc[0] == 1.0
+    assert growth.to_numpy() == pytest.approx([1.0, 1.1, 0.99], abs=1e-15)
+    assert growth.iloc[-1] == pytest.approx(0.99)  # the ending value; +10% then -10%
+
+
+def test_growth_of_one_on_the_fixture_is_a_portfolio_rebalanced_daily(prices):
+    """Independent computation: walk the days, sell everything at each close and buy the
+    same weights again; the value of the holdings is the growth of 1 USD."""
+    weights = pd.Series([0.4, 0.3, 0.2, 0.1], index=prices.columns)
+    values = [1.0]
+    for today, yesterday in zip(prices.to_numpy()[1:], prices.to_numpy()[:-1], strict=True):
+        shares = values[-1] * weights.to_numpy() / yesterday
+        values.append(float(shares @ today))
+    growth = growth_of_one(prices, weights)
+    assert growth.iloc[0] == 1.0
+    assert np.allclose(growth.to_numpy(), values, rtol=1e-12, atol=0)
+
+
+def test_growth_of_one_asset_is_its_price_relative(prices):
+    weights = pd.Series([0.0, 1.0, 0.0, 0.0], index=prices.columns)
+    expected = prices["MSFT"] / prices["MSFT"].iloc[0]
+    assert np.allclose(growth_of_one(prices, weights), expected, rtol=1e-12, atol=0)
+
+
+def wealth(values):
+    """A growth series on consecutive calendar days from 1 Jan 2024."""
+    return pd.Series(values, index=pd.date_range("2024-01-01", periods=len(values), freq="D"))
+
+
+def day(i):
+    return pd.Timestamp("2024-01-01") + pd.Timedelta(days=i)
+
+
+def test_drawdown_by_hand_with_recovery():
+    growth = wealth([1.0, 1.2, 0.9, 1.0, 1.25, 1.1])
+    out = max_drawdown(growth)
+    assert out.depth == pytest.approx(0.25)
+    assert (out.peak_date, out.trough_date, out.recovery_date) == (day(1), day(2), day(4))
+    assert out.recovered and out.duration_days == 3 and out.duration_calendar_days == 3
+
+
+def test_drawdown_duration_counts_price_dates_and_calendar_days_apart():
+    index = pd.to_datetime(["2024-01-05", "2024-01-08", "2024-01-09", "2024-01-10"])  # Fri..Wed
+    out = max_drawdown(pd.Series([1.0, 0.8, 0.9, 1.0], index=index))
+    assert out.peak_date == index[0] and out.recovery_date == index[3]
+    assert out.duration_days == 3 and out.duration_calendar_days == 5
+
+
+def test_drawdown_recovered_when_the_peak_is_reached_exactly():
+    out = max_drawdown(wealth([1.0, 2.0, 1.0, 2.0]))
+    assert out.recovered and out.recovery_date == day(3) and out.duration_days == 2
+
+
+def test_no_drawdown_at_all():
+    for values in ([1.0, 1.1, 1.2, 1.3], [1.0, 1.0, 1.0], [1.0]):
+        out = max_drawdown(wealth(values))
+        assert out == Drawdown(
+            depth=0.0,
+            peak_date=None,
+            trough_date=None,
+            recovery_date=None,
+            recovered=True,
+            duration_days=0,
+            duration_calendar_days=0,
+        )
+
+
+def test_drawdown_at_the_last_date_is_not_yet_recovered():
+    out = max_drawdown(wealth([1.0, 1.1, 0.88]))
+    assert out.depth == pytest.approx(0.2)
+    assert (out.peak_date, out.trough_date) == (day(1), day(2))
+    assert not out.recovered
+    assert out.recovery_date is None and out.duration_days is None
+    assert out.duration_calendar_days is None
+
+
+def test_drawdown_partly_regained_is_not_yet_recovered():
+    out = max_drawdown(wealth([1.0, 2.0, 1.0, 1.5]))
+    assert out.depth == 0.5 and out.trough_date == day(2) and not out.recovered
+
+
+def test_drawdown_from_the_first_date():
+    out = max_drawdown(wealth([1.0, 0.9, 1.05]))
+    assert out.peak_date == day(0) and out.recovery_date == day(2)
+
+
+def test_drawdown_ties_take_the_first_trough():
+    # Two falls of exactly 50%: the first is reported.
+    out = max_drawdown(wealth([1.0, 2.0, 1.0, 2.0, 1.0, 1.5]))
+    assert (out.peak_date, out.trough_date, out.recovery_date) == (day(1), day(2), day(3))
+
+
+def test_drawdown_peak_is_the_last_date_at_the_peak_value():
+    # The fall starts after the last close at the peak, so the time under water starts there.
+    out = max_drawdown(wealth([1.0, 2.0, 2.0, 1.0, 2.0]))
+    assert out.peak_date == day(2) and out.duration_days == 2
+
+
+def test_drawdown_is_the_deepest_fall_not_the_longest():
+    out = max_drawdown(wealth([1.0, 0.95, 0.96, 0.97, 0.98, 0.99, 1.0, 2.0, 1.4, 2.1]))
+    assert out.depth == pytest.approx(0.3)
+    assert (out.peak_date, out.trough_date, out.recovery_date) == (day(7), day(8), day(9))
+
+
+def brute_force_drawdown(growth):
+    """Independent check: every pair of dates (i before j), the fall 1 - W_j / W_i; the deepest,
+    the earliest trough on ties and the latest peak for that trough; the recovery is the first
+    later date at or above the peak."""
+    w = growth.to_numpy()
+    n = len(w)
+    falls = np.triu(1 - w[None, :] / w[:, None])  # [i, j], zero below the diagonal
+    depth = falls.max()
+    if depth <= 0:
+        return 0.0, None, None, None
+    trough = int(np.flatnonzero((falls == depth).any(axis=0))[0])
+    peak = int(np.flatnonzero(falls[:, trough] == depth)[-1])
+    later = [k for k in range(trough + 1, n) if w[k] >= w[peak]]
+    return depth, peak, trough, (later[0] if later else None)
+
+
+@pytest.mark.parametrize("weights", [[0.25, 0.25, 0.25, 0.25], [0.0, 0.0, 1.0, 0.0]])
+def test_drawdown_on_the_fixture_matches_a_brute_force(prices, weights):
+    growth = growth_of_one(prices, pd.Series(weights, index=prices.columns))
+    depth, peak, trough, recovery = brute_force_drawdown(growth)
+    out = max_drawdown(growth)
+    assert out.depth == pytest.approx(depth, rel=1e-12)
+    assert out.peak_date == growth.index[peak] and out.trough_date == growth.index[trough]
+    assert recovery is None and not out.recovered  # the fixture ends in the March 2020 fall
+
+
+def test_drawdown_on_the_saved_prices_matches_a_brute_force(snapshot_prices):
+    seen = set()
+    for ticker in snapshot_prices.columns:
+        weights = pd.Series(0.0, index=snapshot_prices.columns)
+        weights[ticker] = 1.0
+        growth = growth_of_one(snapshot_prices, weights)
+        depth, peak, trough, recovery = brute_force_drawdown(growth)
+        out = max_drawdown(growth)
+        assert out.depth == pytest.approx(depth, rel=1e-12), ticker
+        assert out.peak_date == growth.index[peak], ticker
+        assert out.trough_date == growth.index[trough], ticker
+        if recovery is None:
+            assert not out.recovered and out.duration_days is None, ticker
+        else:
+            assert out.recovery_date == growth.index[recovery], ticker
+            assert out.duration_days == recovery - peak, ticker
+            days = (growth.index[recovery] - growth.index[peak]).days
+            assert out.duration_calendar_days == days, ticker
+        seen.add(out.recovered)
+    assert seen == {True, False}  # both cases occur in the saved prices

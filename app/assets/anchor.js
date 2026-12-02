@@ -1,13 +1,24 @@
 (() => {
-  // The only script this app adds to the page (components/page.py, landing_script). It reads
-  // two things, the fragment of the page address (#anchor) and where that heading sits on the
-  // screen, and it does one thing: scroll. It sends nothing and keeps nothing: no network
-  // request, no browser storage, no reading of anything the visitor typed.
+  // The only script this app adds to the page (components/page.py, landing_script). It does
+  // two things. It lands a "Learn more" link on its heading: it reads the fragment of the page
+  // address (#anchor) and where that heading sits on the screen, and scrolls. And it keeps the
+  // page address from adding history entries: a change of the selection replaces the address
+  // instead of pushing a new one, so Back leaves the app and a link still shares the selection.
+  // It sends nothing and keeps nothing: no network request, no browser storage, no reading of
+  // anything the visitor typed.
   //
-  // Why it is needed: a "Learn more" link opens the Methodology tab at a heading. Streamlit
-  // scrolls to a heading once, when it is first drawn; content that arrives or changes size
-  // afterwards (formulas, fonts, charts, blocks filled in above) then pushes the heading away.
-  // This script keeps the heading at the top until the page has stopped moving, then stops.
+  // Why the scroll is needed: a "Learn more" link opens the Methodology tab at a heading.
+  // Streamlit scrolls to a heading once, when it is first drawn; content that arrives or changes
+  // size afterwards (formulas, fonts, charts, blocks filled in above) then pushes the heading
+  // away. This script keeps the heading at the top until the page has stopped moving, then
+  // stops.
+  //
+  // Why the address is replaced: Streamlit writes each change of the address with
+  // history.pushState, and on Streamlit Community Cloud the outer page that holds the app's
+  // frame pushes an entry of its own as well, so Back took two presses per change and did not
+  // restore every value. Here pushState is made to replace instead, in this page and, when the
+  // app sits in a frame of the same origin, in the outer page. Locally there is no outer page
+  // (window.parent is this window). If the outer page cannot be reached, it is left as it is.
   //
   // It depends on one detail of Streamlit: the attribute data-test-script-state on the app's
   // root element, which reads "notRunning" while the app is idle (tests/test_app_links.py
@@ -17,6 +28,18 @@
   // Never write a less-than sign in this file: Streamlit's sanitizer reads it as markup.
   if (window.poAnchor) return; // one instance per document, however often the element is redrawn
   window.poAnchor = true;
+  // Every address write replaces the current history entry; nothing else of the history changes.
+  const replaceOnly = (h) => {
+    h.pushState = function (s, t, u) {
+      return h.replaceState(s, t, u);
+    };
+  };
+  replaceOnly(window.history);
+  try {
+    if (window.parent !== window) replaceOnly(window.parent.history);
+  } catch {
+    // an outer page of another origin: left as it is
+  }
   const TICK = 100; // ms between checks
   // Checks in a row that must find the heading in place and the app idle before stopping (one
   // second). Counted in checks, not in time: while the page is busy drawing, no check runs, and
