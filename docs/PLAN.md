@@ -205,7 +205,7 @@ Success: owner approves the look and the flow. Gate.
 ## Part 7 · Tabs
 The 2 Dec target is dropped (owner's decision of 1 Dec): the goal is the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later; reviews and the merge rules are unchanged. The work goes to `main` in merges, in the owner's order of 1 Dec; each merge has its full review, then the reboot on Streamlit Community Cloud and the deployed check.
 - [x] Part 7a and 7b: Comparison tab (frontier with method points) and Weights tab; merged 1 Dec (`4356fc0`), the minimum cut
-- [ ] Merge A (Part 7c): the Comparison layers (random portfolios, capital market line, "Choose a volatility"), the Methodology tab, the selection in the page address, same-tab links with the landing script, cache limits, the methodology fix
+- [x] Merge A (Part 7c): the Comparison layers (random portfolios, capital market line, "Choose a volatility"), the Methodology tab, the selection in the page address, same-tab links with the landing script, cache limits, the methodology fix
 - [ ] Merge B: Risk tab (with VaR and CVaR if time)
 - [ ] Merge C: Data tab (with CSV download); also removes the temporary first sentence of `docs/methodology.md`
 - [ ] Merge D: Inputs and Returns tabs
