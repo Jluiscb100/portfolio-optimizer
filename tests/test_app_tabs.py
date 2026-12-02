@@ -9,6 +9,7 @@ import dataclasses
 import inspect
 import itertools
 import json
+import math
 import re
 import sys
 import tomllib
@@ -20,7 +21,10 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+import optimizer.data
 import optimizer.frontier
+from optimizer.constraints import default_max_weight
+from optimizer.data import DEFAULT_PRESET
 from optimizer.estimators import build_inputs
 from optimizer.frontier import (
     CLOUD_CAPTION,
@@ -49,6 +53,47 @@ from test_app_smoke import (
 
 KEYS = [m.key for m in METHODS]
 NAMES = {m.key: m.name for m in METHODS}
+
+
+def example_targets() -> SimpleNamespace:
+    """Positions on the example's target slider, in percent, for the tests that move it. Each
+    is worked out here from the package's range for the example on its saved prices, never
+    typed: the saved data is refreshed every month, and only tests/test_example_figures.py
+    pins its figures. The prices are read as the app reads them for the example, from the
+    saved file alone: this runs when the tests are collected, before the fixture that keeps
+    Yahoo out is in place.
+
+    `opens` is the first step with a fully invested portfolio and `top` the last step of the
+    range; `with_cash` lies below the minimum-variance volatility (one answer, with cash);
+    `two` are two steps between `opens` and the maximum-Sharpe volatility, a third and two
+    thirds of the way (two answers); `fully` lies between the maximum-Sharpe volatility and
+    `top` (one answer, fully invested); `whole` is a whole number of percent on the slider."""
+    rf = round(optimizer.data.saved_risk_free().rate * 100, 2) / 100  # the slider's default
+    saved = optimizer.data.saved_prices(list(DEFAULT_PRESET), 5).prices
+    inputs = build_inputs(saved, rf, default_max_weight(len(DEFAULT_PRESET)))
+    limits = target_risk_range(efficient_frontier(inputs, run_all(inputs)))
+    top = math.floor(round(limits.highest * 1000, 9)) / 10
+    opens = min(math.ceil(round(limits.fully_invested_from * 1000, 9)) / 10, top)
+    tangency = limits.tangency * 100
+    found = SimpleNamespace(
+        opens=opens,
+        top=top,
+        with_cash=round(opens / 2, 1),
+        two=tuple(round(opens + (tangency - opens) * share, 1) for share in (1 / 3, 2 / 3)),
+        fully=round((tangency + top) / 2, 1),
+        whole=float(math.floor(opens)),
+    )
+    # What the tests below rely on. If a refresh of the saved prices ever breaks one of these,
+    # the example's range has become too narrow for that kind of position, and the tests that
+    # use it need another selection: nothing here is a figure to update.
+    assert 0 < found.with_cash < limits.fully_invested_from * 100
+    assert opens < found.two[0] < found.two[1] < tangency - 0.1
+    assert tangency < found.fully <= top
+    assert 0 < found.whole <= top
+    return found
+
+
+TARGETS = example_targets()
 CONTRACT_COLORS = {  # docs/CONTRACTS.md
     "equal_weight": "#6B6878",
     "min_variance": "#3A8DF2",
@@ -1195,8 +1240,12 @@ def test_the_target_slider_takes_its_limits_from_the_packages_range():
     assert limits.fully_invested_from <= slider.value / 100 < limits.tangency
 
 
-@pytest.mark.parametrize("percent", [None, 13.0, 14.0])
+@pytest.mark.parametrize(
+    "percent", [None, *TARGETS.two], ids=["where it opens", "a third", "two thirds"]
+)
 def test_the_target_result_is_the_packages_rows_on_the_chart_and_in_the_cards(percent):
+    # Three positions between the minimum-variance and the maximum-Sharpe volatility, taken
+    # from the package's range (example_targets): each has both answers.
     at = tick(run_app(), "target")
     if percent is not None:
         at.slider(key="target").set_value(percent).run()
@@ -1264,9 +1313,9 @@ def test_the_capital_market_line_stays_on_while_a_mix_with_cash_is_shown():
 
 def test_a_target_below_minimum_variance_has_only_the_mix_with_cash():
     at = tick(run_app(), "target")
-    at.slider(key="target").set_value(5.0).run()
+    at.slider(key="target").set_value(TARGETS.with_cash).run()
     inputs, run, frontier = package_frontier(at)
-    target = target_risk_portfolio(inputs, run, frontier, 0.05)
+    target = target_risk_portfolio(inputs, run, frontier, round(TARGETS.with_cash * 10) / 1000)
     labels = sys.modules["labels"]
 
     assert not at.exception
@@ -1292,9 +1341,9 @@ def test_a_target_below_minimum_variance_has_only_the_mix_with_cash():
 
 def test_a_target_above_maximum_sharpe_is_one_answer_fully_invested():
     at = tick(run_app(), "target")
-    at.slider(key="target").set_value(15.0).run()
+    at.slider(key="target").set_value(TARGETS.fully).run()
     inputs, run, frontier = package_frontier(at)
-    target = target_risk_portfolio(inputs, run, frontier, 0.15)
+    target = target_risk_portfolio(inputs, run, frontier, round(TARGETS.fully * 10) / 1000)
     labels = sys.modules["labels"]
 
     assert not at.exception
@@ -1499,7 +1548,7 @@ def test_a_target_that_cannot_be_worked_out_is_a_calm_notice(monkeypatch, error,
 
 def test_the_layers_do_not_follow_the_method_selector_and_survive_a_run_without_tabs():
     at = tick(run_app(), "cloud", "target")
-    at.slider(key="target").set_value(13.0).run()
+    at.slider(key="target").set_value(TARGETS.two[0]).run()
     before = chart(at, "frontier")
 
     at.checkbox(key="pick-max_sharpe").uncheck().run()  # the method the line goes through
@@ -1517,7 +1566,7 @@ def test_the_layers_do_not_follow_the_method_selector_and_survive_a_run_without_
     assert len(at.tabs) == 0
     at.slider(key="max_weight").set_value(30).run()
     assert at.checkbox(key="layer-cloud").value and at.checkbox(key="layer-target").value
-    assert at.slider(key="target").value == 13.0  # the visitor's own target is kept
+    assert at.slider(key="target").value == TARGETS.two[0]  # the visitor's own target is kept
     assert "cloud" in kinds(chart(at, "frontier"))
 
 
@@ -1613,31 +1662,34 @@ def test_the_axes_follow_every_solved_method_not_the_ticked_ones():
     at = run_app()
     _, _, frontier = package_frontier(at)
     before = chart(at, "frontier")["layout"]
-    # Equal weight has the lowest average return of everything drawn on the example, so it
-    # alone sets where the return axis starts: axes that followed the ticks would move.
-    lowest = frontier.methods["expected_return"].idxmin()
-    assert lowest == "equal_weight"
-    assert (
-        frontier.methods.loc[lowest, "expected_return"] < frontier.points["expected_return"].min()
-    )
-    others = frontier.methods["expected_return"].drop(lowest).min()
-    assert others > frontier.methods.loc[lowest, "expected_return"]
-
-    at.checkbox(key=f"pick-{lowest}").uncheck().run()
-    after = chart(at, "frontier")
-    assert lowest not in traces(after, "method")
-    for axis in ["xaxis", "yaxis"]:
-        assert after["layout"][axis]["range"] == before[axis]["range"]
-        assert after["layout"][axis]["dtick"] == before[axis]["dtick"]
-    # The same on the figure itself, for the volatility axis: a method to the right of the
-    # line's end sets the axis whether or not it is ticked.
+    # Whichever method sets an end of an axis on the example (which one changes with the saved
+    # prices), unticking it must not move the axes: each of the five is unticked in turn.
+    for key in frontier.methods.index:
+        at.checkbox(key=f"pick-{key}").uncheck().run()
+        after = chart(at, "frontier")
+        assert key not in traces(after, "method")
+        for axis in ["xaxis", "yaxis"]:
+            assert after["layout"][axis]["range"] == before[axis]["range"], key
+            assert after["layout"][axis]["dtick"] == before[axis]["dtick"], key
+        at.checkbox(key=f"pick-{key}").check().run()
+    # The same on the figure itself, with a method put where it alone sets an axis: to the
+    # right of the line's end, then under everything else drawn. Axes that followed the ticks
+    # would move when it is unticked.
     figure = sys.modules["charts.frontier"].figure
+    without = [k for k in KEYS if k != "equal_weight"]
     wide = dataclasses.replace(frontier, methods=frontier.methods.copy())
     wide.methods.loc["equal_weight", "volatility"] = frontier.points["volatility"].max() + 0.05
     ticked = figure(wide, KEYS).to_plotly_json()["layout"]
-    unticked = figure(wide, [k for k in KEYS if k != "equal_weight"]).to_plotly_json()["layout"]
+    unticked = figure(wide, without).to_plotly_json()["layout"]
     assert list(ticked["xaxis"]["range"]) == list(unticked["xaxis"]["range"])
     assert ticked["xaxis"]["range"][1] > wide.methods.loc["equal_weight", "volatility"]
+    low = dataclasses.replace(frontier, methods=frontier.methods.copy())
+    drawn = pd.concat([frontier.methods["expected_return"], frontier.points["expected_return"]])
+    low.methods.loc["equal_weight", "expected_return"] = drawn.min() - 0.05
+    ticked = figure(low, KEYS).to_plotly_json()["layout"]
+    unticked = figure(low, without).to_plotly_json()["layout"]
+    assert list(ticked["yaxis"]["range"]) == list(unticked["yaxis"]["range"])
+    assert ticked["yaxis"]["range"][0] < low.methods.loc["equal_weight", "expected_return"]
 
 
 def test_the_lines_points_are_also_a_table_that_needs_no_pointer():
@@ -1882,19 +1934,34 @@ def test_a_dashed_stretch_too_short_to_see_is_not_drawn():
 
 
 def test_target_markers_that_would_cover_each_other_are_nested_not_moved():
-    at = tick(run_app(), "target")  # 12.3%: two points of return apart, drawn side by side
+    # Where the two answers sit on the example changes with the saved prices, so the two
+    # positions are found with the package: they are far apart where the slider opens or
+    # nowhere, and they close in on each other towards the maximum-Sharpe volatility.
+    at = tick(run_app(), "target")
     chart_module = sys.modules["charts.frontier"]
-    apart = traces(chart(at, "frontier"), "target")
-    assert list(apart) == ["with_cash", "fully_invested"]
-    assert [m["marker"]["size"] for m in apart.values()] == [14, 14]
-
-    at.slider(key="target").set_value(13.0).run()  # 0.3 point apart: they would overlap
     inputs, run, frontier = package_frontier(at)
-    target = target_risk_portfolio(inputs, run, frontier, 0.13)
+
+    def gap(percent: float) -> tuple[float, object]:
+        """How far apart the two answers are drawn at this target, in pixels of the chart."""
+        target = target_risk_portfolio(inputs, run, frontier, round(percent * 10) / 1000)
+        low, high = chart(at, "frontier")["layout"]["yaxis"]["range"]
+        apart = abs(target.points["expected_return"].diff().iloc[1])
+        return apart / (high - low) * (460 - 80), target
+
+    opening = at.slider(key="target").value
+    if gap(opening)[0] >= 14 * 1.3:  # farther apart than a diamond is tall: side by side
+        apart = traces(chart(at, "frontier"), "target")
+        assert list(apart) == ["with_cash", "fully_invested"]
+        assert [m["marker"]["size"] for m in apart.values()] == [14, 14]
+
+    # The first step, going up from the opening, where the two would cover each other.
+    tangency = target_risk_range(frontier).tangency * 100
+    steps = [round(opening + k / 10, 1) for k in range(1, int((tangency - opening) * 10))]
+    close = next(step for step in steps if gap(step)[0] < 14 * 1.3)
+    at.slider(key="target").set_value(close).run()
+    distance, target = gap(close)
+    assert distance < 14 * 1.3  # closer on the chart than a diamond is tall
     figure = chart(at, "frontier")
-    low, high = figure["layout"]["yaxis"]["range"]
-    gap = abs(target.points["expected_return"].diff().iloc[1]) / (high - low) * (460 - 80)
-    assert gap < 14 * 1.3  # closer on the chart than a diamond is tall
     nested = traces(figure, "target")
     # The open one larger and underneath, the filled one smaller on top: both can be seen.
     assert list(nested) == ["fully_invested", "with_cash"]
@@ -1932,7 +1999,7 @@ def test_the_copy_document_quotes_the_labels_exactly():
             on_screen |= {v for v in value.values() if isinstance(v, str)}
     quoted = [row.split(" | ")[0][2:] for row in document.splitlines() if row.startswith("| ")]
     quoted = [text for text in quoted if text not in ("Text", "---")]
-    assert len(quoted) == 61  # 40 of the tabs and 21 of the "Page address" table
+    assert len(quoted) == 64  # 40 of the tabs, 23 of the "Page address" table, 1 of the footer
     assert len(set(quoted)) == len(quoted)
     assert [text for text in quoted if text not in on_screen] == []
     for name in ["LINE_NOTE", "TARGET_MODEL", "LAYER_TARGET_HELP", "METHODOLOGY_UNAVAILABLE"]:
@@ -1941,6 +2008,8 @@ def test_the_copy_document_quotes_the_labels_exactly():
     assert labels.TARGET_BELOW_FRONTIER_BARELY in quoted
     assert set(labels.TARGET_INTRO.values()) <= set(quoted)
     for name in ["LINK_ONE_ASSET_LEFT_OUT", "LINK_SEVERAL_ASSETS_LEFT_OUT"]:
+        assert getattr(labels, name) in quoted, name
+    for name in ["LINK_ONE_ASSET_UNCHECKED", "LINK_SEVERAL_ASSETS_UNCHECKED", "FOOTER_DISCLAIMER"]:
         assert getattr(labels, name) in quoted, name
     for name in ["LINK_ONE_DROPPED", "LINK_SEVERAL_DROPPED", "ASSETS_LIMIT"]:
         assert getattr(labels, name) in quoted, name

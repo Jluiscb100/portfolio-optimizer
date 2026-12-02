@@ -256,7 +256,7 @@ METHODOLOGY_SECTIONS.update(
     {
         "random-portfolios": "The cloud of random portfolios",
         "capital-market-line": "The capital market line",
-        "target-risk": "The target-risk portfolio",
+        "target-risk": "The target-volatility portfolio",
     }
 )
 
@@ -418,6 +418,26 @@ def link_assets_left_out(count: int) -> str:
     return LINK_SEVERAL_ASSETS_LEFT_OUT.format(count=count)
 
 
+# Assets of a link while Yahoo Finance gave no answer for the selection as a whole: they may
+# be good ones, so they are not dropped and the address keeps them, but they cannot be told
+# from a stranger's words either, so they are not shown or named. Same notice, same place;
+# `link_assets_unchecked` fills in the number.
+LINK_ONE_ASSET_UNCHECKED = (
+    "Yahoo Finance returned no usable prices for 1 asset in this link, so it is not shown. "
+    "Check the link or try again later."
+)
+LINK_SEVERAL_ASSETS_UNCHECKED = (
+    "Yahoo Finance returned no usable prices for {count} assets in this link, so they are not "
+    "shown. Check the link or try again later."
+)
+
+
+def link_assets_unchecked(count: int) -> str:
+    if count == 1:
+        return LINK_ONE_ASSET_UNCHECKED
+    return LINK_SEVERAL_ASSETS_UNCHECKED.format(count=count)
+
+
 def link_dropped(params: list[str]) -> str:
     controls = [LINK_CONTROLS[param] for param in params]
     template = LINK_ONE_DROPPED if len(controls) == 1 else LINK_SEVERAL_DROPPED
@@ -451,6 +471,14 @@ ASSETS_SEVERAL_REFUSED = (
 def assets_refused(count: int) -> str:
     return ASSETS_ONE_REFUSED if count == 1 else ASSETS_SEVERAL_REFUSED.format(count=count)
 
+
+# The footer's opening (components/page.py): the short form of the first disclosure of
+# docs/PLAN.md section 7, in the owner's approved words for its last two ideas.
+FOOTER_DISCLAIMER = (
+    "For education only. This is not investment advice or a recommendation to buy or sell any "
+    "security, and it does not consider your particular situation. Any securities named are "
+    "used only to illustrate the method."
+)
 
 # Methodology tab, Part 7c (components/tab_methodology.py). Its text is docs/methodology.md, read
 # when the tab is drawn; only the tab's own words are here, and the headings it looks up.

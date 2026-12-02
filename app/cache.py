@@ -171,7 +171,7 @@ def target_risk(
     types: TypesKey,
     target: float,
 ) -> TargetRisk:
-    """The target-risk portfolio for one volatility; the target is part of the key. Raises
+    """The target-volatility portfolio for one volatility; the target is part of the key. Raises
     OptimizationError with a plain message when the search exceeds the package's fixed budget,
     and ValueError for a target outside the range (neither is cached)."""
     run = results(price_frame, rf, max_weight, covariance, types)[0]

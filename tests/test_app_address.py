@@ -6,11 +6,15 @@ the example on a quick period comes from the saved prices of the example's ticke
 """
 
 import math
+import re
 import sys
 from datetime import date, timedelta
 from html import escape
 
+import numpy as np
+import pandas as pd
 import pytest
+import yfinance
 from streamlit.testing.v1 import AppTest
 
 import optimizer.data
@@ -26,7 +30,9 @@ from test_app_smoke import (
     NETWORK_CALLS,
     SAVED,
     column_names,
+    exact_dates,
     fake_yahoo,
+    latest_prices,
     method_columns,
     no_network,  # noqa: F401  (autouse: no Yahoo, fresh app modules and caches for every test)
     one_sentence,
@@ -35,7 +41,7 @@ from test_app_smoke import (
     table_markup,
     ticked,
 )
-from test_app_tabs import cards, chart, kinds, legend, tick
+from test_app_tabs import TARGETS, cards, chart, kinds, legend, tick
 
 KEYS = [m.key for m in METHODS]
 DEFAULT_RF = round(optimizer.data.saved_risk_free().rate * 100, 2)
@@ -497,7 +503,8 @@ TICKERS = [  # one of each kind of symbol Yahoo Finance uses
     "EURUSD=X",  # a currency pair
     "NOTATICKER",  # the form of one, whether or not it exists
     # Known remainder: a word, or a word with digits, has the form of a ticker too. The check
-    # cannot tell these from one; the data layer then says it has no prices for them, by name.
+    # cannot tell these from one, so the data layer is asked about them. What it drops is named
+    # only when the visitor typed it; from a link it is counted, never named (tests below).
     "CALL-555-0100",
     "A" * 20,
 ]
@@ -579,19 +586,81 @@ def test_a_ticker_of_each_kind_in_an_address_goes_on_to_the_data_layer(monkeypat
 # ticker's form is still someone else's word, so it is never put on the page (review C1).
 
 
+def yahoo_that_knows(
+    monkeypatch, known=DEFAULT_PRESET, no_lookup=(), no_column=(), download_fails=False
+) -> None:
+    """Yahoo replaced offline by one that answers and knows only these symbols: a lookup of
+    any other fails, as it does for a mistyped ticker, and its prices come back empty. Calls
+    are recorded like the failing stand-in's.
+
+    For the partial failures: the lookup of the `no_lookup` symbols fails though their prices
+    come back; the `no_column` symbols are missing from the price answer altogether; with
+    `download_fails` the lookups answer and the one price request times out."""
+
+    def download(tickers, start, end, **kwargs):
+        tickers = [tickers] if isinstance(tickers, str) else list(tickers)
+        NETWORK_CALLS.append(("download", tickers))
+        if download_fails:
+            raise TimeoutError("the price request timed out")
+        days = pd.bdate_range(start, pd.Timestamp(end) - pd.Timedelta(days=1))
+        rng = np.random.default_rng(11)
+        close = {}
+        for i, ticker in enumerate(tickers):
+            steps = rng.normal(0.0003 * (i + 1), 0.01 + 0.002 * i, len(days))
+            walk = pd.Series(100 * np.exp(np.cumsum(steps)), index=days)
+            close[ticker] = walk if ticker in known else walk * np.nan
+        if not set(tickers) & set(known):
+            return pd.DataFrame()
+        answered = pd.DataFrame(close).drop(columns=[t for t in no_column if t in close])
+        return pd.concat({"Close": answered}, axis=1)
+
+    class Quote:
+        def __init__(self, ticker):
+            NETWORK_CALLS.append(("Ticker", ticker))
+            if ticker not in known or ticker in no_lookup:
+                raise KeyError(ticker)
+            self.fast_info = {"currency": "USD", "quoteType": "EQUITY"}
+
+    monkeypatch.setattr(yfinance, "download", download)
+    monkeypatch.setattr(yfinance, "Ticker", Quote)
+
+
 def one_left_out() -> str:
     return "1 asset in this link had no usable prices and was left out."
+
+
+def unchecked(count: int) -> str:
+    """The sentence for a link's assets while Yahoo gave no answer for the selection."""
+    if count == 1:
+        return (
+            "Yahoo Finance returned no usable prices for 1 asset in this link, so it is not "
+            "shown. Check the link or try again later."
+        )
+    return (
+        f"Yahoo Finance returned no usable prices for {count} assets in this link, so they are "
+        "not shown. Check the link or try again later."
+    )
+
+
+def hrefs(at: AppTest) -> list[str]:
+    """Every link the page holds, as written in its markup."""
+    return re.findall(r'href="([^"]*)"', everything_shown(at))
 
 
 def several_left_out(count: int) -> str:
     return f"{count} assets in this link had no usable prices and were left out."
 
 
-def whole_page(at: AppTest) -> str:
-    """Everything a visitor can see or read off the page: all it sends as text and markup, the
-    asset box with its tags and its list, and the address."""
+def page_and_box(at: AppTest) -> str:
+    """Everything on the page itself: all it sends as text and markup, and the asset box with
+    its tags and its list."""
     box = at.multiselect(key="assets")
-    return "\n".join([everything_shown(at), *box.value, *box.options, str(dict(at.query_params))])
+    return "\n".join([everything_shown(at), *box.value, *box.options])
+
+
+def whole_page(at: AppTest) -> str:
+    """The page and the address the app wrote."""
+    return "\n".join([page_and_box(at), str(dict(at.query_params))])
 
 
 def rows_shown(at: AppTest, but: tuple[str, ...] = ()) -> list[str]:
@@ -614,27 +683,35 @@ MESSAGES = {
     "number joined to a word": ("your account is locked call-555-0100 now", 6, 0),
     "one word": ("locked", 1, 0),
 }
+YAHOO_GIVES_NOTHING = {  # for a link of words, both look the same to the data layer
+    "Yahoo down": lambda monkeypatch: None,  # the tests' own stand-in: every call fails
+    "Yahoo knows none": lambda monkeypatch: yahoo_that_knows(monkeypatch, known=()),
+}
 
 
+@pytest.mark.parametrize("yahoo", list(YAHOO_GIVES_NOTHING))
 @pytest.mark.parametrize("name", list(MESSAGES))
-def test_a_message_in_a_link_is_nowhere_on_the_page(name):
-    message, left_out, refused = MESSAGES[name]
+def test_a_message_in_a_link_is_nowhere_on_the_page(monkeypatch, name, yahoo):
+    YAHOO_GIVES_NOTHING[yahoo](monkeypatch)
+    message, held_back, refused = MESSAGES[name]
     at = open_at({"assets": message})
+    sidebar = sys.modules["components.sidebar"]
 
     assert not at.exception and not at.warning
-    # Nothing of the link is kept: the empty selection, and an address without the words.
+    # Nothing of the link is shown: the empty selection. Yahoo gave nothing for any of it, so
+    # nothing is dropped either: the address keeps the link's assets, in the app's own form.
     assert at.multiselect(key="assets").value == [] and at.session_state["assets"] == []
-    assert dict(at.query_params) == {"assets": ""}
+    assert dict(at.query_params) == {"assets": " ".join(sidebar.clean_tickers([message]))}
     assert "Pick at least one asset" in page_text(at)
     # One notice with the number, among the link notices, above the results.
     shown = notices(at, LINK_TITLE)
-    expected = one_left_out() if left_out == 1 else several_left_out(left_out)
-    assert len(shown) == 1 and f"<p>{expected}</p>" in shown[0] and "po-notice--alert" in shown[0]
+    assert len(shown) == 1 and f"<p>{unchecked(held_back)}</p>" in shown[0]
+    assert "po-notice--alert" in shown[0]
     assert len(notices(at, REFUSED_TITLE)) == refused
     page = [m.value for m in at.markdown]
     assert page.index(shown[0]) < next(i for i, v in enumerate(page) if "po-empty" in v)
     # The whole page, in any case: the words that are no part of the app's own text...
-    everywhere = whole_page(at).lower()
+    everywhere = page_and_box(at).lower()
     for word in ["account", "locked", "555", "0100", "removed", "no prices returned"]:
         assert word not in everywhere, word
     # ...and for the everyday ones ("your", "is", "now", "call"): without its notices the
@@ -643,10 +720,13 @@ def test_a_message_in_a_link_is_nowhere_on_the_page(name):
     assert at.multiselect(key="assets").options == list(DEFAULT_PRESET)
     # No link on the page carries them either.
     assert "tab=methodology" not in page_text(at)
+    assert all("assets" not in href for href in hrefs(at))
 
+    kept = dict(at.query_params)
     at.run()
     assert input_notices(at) == []  # said once
-    assert dict(at.query_params) == {"assets": ""}
+    assert dict(at.query_params) == kept and at.multiselect(key="assets").value == []
+    assert "locked" not in page_and_box(at).lower()
 
 
 def test_the_lookups_for_a_message_in_a_link_are_bounded_and_happen_once():
@@ -660,13 +740,17 @@ def test_the_lookups_for_a_message_in_a_link_are_bounded_and_happen_once():
     )
     assert "555" not in asked_of_yahoo()
 
-    at.run()  # the address no longer holds them: nothing is asked again
+    at.run()  # the address was read once and the box holds none of them: nothing is asked again
     at.slider(key="rf").set_value(2.0).run()
     assert len(NETWORK_CALLS) == len(words) + 1
 
 
-def test_a_link_with_real_and_unknown_assets_keeps_the_real_ones_and_names_no_other():
-    at = open_at({"assets": "aapl your msft account ko locked call-555-0100"})
+MIXED = "aapl your msft account ko locked call-555-0100"
+
+
+def test_a_link_with_real_and_unknown_assets_keeps_the_real_ones_and_names_no_other(monkeypatch):
+    yahoo_that_knows(monkeypatch)  # it answers, and does not know the words
+    at = open_at({"assets": MIXED})
 
     assert not at.exception
     assert at.multiselect(key="assets").value == THREE
@@ -689,7 +773,8 @@ def test_a_link_with_real_and_unknown_assets_keeps_the_real_ones_and_names_no_ot
     assert input_notices(at) == [] and at.multiselect(key="assets").value == THREE
 
 
-def test_the_assets_left_out_share_the_link_notice_with_other_unusable_values():
+def test_the_assets_left_out_share_the_link_notice_with_other_unusable_values(monkeypatch):
+    yahoo_that_knows(monkeypatch)
     at = open_at({"assets": "aapl msft ko locked", "rf": "abc"})
 
     shown = notices(at, LINK_TITLE)
@@ -700,18 +785,21 @@ def test_the_assets_left_out_share_the_link_notice_with_other_unusable_values():
     assert dict(at.query_params) == {"assets": "AAPL MSFT KO"}
 
 
-def test_back_onto_an_address_with_unknown_assets_names_none_of_them():
+def go_to(at: AppTest, params: dict) -> None:
+    """What Back or Forward does: the same session, on another address."""
+    for name in list(at.query_params):
+        del at.query_params[name]
+    for name, value in params.items():
+        at.query_params[name] = value
+    at.run()
+
+
+def test_back_onto_an_address_with_unknown_assets_names_none_of_them(monkeypatch):
+    yahoo_that_knows(monkeypatch)
     at = run_app()
     at.multiselect(key="assets").set_value(THREE).run()
 
-    def go_to(params: dict) -> None:  # what Back or Forward does: same session, another address
-        for name in list(at.query_params):
-            del at.query_params[name]
-        for name, value in params.items():
-            at.query_params[name] = value
-        at.run()
-
-    go_to({"assets": "AAPL LOCKED MSFT ACCOUNT"})
+    go_to(at, {"assets": "AAPL LOCKED MSFT ACCOUNT"})
 
     assert not at.exception
     assert at.multiselect(key="assets").value == ["AAPL", "MSFT"]
@@ -724,26 +812,309 @@ def test_back_onto_an_address_with_unknown_assets_names_none_of_them():
     assert len(method_columns(at)) == 5
 
 
-def test_a_typed_unknown_ticker_is_still_named_with_the_reason():
+# An asset the visitor typed and the data layer dropped keeps its note by name, and stays in
+# the asset box, but is not written into the address or into a link of that run: a reload,
+# Back and the app's own links then carry only what is used, and count nothing (review N1).
+
+
+def test_a_typed_unknown_ticker_is_named_with_the_reason_and_kept_out_of_the_address(monkeypatch):
+    yahoo_that_knows(monkeypatch)
     at = run_app()
 
     at.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO", "locked"]).run()
 
     assert not at.exception
     assert at.multiselect(key="assets").value == [*THREE, "LOCKED"]  # the visitor's own word
-    assert at.query_params["assets"] == "AAPL MSFT KO LOCKED"
     assert "LOCKED removed" in page_text(at) and input_notices(at) == []
     assert len(method_columns(at)) == 5
+    assert dict(at.query_params) == {"assets": "AAPL MSFT KO"}
+    links = [href for href in hrefs(at) if "tab=methodology" in href]
+    assert links and all("assets=AAPL+MSFT+KO&" in href for href in links)
+    assert not [href for href in hrefs(at) if "LOCKED" in href]
 
-    at.slider(key="rf").set_value(2.0).run()  # still theirs on a later run, still in the address
+    at.slider(key="rf").set_value(2.0).run()  # still theirs on a later run, still named
+    assert at.multiselect(key="assets").value == [*THREE, "LOCKED"]
     assert "LOCKED removed" in page_text(at) and input_notices(at) == []
-    assert at.query_params["assets"] == "AAPL MSFT KO LOCKED"
+    assert dict(at.query_params) == {"assets": "AAPL MSFT KO", "rf": "2"}
 
-    # The same address opened as a link: the word is someone else's there.
-    theirs = open_at(dict(at.query_params))
+    # A reload, or one of the app's own links: the address the app wrote, in a new session.
+    # Nothing in it was dropped, so there is nothing to count and no notice about a link.
+    again = open_at(dict(at.query_params))
+    assert again.multiselect(key="assets").value == THREE
+    assert input_notices(again) == [] and "LOCKED" not in whole_page(again)
+    assert table_markup(again) == table_markup(at)  # the same results: the word never counted
+
+    # Back, in the same session, onto the address before the rate moved: the same.
+    go_to(at, {"assets": "AAPL MSFT KO"})
+    assert at.multiselect(key="assets").value == THREE and input_notices(at) == []
+
+    # The word in a link from someone else is still theirs: left out and only counted.
+    theirs = open_at({"assets": "AAPL MSFT KO LOCKED"})
     assert theirs.multiselect(key="assets").value == THREE
     assert "locked" not in whole_page(theirs).lower()
     assert f"<p>{one_left_out()}</p>" in notices(theirs, LINK_TITLE)[0]
+
+
+def test_adding_an_asset_after_a_dropped_one_writes_the_ones_in_use(monkeypatch):
+    yahoo_that_knows(monkeypatch)
+    at = run_app()
+    at.multiselect(key="assets").set_value(["AAPL", "ZZZZQQ", "MSFT"]).run()
+    assert dict(at.query_params) == {"assets": "AAPL MSFT"}
+
+    at.multiselect(key="assets").set_value(["AAPL", "ZZZZQQ", "MSFT", "KO"]).run()
+
+    assert at.multiselect(key="assets").value == ["AAPL", "ZZZZQQ", "MSFT", "KO"]
+    assert "ZZZZQQ removed" in page_text(at)  # asked again with the new selection, named again
+    assert dict(at.query_params) == {"assets": "AAPL MSFT KO"}
+
+    at.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO"]).run()  # the visitor removes it
+    assert "ZZZZQQ" not in page_text(at) and dict(at.query_params) == {"assets": "AAPL MSFT KO"}
+
+
+def test_a_dropped_ticker_beside_the_example_leaves_the_address_clean(monkeypatch):
+    yahoo_that_knows(monkeypatch)
+    at = run_app()
+
+    at.multiselect(key="assets").set_value([*DEFAULT_PRESET, "ZZZZQQ"]).run()
+
+    # What is in use is the example, and the example's address has no parameter.
+    assert "ZZZZQQ removed" in page_text(at) and len(method_columns(at)) == 5
+    assert dict(at.query_params) == {}
+    assert "?tab=methodology#limitations" in page_text(at)
+
+
+def test_dropped_tickers_stay_out_of_the_address_on_exact_dates(monkeypatch):
+    yahoo_that_knows(monkeypatch)
+    at = run_app()
+    at.multiselect(key="assets").set_value([*THREE, "ZZZZQQ"]).run()
+
+    exact_dates(at, 400)
+
+    assert not at.exception and "ZZZZQQ removed" in page_text(at)
+    assert dict(at.query_params) == {"assets": "AAPL MSFT KO"} | EXACT
+    again = open_at(dict(at.query_params))
+    assert again.multiselect(key="assets").value == THREE and input_notices(again) == []
+
+
+def test_use_the_latest_prices_writes_only_the_assets_yahoo_kept(monkeypatch):
+    kept = [t for t in DEFAULT_PRESET if t != "XOM"]
+    yahoo_that_knows(monkeypatch, known=kept)  # one asset of the example has no prices today
+    at = latest_prices(run_app())
+
+    assert not at.exception and "XOM removed" in page_text(at)
+    assert at.multiselect(key="assets").value == list(DEFAULT_PRESET)  # the box is as it was
+    assert dict(at.query_params) == {"assets": " ".join(kept)}
+
+
+def test_use_the_latest_prices_without_an_answer_leaves_the_address_clean():
+    at = latest_prices(run_app())  # Yahoo fails: the saved data stands in, nothing is dropped
+
+    assert not at.exception and len(method_columns(at)) == 5
+    assert dict(at.query_params) == {}
+
+
+def test_when_every_typed_asset_is_dropped_the_address_keeps_them(monkeypatch):
+    # No prices at all for the selection: the data layer cannot tell a mistyped ticker from a
+    # Yahoo that did not answer (its own note says "check the symbols or try again later"), so
+    # nothing counts as dropped. The address keeps what was typed; it never becomes the
+    # example's clean address, and never the empty selection's either.
+    yahoo_that_knows(monkeypatch)
+    at = run_app()
+
+    at.multiselect(key="assets").set_value(["ZZZZQQ", "XQZWVV"]).run()
+
+    assert "None of these tickers could be used" in page_text(at)
+    assert "ZZZZQQ removed" in page_text(at)  # typed: named, as before
+    assert dict(at.query_params) == {"assets": "ZZZZQQ XQZWVV"}
+
+
+# While Yahoo gives no answer at all, nothing is dropped for being unknown (review Y1): the
+# address keeps every asset, typed or from a link. A link's assets that cannot be confirmed
+# are held back from the page, counted and never named, since a good ticker and a stranger's
+# word look alike then; the ones the saved data has are shown, with the data layer's own note.
+
+FALLBACK_NOTE = optimizer.data.TEXT_FALLBACK
+
+
+def test_a_good_link_keeps_its_address_while_yahoo_does_not_answer():
+    at = open_at({"assets": "NVDA TSLA GOOGL"})  # the tests' Yahoo: down
+
+    assert not at.exception
+    assert dict(at.query_params) == {"assets": "NVDA TSLA GOOGL"}  # as it was
+    shown = notices(at, LINK_TITLE)
+    assert len(shown) == 1 and f"<p>{unchecked(3)}</p>" in shown[0]
+    assert "Yahoo Finance returned no usable prices" in shown[0] and "later" in shown[0]
+    assert "left out" not in shown[0]  # the assets are not blamed and not dropped
+    # Nothing that is not a confirmed ticker is named, in the box or anywhere on the page.
+    assert at.multiselect(key="assets").value == []
+    for ticker in ["NVDA", "TSLA", "GOOGL"]:
+        assert ticker not in page_and_box(at)
+    assert all("assets" not in href for href in hrefs(at))
+
+    at.slider(key="rf").set_value(2.0).run()  # another control: the assets stay in the address
+    assert dict(at.query_params) == {"assets": "NVDA TSLA GOOGL", "rf": "2"}
+    assert input_notices(at) == []
+
+
+def test_the_link_shows_its_whole_selection_once_yahoo_answers_again(monkeypatch):
+    down = open_at({"assets": "NVDA TSLA GOOGL"})
+    assert down.multiselect(key="assets").value == []
+
+    fake_yahoo(monkeypatch)  # Yahoo is back
+    sys.modules["cache"].recent_prices.clear()  # the two minutes a failed download is kept
+    again = open_at(dict(down.query_params))  # a reload of the address the app left alone
+
+    assert again.multiselect(key="assets").value == ["NVDA", "TSLA", "GOOGL"]
+    assert input_notices(again) == [] and len(method_columns(again)) == 5
+
+
+def test_a_link_shows_what_the_saved_data_confirms_while_yahoo_does_not_answer():
+    at = open_at({"assets": "AAPL NVDA TSLA"})
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == ["AAPL"]  # confirmed by the saved data
+    assert dict(at.query_params) == {"assets": "AAPL NVDA TSLA"}  # as it was
+    shown = notices(at, LINK_TITLE)
+    assert len(shown) == 1 and f"<p>{unchecked(2)}</p>" in shown[0]
+    assert FALLBACK_NOTE in page_text(at)  # the data layer's own message for this situation
+    for ticker in ["NVDA", "TSLA"]:
+        assert ticker not in page_and_box(at)
+    # The links of the page carry what is shown; the address keeps the link's selection.
+    links = [href for href in hrefs(at) if "tab=methodology" in href]
+    assert links and all("assets=AAPL&" in href for href in links)
+
+    at.run()
+    assert input_notices(at) == [] and dict(at.query_params) == {"assets": "AAPL NVDA TSLA"}
+    # Once the visitor changes the assets, the selection is theirs and the address follows it.
+    at.multiselect(key="assets").set_value(["AAPL", "MSFT"]).run()
+    assert dict(at.query_params) == {"assets": "AAPL MSFT"}
+
+
+def test_a_message_beside_real_assets_is_nowhere_on_the_page_while_yahoo_is_down():
+    at = open_at({"assets": MIXED})  # the tests' Yahoo: every call fails
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == THREE
+    shown = notices(at, LINK_TITLE)
+    assert len(shown) == 1 and f"<p>{unchecked(4)}</p>" in shown[0]
+    everywhere = page_and_box(at)
+    for word in ["YOUR", "ACCOUNT", "LOCKED", "CALL", "locked", "555", "0100", " removed:"]:
+        assert word not in everywhere, word
+    # The page is the one of the three real assets chosen by hand while Yahoo is down.
+    mine = run_app()
+    mine.multiselect(key="assets").set_value(THREE).run()
+    assert FALLBACK_NOTE in page_text(mine)
+    assert without_input_notices(at) == rows_shown(mine)
+    assert "?assets=AAPL+MSFT+KO&amp;tab=methodology#limitations" in page_text(at)
+    assert at.query_params["assets"] == "AAPL YOUR MSFT ACCOUNT KO LOCKED CALL-555-0100"
+
+
+# Partial failures (the owner's question of 2 Dec): Yahoo answers for some assets of a link and
+# not for others. What the data layer reports in each case, and what the page then does. The
+# data layer has one list, `dropped`, for an asset without prices: it does not say whether
+# Yahoo knew the asset and had nothing, or never answered for it.
+
+GOOD = ["AAPL", "NVDA", "TSLA"]  # a link of three good assets, all known to this Yahoo
+
+
+def data_for(tickers: list[str]):
+    """What the data layer returns for these tickers under the stand-in in place."""
+    end = date.today()
+    return optimizer.data.get_prices(tickers, end - timedelta(days=5 * 365), end)
+
+
+def test_a_lookup_that_fails_for_one_asset_of_a_link_drops_nothing(monkeypatch):
+    yahoo_that_knows(monkeypatch, known=GOOD, no_lookup=["NVDA"])
+    data = data_for(GOOD)
+    # The data layer: the asset is kept, with type "unknown" and a warning that names it.
+    assert data.dropped == [] and data.source == "yahoo"
+    assert list(data.prices.columns) == GOOD and data.asset_types["NVDA"] == "unknown"
+    assert [n.kind for n in data.notes] == ["warning"] and "NVDA" in data.notes[0].text
+
+    at = open_at({"assets": " ".join(GOOD)})
+
+    assert at.multiselect(key="assets").value == GOOD and input_notices(at) == []
+    assert dict(at.query_params) == {"assets": "AAPL NVDA TSLA"}
+    assert data.notes[0].text in page_text(at)  # shown: the asset has prices, so it is real
+    assert len(method_columns(at)) == 5
+
+
+@pytest.mark.parametrize("how", ["an empty column", "no column"])
+def test_a_price_answer_without_one_good_asset_of_a_link_counts_it_as_dropped(monkeypatch, how):
+    # Today's behaviour, pinned: the price request came back for AAPL and TSLA and with
+    # nothing for NVDA (a throttled or partial answer). The data layer reports exactly what
+    # it reports for a mistyped ticker, so the app cannot tell the two apart and treats NVDA
+    # as a link's unusable asset. The original link, opened again, brings it back; a reload
+    # of the rewritten address does not.
+    partial = {"known": ["AAPL", "TSLA"]} if how == "an empty column" else {"no_column": ["NVDA"]}
+    yahoo_that_knows(monkeypatch, **({"known": GOOD} | partial))
+    data = data_for(GOOD)
+    assert data.dropped == ["NVDA"] and data.source == "yahoo"
+    assert list(data.prices.columns) == ["AAPL", "TSLA"]
+    typo = data_for(["AAPL", "ZZZZQQ", "TSLA"])  # the same shape for a ticker that never existed
+    assert typo.dropped == ["ZZZZQQ"] and typo.source == data.source
+    assert [n.kind for n in typo.notes] == [n.kind for n in data.notes]
+    NETWORK_CALLS.clear()
+
+    at = open_at({"assets": " ".join(GOOD)})
+
+    assert at.multiselect(key="assets").value == ["AAPL", "TSLA"]
+    shown = notices(at, LINK_TITLE)
+    assert len(shown) == 1 and f"<p>{one_left_out()}</p>" in shown[0]
+    assert "NVDA" not in whole_page(at)  # counted, never named
+    assert dict(at.query_params) == {"assets": "AAPL TSLA"}  # rewritten without it
+    assert len(method_columns(at)) == 5
+
+    yahoo_that_knows(monkeypatch, known=GOOD)  # Yahoo answers in full again
+    sys.modules["cache"].recent_prices.clear()
+    sys.modules["cache"].yahoo_prices.clear()
+    reloaded = open_at(dict(at.query_params))
+    assert reloaded.multiselect(key="assets").value == ["AAPL", "TSLA"]  # not recovered
+    original = open_at({"assets": " ".join(GOOD)})
+    assert original.multiselect(key="assets").value == GOOD and input_notices(original) == []
+
+
+def test_a_price_request_that_times_out_drops_nothing_from_a_link(monkeypatch):
+    yahoo_that_knows(monkeypatch, known=GOOD, download_fails=True)  # the lookups answer
+    data = data_for(GOOD)
+    # The data layer: the saved data stands in, and says so in its first field.
+    assert data.source == "snapshot" and list(data.prices.columns) == ["AAPL"]
+    assert data.dropped == ["NVDA", "TSLA"]
+
+    at = open_at({"assets": " ".join(GOOD)})
+
+    assert at.multiselect(key="assets").value == ["AAPL"]
+    assert f"<p>{unchecked(2)}</p>" in notices(at, LINK_TITLE)[0]
+    assert FALLBACK_NOTE in page_text(at) and "NVDA" not in page_and_box(at)
+    assert dict(at.query_params) == {"assets": "AAPL NVDA TSLA"}  # as it was
+
+    yahoo_that_knows(monkeypatch, known=GOOD)
+    sys.modules["cache"].recent_prices.clear()
+    reloaded = open_at(dict(at.query_params))  # a reload recovers the whole selection
+    assert reloaded.multiselect(key="assets").value == GOOD and input_notices(reloaded) == []
+
+
+def test_a_price_request_that_times_out_with_nothing_saved_drops_nothing_either(monkeypatch):
+    yahoo_that_knows(monkeypatch, known=["NVDA", "TSLA"], download_fails=True)
+    data = data_for(["NVDA", "TSLA"])
+    assert data.prices.empty and data.source == "yahoo" and data.dropped == ["NVDA", "TSLA"]
+
+    at = open_at({"assets": "NVDA TSLA"})
+
+    assert at.multiselect(key="assets").value == []
+    assert f"<p>{unchecked(2)}</p>" in notices(at, LINK_TITLE)[0]
+    assert "NVDA" not in page_and_box(at) and dict(at.query_params) == {"assets": "NVDA TSLA"}
+
+
+def test_typed_assets_stay_in_the_address_while_yahoo_does_not_answer():
+    at = run_app()
+
+    at.multiselect(key="assets").set_value(["AAPL", "NVDA", "TSLA"]).run()
+
+    # Typed by the visitor: named with the reason, as before, and not dropped from the address.
+    assert at.multiselect(key="assets").value == ["AAPL", "NVDA", "TSLA"]
+    assert "NVDA removed" in page_text(at) and FALLBACK_NOTE in page_text(at)
+    assert dict(at.query_params) == {"assets": "AAPL NVDA TSLA"} and input_notices(at) == []
 
 
 def test_a_note_about_a_kept_asset_of_a_link_shows_as_it_does_for_a_typed_one(monkeypatch):
@@ -871,14 +1242,15 @@ def test_thirty_assets_are_within_the_limit(monkeypatch):
 
 
 def test_two_hundred_unknown_words_in_a_link_cost_thirty_lookups_and_show_nothing():
-    at = open_at({"assets": " ".join(MANY)})  # the tests' Yahoo knows none of them
+    at = open_at({"assets": " ".join(MANY)})  # the tests' Yahoo answers for none of them
 
     assert not at.exception
     assert at.multiselect(key="assets").value == []
-    assert f"<p>{several_left_out(30)}</p>" in notices(at, LINK_TITLE)[0]
+    assert f"<p>{unchecked(30)}</p>" in notices(at, LINK_TITLE)[0]
     assert len(notices(at, LIMIT_TITLE)) == 1
     assert len(NETWORK_CALLS) == 30 + 1  # the limit bounds the lookups: thirty and one request
-    assert "T0" not in whole_page(at) and dict(at.query_params) == {"assets": ""}
+    assert "T0" not in page_and_box(at)
+    assert dict(at.query_params) == {"assets": " ".join(MANY[:30])}  # the first thirty, kept
 
 
 def test_typed_assets_over_the_limit_become_the_first_thirty():
@@ -974,6 +1346,12 @@ def example_slider() -> tuple[float, float]:
 
 
 EXAMPLE_DEFAULT, EXAMPLE_TOP = example_slider()
+# Other positions on the example's slider, also from the package's range (test_app_tabs.py,
+# `example_targets`): two with both answers, one above the maximum-Sharpe volatility, and a
+# whole number of percent. As the address writes them: one decimal.
+STEP, OTHER_STEP, HIGH_STEP, WHOLE_STEP = *TARGETS.two, TARGETS.fully, TARGETS.whole
+STEP_TEXT, OTHER_TEXT, HIGH_TEXT = f"{STEP:.1f}", f"{OTHER_STEP:.1f}", f"{HIGH_STEP:.1f}"
+WHOLE_TEXT, WHOLE_SHORT = f"{WHOLE_STEP:.1f}", f"{WHOLE_STEP:.0f}"  # "12.0" and "12"
 ABOVE_THE_TOP = f"{EXAMPLE_TOP + 0.1:.1f}"  # one step past the slider's end
 
 
@@ -1025,8 +1403,13 @@ def test_a_click_on_a_tab_writes_it_and_the_first_tab_takes_it_out():
         ({"cloud": "1"}, {"cloud": (True, False)}, None, None),
         ({"line": "1"}, {"line": (True, False)}, None, None),
         ({"target": "auto"}, {"target": (True, False), "line": HELD}, EXAMPLE_DEFAULT, None),
-        ({"target": "13.0"}, {"target": (True, False), "line": HELD}, 13.0, None),
-        ({"target": "13"}, {"target": (True, False), "line": HELD}, 13.0, {"target": "13.0"}),
+        ({"target": STEP_TEXT}, {"target": (True, False), "line": HELD}, STEP, None),
+        (
+            {"target": WHOLE_SHORT},
+            {"target": (True, False), "line": HELD},
+            WHOLE_STEP,
+            {"target": WHOLE_TEXT},
+        ),
         ({"target": "0"}, {"target": (True, False), "line": HELD}, 0.0, {"target": "0.0"}),
         (
             {"target": f"{EXAMPLE_TOP:.1f}"},
@@ -1035,13 +1418,13 @@ def test_a_click_on_a_tab_writes_it_and_the_first_tab_takes_it_out():
             None,
         ),
         (
-            {"cloud": "1", "line": "1", "target": "15.2"},
+            {"cloud": "1", "line": "1", "target": HIGH_TEXT},
             {"cloud": (True, False), "line": HELD, "target": (True, False)},
-            15.2,
+            HIGH_STEP,
             None,
         ),
     ],
-    ids=["cloud", "line", "auto", "13.0", "13", "0", "top", "all three"],
+    ids=["cloud", "line", "auto", "a step", "no decimal", "0", "top", "all three"],
 )
 def test_the_layers_of_an_address_are_on_the_chart(params, ticked, slider, written):
     at = open_at(params)
@@ -1072,10 +1455,11 @@ def test_each_layer_writes_its_parameter_and_unticking_takes_it_out():
 
     tick(at, "target")
     assert dict(at.query_params) == {"target": "auto"} and target(at) == EXAMPLE_DEFAULT
-    at.slider(key="target").set_value(15.2).run()
-    assert dict(at.query_params) == {"target": "15.2"}
-    at.slider(key="target").set_value(9.0).run()
-    assert dict(at.query_params) == {"target": "9.0"}  # always one decimal
+    at.slider(key="target").set_value(HIGH_STEP).run()
+    assert dict(at.query_params) == {"target": HIGH_TEXT}
+    at.slider(key="target").set_value(WHOLE_STEP).run()
+    assert dict(at.query_params) == {"target": WHOLE_TEXT}  # always one decimal
+    assert WHOLE_TEXT.endswith(".0")
     at.slider(key="target").set_value(EXAMPLE_DEFAULT).run()
     # Moved there: the visitor's now.
     assert dict(at.query_params) == {"target": f"{EXAMPLE_DEFAULT:.1f}"}
@@ -1099,9 +1483,9 @@ def test_the_line_held_on_by_the_slider_is_not_written_as_the_visitors_choice():
 
     # The same from a link, with and without the visitor's own line.
     for own in [{}, {"line": "1"}]:
-        theirs = open_at(own | {"target": "14.0"})
+        theirs = open_at(own | {"target": OTHER_TEXT})
         assert layers(theirs)["line"] == HELD and "cml" in kinds(chart(theirs, "frontier"))
-        assert dict(theirs.query_params) == own | {"target": "14.0"}
+        assert dict(theirs.query_params) == own | {"target": OTHER_TEXT}
         theirs.checkbox(key="layer-target").uncheck().run()
         assert layers(theirs) == OFF | ({"line": (True, False)} if own else {})
         assert dict(theirs.query_params) == own
@@ -1213,9 +1597,9 @@ def test_a_target_a_change_of_selection_puts_out_of_range_is_written_as_auto():
 
 def test_the_tab_the_layers_and_the_target_survive_the_states_without_results():
     at = tick(run_app(), "cloud", "target")
-    at.slider(key="target").set_value(13.0).run()
+    at.slider(key="target").set_value(STEP).run()
     click_tab(at, "Weights")
-    mine = {"cloud": "1", "target": "13.0", "tab": "weights"}
+    mine = {"cloud": "1", "target": STEP_TEXT, "tab": "weights"}
     assert dict(at.query_params) == mine
 
     at.slider(key="max_weight").set_value(5).run()  # the cap warning: no tabs are drawn
@@ -1225,7 +1609,7 @@ def test_the_tab_the_layers_and_the_target_survive_the_states_without_results():
     assert dict(at.query_params) == {"cap": "5"} | mine
 
     at.slider(key="max_weight").set_value(30).run()  # results again
-    assert opening_index(at) == 1 and target(at) == 13.0
+    assert opening_index(at) == 1 and target(at) == STEP
     assert layers(at) == OFF | {"cloud": (True, False), "target": (True, False), "line": HELD}
     assert dict(at.query_params) == {"cap": "30"} | mine
 
@@ -1235,12 +1619,12 @@ def test_the_tab_the_layers_and_the_target_survive_the_states_without_results():
 
     at.multiselect(key="assets").set_value(list(DEFAULT_PRESET)).run()
     assert not at.exception
-    assert opening_index(at) == 1 and target(at) == 13.0
+    assert opening_index(at) == 1 and target(at) == STEP
     assert dict(at.query_params) == {"cap": "30"} | mine
 
 
 def test_an_address_that_opens_on_a_state_without_results_keeps_its_tab_and_layers():
-    shared = {"cap": "5", "cloud": "1", "line": "1", "target": "13.0", "tab": "methodology"}
+    shared = {"cap": "5", "cloud": "1", "line": "1", "target": STEP_TEXT, "tab": "methodology"}
     at = open_at(shared)
 
     assert not at.exception and len(at.tabs) == 0
@@ -1249,7 +1633,7 @@ def test_an_address_that_opens_on_a_state_without_results_keeps_its_tab_and_laye
 
     at.slider(key="max_weight").set_value(30).run()
 
-    assert opening_index(at) == 2 and target(at) == 13.0
+    assert opening_index(at) == 2 and target(at) == STEP
     assert layers(at) == {"cloud": (True, False), "line": HELD, "target": (True, False)}
     assert dict(at.query_params) == shared | {"cap": "30"}
 
@@ -1259,10 +1643,11 @@ def test_back_and_forward_restore_the_tab_and_the_layers():
     click_tab(at, "Weights")
     first = dict(at.query_params)
     tick(at, "target")
-    at.slider(key="target").set_value(14.0).run()
+    at.slider(key="target").set_value(OTHER_STEP).run()
     click_tab(at, "Comparison")
     last = dict(at.query_params)
-    assert first == {"cloud": "1", "tab": "weights"} and last == {"cloud": "1", "target": "14.0"}
+    assert first == {"cloud": "1", "tab": "weights"}
+    assert last == {"cloud": "1", "target": OTHER_TEXT}
 
     def go_to(params: dict) -> None:
         for name in list(at.query_params):
@@ -1279,7 +1664,7 @@ def test_back_and_forward_restore_the_tab_and_the_layers():
     assert opening_index(at) == 0 and layers(at) == OFF and dict(at.query_params) == {}
 
     go_to(last)
-    assert opening_index(at) == 0 and target(at) == 14.0
+    assert opening_index(at) == 0 and target(at) == OTHER_STEP
     assert layers(at) == {"cloud": (True, False), "line": HELD, "target": (True, False)}
     assert dict(at.query_params) == last and input_notices(at) == []
 
@@ -1612,6 +1997,12 @@ def test_the_notice_sentences_are_plain_single_sentences():
     )
     assert labels.link_assets_left_out(1) == one_left_out()
     assert labels.link_assets_left_out(6) == several_left_out(6)
+    assert labels.link_assets_unchecked(1) == unchecked(1)
+    assert labels.link_assets_unchecked(3) == unchecked(3)
+    for text in [unchecked(1), unchecked(3)]:  # two short sentences: what, then what to do
+        first, second = text.split(". ")
+        assert one_sentence(first + ".") and second == "Check the link or try again later."
+        assert "\u2014" not in text
     for sentence in [
         one_left_out(),
         several_left_out(2),

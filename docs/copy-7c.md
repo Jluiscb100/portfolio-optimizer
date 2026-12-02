@@ -77,7 +77,9 @@ The selection is kept in the page address, with the open tab, the two chart laye
 
 Assets, typed or in a link, are used only if they look like a ticker symbol: at most 20 plain characters, letters and digits (at least one letter) that may be joined by a single ".", "-" or "=", with "^" allowed in front. Anything else is left out before any lookup and is never repeated on the page: one notice gives the number of entries left out, `{count}`.
 
-An asset that looks like a ticker but cannot be used is treated by who wrote it. Typed by the visitor, it is named with the reason in "A note on the data", as before. In a link, it is taken out of the selection and never named, in the asset box or in a note: the link notice gives only the number, and the address is rewritten without it.
+An asset that looks like a ticker but cannot be used is treated by who wrote it. Typed by the visitor, it is named with the reason in "A note on the data", as before, and it stays in the asset box; it is not written into the page address or into the app's own links, so a reload, Back or "Learn more" carry only the assets in use and show no notice. In a link, it is taken out of the selection and never named, in the asset box or in a note: the link notice gives only the number, and the address is rewritten without it.
+
+When Yahoo Finance gives nothing for the selection as a whole (it did not answer, or every asset is unknown to it: the two look the same), nothing is dropped and the address keeps every asset. Typed assets are named in the data notes as before. A link's assets that cannot be confirmed are not shown or named: the link notice gives their number and says to try again later, and opening the link again once Yahoo answers brings them back (owner's decision of 2 Dec).
 
 | Text | Where it appears |
 |---|---|
@@ -97,8 +99,18 @@ An asset that looks like a ticker but cannot be used is treated by who wrote it.
 | the open tab | In `{names}`: an unknown tab |
 | 1 asset in this link had no usable prices and was left out. | In the same notice ("A note on this link"), when one asset of a link looks like a ticker but could not be used (unknown to Yahoo Finance, no prices, or any other reason) |
 | {count} assets in this link had no usable prices and were left out. | The same for two or more assets |
+| Yahoo Finance returned no usable prices for 1 asset in this link, so it is not shown. Check the link or try again later. | In the same notice, when Yahoo Finance gave nothing for the link's selection as a whole and one asset could not be confirmed; the address keeps it |
+| Yahoo Finance returned no usable prices for {count} assets in this link, so they are not shown. Check the link or try again later. | The same for two or more assets |
 | Too many assets | Title of the notice when more assets are given than the limit, typed or in a link |
 | This app compares up to {limit} assets at a time, so only the first {limit} are used. | Body of that notice |
 | Check the tickers | Title of the notice when entries that do not look like a ticker symbol were left out, typed or in a link |
 | 1 entry was left out because it does not look like a ticker symbol such as AAPL or BTC-USD. | Body of that notice for one entry |
 | {count} entries were left out because they do not look like ticker symbols such as AAPL or BTC-USD. | Body of that notice for two or more entries |
+
+## Footer
+
+The footer is on every page, in every state. Only its opening changed in this part (the owner's wording of 2 Dec for the first disclosure); the rest is as before.
+
+| Text | Where it appears |
+|---|---|
+| For education only. This is not investment advice or a recommendation to buy or sell any security, and it does not consider your particular situation. Any securities named are used only to illustrate the method. | The first sentences of the footer |

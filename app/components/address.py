@@ -34,7 +34,10 @@ the same check as for typed ones); the rest are counted for a notice and never l
 shown. The tickers kept go on to the data layer's checks, and here a link differs from typed
 input: a word with a ticker's shape is still someone else's word, so the assets of a link that
 the data layer drops are taken out of the selection before anything is drawn and only counted
-(Home.py, `screen_link_assets`), where a typed one is named with the reason.
+(Home.py, `screen_link_assets`), where a typed one is named with the reason. A typed asset
+that was dropped stays in the asset box but is not written into the address or a link. When
+Yahoo gave no answer for the selection as a whole, nothing is dropped: the address keeps
+every asset, and a link's unconfirmed ones are held back from the page, still unnamed.
 """
 
 from collections.abc import Callable, Mapping
@@ -173,7 +176,10 @@ def keyed(key: str, default: Callable[[], object]):
 
 
 def get_assets():
-    tickers = st.session_state["assets"]
+    """The assets in use: an asset the data layer dropped in this run stays in the asset box,
+    with its note, but is not written into the address or a link (sidebar.assets_used), so a
+    reload, Back and the app's own links carry only what is used."""
+    tickers = sidebar.assets_used()
     return None if tickers == DEFAULT_PRESET else tickers
 
 
@@ -363,8 +369,14 @@ def methodology_links(selection_now: dict[str, object] | None = None) -> dict[st
 
 
 def write() -> None:
-    """Step 3, after the widgets: one message to the browser, and only when something changed."""
-    mine = {name: [shown] for name, shown in query(on_screen()).items()}
+    """Step 3, after the widgets: one message to the browser, and only when something changed.
+    While Yahoo gave no answer for a link's assets, the address keeps the link's whole
+    selection (sidebar.hold_back); the links built on the page carry the assets shown."""
+    selection_now = on_screen()
+    held_back = sidebar.assets_held_back()
+    if held_back:
+        selection_now["assets"] = held_back
+    mine = {name: [shown] for name, shown in query(selection_now).items()}
     if mine != owned():
         names = {p.name for p in PARAMS}
         foreign = {k: st.query_params.get_all(k) for k in st.query_params if k not in names}

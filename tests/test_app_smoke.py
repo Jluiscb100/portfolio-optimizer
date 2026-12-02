@@ -1104,6 +1104,14 @@ def test_an_empty_selection_arriving_in_state_goes_back_to_all_five():
 # The frame of the page: the educational line and the footer in every state (A6 and the
 # owner's footer sentence).
 
+# The owner's approved disclaimer of 2 Dec: "Educational content. Not investment advice, and it
+# does not consider your particular situation. Any securities named are used only to
+# illustrate the method." The footer's opening holds each idea, the last two in his words.
+FOOTER_OPENING = (
+    "<p>For education only. This is not investment advice or a recommendation to buy or sell "
+    "any security, and it does not consider your particular situation. Any securities named "
+    "are used only to illustrate the method. The author accepts no responsibility"
+)
 FOOTER_SENTENCE = (
     "Figures ignore fees, taxes and trading costs, include only assets that still trade today "
     "(survivorship bias), and rest on simplified model assumptions described in the "
@@ -1137,6 +1145,7 @@ def check_frame(at: AppTest) -> None:
         link = f'<a href="{METHODOLOGY_ON_GITHUB}" target="_blank" rel="noopener">'
     sentence = FOOTER_SENTENCE.format(link=link)
     assert sentence in text
+    assert text.startswith('<div class="po-footer">' + FOOTER_OPENING)
     # After the earlier disclosures, before the data source.
     assert text.index("guarantee future results.") < text.index(sentence)
     assert text.index(sentence) < text.index("Prices from Yahoo Finance")

@@ -36,8 +36,10 @@ def input_notices() -> None:
     """What a link or the asset box held that could not be taken as given, said once. Asked
     after the results are drawn: a chosen volatility can only be judged against its range."""
     unusable, left_out = address.dropped(), sidebar.assets_left_out()
+    unchecked = sidebar.assets_unchecked()
     about_link = [labels.link_dropped(unusable)] if unusable else []
     about_link += [labels.link_assets_left_out(left_out)] if left_out else []
+    about_link += [labels.link_assets_unchecked(unchecked)] if unchecked else []
     if about_link:
         page.notice(labels.LINK_NOTICE_TITLE, about_link)
     refused = sidebar.assets_refused()
@@ -47,20 +49,37 @@ def input_notices() -> None:
         page.notice(labels.ASSETS_LIMIT_TITLE, labels.assets_limit(sidebar.MAX_ASSETS))
 
 
+def no_answer_from_yahoo(data) -> bool:
+    """Whether Yahoo Finance gave nothing for the selection as a whole, by the data layer's
+    own signals: the saved data stood in for it (`source`), or there are no prices at all.
+    Then an asset without prices may be a good one that Yahoo did not answer for, so nothing
+    is treated as dropped for being unknown. A selection made only of mistyped or unsupported
+    assets looks the same and is treated the same."""
+    return data.source == "snapshot" or data.prices.empty
+
+
 def screen_link_assets() -> None:
     """Before the controls are drawn: when this run's assets were read from the address, the
     ones the data layer cannot use (unknown, no prices, any reason) are taken out of the
     selection and only counted. A link's words are not the visitor's, so they are never put
     on the page, as a tag in the asset box or in a note; the notes then come from the prices
-    of the assets kept. Assets the visitor types keep their notes by name."""
+    of the assets kept. Assets the visitor types keep their notes by name.
+
+    When Yahoo gave no answer at all, nothing is taken out for good: the assets that cannot
+    be confirmed are held back from the page, counted and still unnamed, and the address
+    keeps the link's whole selection."""
     if not sidebar.assets_by_link():
         return
     tickers, start, end, years = sidebar.chosen()
     if not tickers or start >= end or sidebar.is_saved_example(tickers, years):
         return
-    dropped = cache.prices(tuple(tickers), start, end).dropped
-    if dropped:
-        sidebar.leave_out(dropped)
+    data = cache.prices(tuple(tickers), start, end)
+    if not data.dropped:
+        return
+    if no_answer_from_yahoo(data):
+        sidebar.hold_back(list(data.prices.columns))
+    else:
+        sidebar.leave_out(data.dropped)
 
 
 def show_results(data_line_slot) -> bool:
@@ -72,6 +91,10 @@ def show_results(data_line_slot) -> bool:
         data = cache.saved_example(choice.tickers, choice.years)
     elif choice.tickers and dates_ok:
         data = cache.prices(choice.tickers, choice.start, choice.end)
+        if not no_answer_from_yahoo(data):
+            # Yahoo answered and still dropped these: they stay in the asset box with their
+            # note, and out of the address and the links of this run.
+            sidebar.assets_dropped(data.dropped)
     else:
         data = None
     has_prices = data is not None and not data.prices.empty

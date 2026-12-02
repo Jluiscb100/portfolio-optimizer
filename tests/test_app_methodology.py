@@ -214,7 +214,14 @@ def test_every_display_formula_reaches_streamlit_as_a_block_and_every_formula_is
 # docs/PLAN.md section 7, one entry per disclosure: phrases that carry its meaning. Each
 # disclosure must be one numbered item that holds all of its phrases.
 DISCLOSURE_MEANINGS = [
-    ["educational", "not investment advice", "recommendation to buy or sell"],
+    [
+        "educational",
+        "not investment advice",
+        "recommendation to buy or sell",
+        # The owner's approved wording of 2 Dec, in his own words.
+        "it does not consider your particular situation",
+        "any securities named are used only to illustrate the method",
+    ],
     ["accepts no responsibility", "decisions made with it"],
     ["past performance does not guarantee future results"],
     ["hypothetical", "in-sample", "not a forecast"],
@@ -393,6 +400,25 @@ def test_every_section_key_resolves_to_a_heading_the_tab_draws():
     assert set(labels.METHODOLOGY_SECTIONS) == set(keys.values())  # no key left unused
 
 
+def test_the_slider_and_its_methodology_section_say_target_volatility():
+    # The owner's wording of 2 Dec: "target volatility" on the control and in the document.
+    # The section key and the package's names (target_risk_portfolio) keep theirs: contracts.
+    import labels
+
+    shown = text_of(tab())
+    heading = labels.METHODOLOGY_SECTIONS[labels.LAYER_SECTIONS["target"]]
+    assert heading == "The target-volatility portfolio" and heading in SECTIONS
+    assert labels.methodology_anchor(heading) == "the-target-volatility-portfolio"
+    assert 'data-anchor="the-target-volatility-portfolio"' in shown
+    assert 'href="#the-target-volatility-portfolio"' in shown  # in the "On this page" card
+    assert labels.TARGET_SLIDER == "Target volatility"
+    assert labels.LINK_CONTROLS["target"] == "the target volatility"
+    on_screen = [shown, DOC.read_text(encoding="utf-8"), *labels.METHODOLOGY_SECTIONS.values()]
+    on_screen += [value for value in vars(labels).values() if isinstance(value, str)]
+    for text in on_screen:
+        assert "target risk" not in text.lower() and "target-risk" not in text.lower()
+
+
 def link_targets(markup: str) -> list[str]:
     return [unescape(h) for h in re.findall(r'<a class="po-learn" href="([^"]+)"', markup)]
 
@@ -440,7 +466,12 @@ def test_following_a_link_opens_the_methodology_tab_and_leaves_the_selection_as_
     at.checkbox(key="pick-equal_weight").uncheck().run()
     at.checkbox(key="layer-cloud").check().run()
     at.checkbox(key="layer-target").check().run()
-    at.slider(key="target").set_value(13.0).run()
+    # A step of the slider other than where it opens, taken from the slider's own range for
+    # this selection (the example's figures change with every refresh of the saved prices).
+    slider = at.slider(key="target")
+    moved = round((slider.value + slider.max) / 2, 1)
+    assert slider.value < moved <= slider.max
+    at.slider(key="target").set_value(moved).run()
     before = selection(at)
     sharpe = next(h for h in link_targets(text_of(at)) if h.endswith("#sharpe"))
 
@@ -458,7 +489,7 @@ def test_following_a_link_opens_the_methodology_tab_and_leaves_the_selection_as_
         "cap": 40,
         "rf": before["rf"],
         "layers": [True, True, True],  # the line is held on beside the mix with cash
-        "target": 13.0,
+        "target": moved,
     }
 
 

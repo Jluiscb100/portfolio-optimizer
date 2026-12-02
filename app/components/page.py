@@ -7,7 +7,7 @@ from pathlib import Path
 import streamlit as st
 
 from charts.theme import CONFIG, METHOD_COLORS
-from labels import METHODOLOGY_GITHUB_URL
+from labels import FOOTER_DISCLAIMER, METHODOLOGY_GITHUB_URL
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 STYLE = ASSETS / "style.css"
@@ -220,8 +220,7 @@ def footer(methodology_href: str | None) -> None:
         methodology = f'<a href="{METHODOLOGY_GITHUB_URL}" target="_blank" rel="noopener">'
     html(
         '<div class="po-footer">'
-        "<p>For education only. This is not investment advice or a recommendation to buy or "
-        "sell any security, and the example stocks only illustrate the methods. The author "
+        f"<p>{FOOTER_DISCLAIMER} The author "
         "accepts no responsibility for how this tool is used or for decisions made with it. "
         "Results are hypothetical and computed on past data; past performance does not "
         "guarantee future results. Figures ignore fees, taxes and trading costs, include only "

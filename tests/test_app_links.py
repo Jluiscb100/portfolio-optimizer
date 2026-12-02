@@ -46,7 +46,7 @@ from test_app_smoke import (
     run_app,
     ticked,
 )
-from test_app_tabs import cards, tick
+from test_app_tabs import TARGETS, cards, tick
 
 ASSETS = HOME.parent / "assets"
 SCRIPT_FILE = ASSETS / "anchor.js"
@@ -335,8 +335,8 @@ WITHOUT_TABS = {
 def test_without_the_tabs_the_footer_link_opens_the_public_document_in_a_new_tab(name):
     state, written = WITHOUT_TABS[name]
     at = tick(run_app(), "cloud", "target")
-    at.slider(key="target").set_value(13.0).run()
-    mine = {"cloud": "1", "target": "13.0"}
+    at.slider(key="target").set_value(TARGETS.two[0]).run()  # from the package's range
+    mine = {"cloud": "1", "target": f"{TARGETS.two[0]:.1f}"}
     assert check_links(at) == mine | {"tab": "methodology"}  # with the tabs: this browser tab
 
     at = state(at)
@@ -515,7 +515,8 @@ def test_the_script_is_on_the_page_exactly_once_in_every_state(state):
 
 
 def test_the_script_is_on_a_page_opened_by_a_link():
-    check_script(open_at({"tab": "methodology", "rf": "2.5", "target": "13.0"}))
+    step = f"{TARGETS.two[0]:.1f}"  # a step of the example's slider, from the package's range
+    check_script(open_at({"tab": "methodology", "rf": "2.5", "target": step}))
 
 
 def test_the_script_is_on_the_page_after_an_unexpected_error(monkeypatch):

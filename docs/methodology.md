@@ -255,7 +255,7 @@ where $S_{\max}$ is the maximum Sharpe ratio, which is the slope of the line. Ev
 
 When maximum Sharpe has no answer, because nothing within the cap beats the risk-free rate, there is no line to draw and the app says so.
 
-## The target-risk portfolio
+## The target-volatility portfolio
 
 The slider in the Comparison tab lets you choose a volatility and shows the portfolio that had the highest average return at that volatility over the period you chose, long-only and without borrowing. Two answers are shown when both exist and their figures differ; when they print the same, as from the maximum-Sharpe volatility upwards, only the fully invested one is shown.
 
@@ -271,7 +271,7 @@ $$\max_{w} \quad w^\top \mu \quad \text{subject to} \quad \sqrt{w^\top \Sigma w}
 
 The code finds it by searching along the frontier for the average return whose lowest-volatility portfolio has exactly the target volatility. This portfolio exists only from the minimum-variance volatility upwards, since no fully invested mix of these assets is steadier than that.
 
-Below $\sigma_T$ the mix with cash has the higher average return of the two; from $\sigma_T$ upwards they are the same portfolio. The cap applies to the invested portion only (each asset's weight within the portfolio of assets, not its share of the total once cash is included), and below the maximum-Sharpe volatility the target-risk portfolio is the maximum-Sharpe portfolio plus cash, as the capital market line shows.
+Below $\sigma_T$ the mix with cash has the higher average return of the two; from $\sigma_T$ upwards they are the same portfolio. The cap applies to the invested portion only (each asset's weight within the portfolio of assets, not its share of the total once cash is included), and below the maximum-Sharpe volatility the target-volatility portfolio is the maximum-Sharpe portfolio plus cash, as the capital market line shows.
 
 The slider moves in steps of 0.1 percentage point. It goes from zero (everything in cash) to the last step at or below the volatility of the highest-return portfolio, the right end of the frontier. When maximum Sharpe has no answer there is no mix with cash to show, so the slider covers the fully invested portfolios only and starts at the first step at or above the minimum-variance volatility.
 
@@ -289,7 +289,7 @@ The sentence above the results is built from fixed wording filled with numbers t
 
 ## Numerical tolerances
 
-Minimum variance, maximum Sharpe and the frontier (and with it the target-risk portfolio) are solved numerically with SciPy's SLSQP routine, so their answers are exact only up to a small tolerance. For the two methods the solver first tries its tightest stopping tolerance, $10^{-12}$, and moves to $10^{-10}$ and then $10^{-8}$ only if it cannot finish at the tighter one, with at most 1,000 iterations each time. The frontier needs dozens of solves for one line, so its points use $10^{-10}$ and then $10^{-8}$, with at most 200 iterations each time. An answer is accepted only if its weights add up to 1 and stay within zero and the cap to within $10^{-8}$; otherwise the method is reported as having no result rather than showing doubtful numbers. Weights smaller than $10^{-8}$ are solver noise and are set to exactly zero, and the rest is rescaled to add up to 1. A frontier point must hit its target return within $10^{-7}$, and a target-risk portfolio its target volatility within $10^{-6}$. The search for a target-risk portfolio is limited to 20 steps and to 2,000 evaluations of the portfolio's variance by the solver; if it reaches either limit before finishing, the app says the calculation took too long instead of leaving the page waiting. Risk parity uses its own Newton iteration, stopped at a tolerance of $10^{-10}$.
+Minimum variance, maximum Sharpe and the frontier (and with it the target-volatility portfolio) are solved numerically with SciPy's SLSQP routine, so their answers are exact only up to a small tolerance. For the two methods the solver first tries its tightest stopping tolerance, $10^{-12}$, and moves to $10^{-10}$ and then $10^{-8}$ only if it cannot finish at the tighter one, with at most 1,000 iterations each time. The frontier needs dozens of solves for one line, so its points use $10^{-10}$ and then $10^{-8}$, with at most 200 iterations each time. An answer is accepted only if its weights add up to 1 and stay within zero and the cap to within $10^{-8}$; otherwise the method is reported as having no result rather than showing doubtful numbers. Weights smaller than $10^{-8}$ are solver noise and are set to exactly zero, and the rest is rescaled to add up to 1. A frontier point must hit its target return within $10^{-7}$, and a target-volatility portfolio its target volatility within $10^{-6}$. The search for a target-volatility portfolio is limited to 20 steps and to 2,000 evaluations of the portfolio's variance by the solver; if it reaches either limit before finishing, the app says the calculation took too long instead of leaving the page waiting. Risk parity uses its own Newton iteration, stopped at a tolerance of $10^{-10}$.
 
 ## Limitations
 
@@ -305,7 +305,7 @@ Minimum variance, maximum Sharpe and the frontier (and with it the target-risk p
 
 Above the results the app shows a short reminder: "Educational tool. Not investment advice. Past performance does not guarantee future results." The full disclosures are:
 
-1. For educational and informational purposes only; not investment advice or a recommendation to buy or sell any security.
+1. For educational and informational purposes only; not investment advice or a recommendation to buy or sell any security, and it does not consider your particular situation. Any securities named are used only to illustrate the method.
 2. The author accepts no responsibility for the use of this tool or for decisions made with it.
 3. Past performance does not guarantee future results.
 4. Results are hypothetical and in-sample; they are not a forecast.

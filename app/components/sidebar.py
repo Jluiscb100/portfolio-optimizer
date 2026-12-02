@@ -33,6 +33,9 @@ ASSETS_CUT = "assets_cut"  # session key: the assets just given were over the li
 ASSETS_REFUSED = "assets_refused"  # session key: how many entries just given were not tickers
 ASSETS_BY_LINK = "assets_by_link"  # session key: this run's assets were read from the address
 ASSETS_LEFT_OUT = "assets_left_out"  # session key: how many of a link's assets had no prices
+ASSETS_UNUSED = "assets_unused"  # session key: assets in the box that the data layer dropped
+ASSETS_HELD_BACK = "assets_held_back"  # session key: a link's assets while Yahoo gave no answer
+ASSETS_UNCHECKED = "assets_unchecked"  # session key: how many of them are not shown
 # What a ticker may look like, typed or from the page address (`looks_like_ticker`). The length
 # leaves room for the longest symbols of the assets this app takes: crypto ones, which can
 # carry a name, a number and "-USD" (about 16 characters). A judgment, in one place.
@@ -112,8 +115,10 @@ def not_tickers(given: list[str]) -> int:
 
 def hold_assets(tickers: list[str], refused: int = 0) -> None:
     """Put a selection in the asset box: the first MAX_ASSETS, remembering whether any were
-    left out, and how many entries were refused as not tickers, so the page can say so."""
+    left out, and how many entries were refused as not tickers, so the page can say so. What
+    was known about the selection before it (unused or held-back assets) goes with it."""
     st.session_state["assets"] = tickers[:MAX_ASSETS]
+    forget_what_was_dropped()
     st.session_state[ASSETS_CUT] = len(tickers) > MAX_ASSETS
     st.session_state[ASSETS_REFUSED] = refused
 
@@ -163,6 +168,48 @@ def assets_left_out() -> int:
     return st.session_state.pop(ASSETS_LEFT_OUT, 0)
 
 
+def hold_back(confirmed: list[str]) -> None:
+    """Yahoo Finance gave no answer for a link's selection as a whole, so nothing in it can be
+    told from a mistyped ticker or from a stranger's word. Before the asset box is drawn, the
+    box keeps the assets that could be confirmed (the saved data has them) and the rest are
+    held back: not shown and not dropped, so the address keeps the link's whole selection and
+    opening it again later brings it back. Only their number is kept for the notice."""
+    link = st.session_state["assets"]
+    st.session_state["assets"] = [t for t in link if t in confirmed]
+    st.session_state[ASSETS_HELD_BACK] = link
+    st.session_state[ASSETS_UNCHECKED] = len(link) - len(st.session_state["assets"])
+
+
+def assets_unchecked() -> int:
+    """How many of a link's assets are held back because Yahoo gave no answer; asked once."""
+    return st.session_state.pop(ASSETS_UNCHECKED, 0)
+
+
+def assets_held_back() -> list[str]:
+    """The link's whole selection while part of it is held back, for the address; else empty."""
+    return st.session_state.get(ASSETS_HELD_BACK, [])
+
+
+def assets_dropped(dropped: list[str]) -> None:
+    """Said by the page once Yahoo has answered for the selection: the assets in the box that
+    the data layer dropped in this run. They stay in the box, with the note that names them,
+    but are not part of the selection the address and the app's links carry."""
+    st.session_state[ASSETS_UNUSED] = list(dropped)
+
+
+def assets_used() -> list[str]:
+    """The assets in the box without the ones the data layer dropped: what the address and
+    the app's own links carry."""
+    unused = st.session_state.get(ASSETS_UNUSED, [])
+    return [t for t in st.session_state["assets"] if t not in unused]
+
+
+def forget_what_was_dropped() -> None:
+    """A new selection: what was unused or held back belonged to the one before."""
+    st.session_state.pop(ASSETS_UNUSED, None)
+    st.session_state.pop(ASSETS_HELD_BACK, None)
+
+
 def chosen() -> tuple[list[str], date, date, int | None]:
     """The assets and the period the controls hold, readable before they are drawn: tickers,
     start, end, and the quick period in years (None for exact dates). Every starting value is
@@ -184,6 +231,7 @@ def is_saved_example(tickers: list[str], years: int | None) -> bool:
 
 def back_to_example() -> None:
     st.session_state["assets"] = list(DEFAULT_PRESET)
+    forget_what_was_dropped()
 
 
 def default_start(today: date) -> date:
