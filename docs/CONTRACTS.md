@@ -20,7 +20,7 @@ portfolio-optimizer/
 │  │  ├─ risk_parity.py
 │  │  └─ inverse_volatility.py
 │  ├─ metrics.py             PortfolioResult, RunResult, run_all, risk contribution, VaR and CVaR
-│  ├─ frontier.py            frontier, Monte Carlo cloud, target risk, CML
+│  ├─ frontier.py            frontier, Monte Carlo cloud, target volatility, CML
 │  └─ narrative.py           one-sentence answer from templates
 ├─ app/
 │  ├─ Home.py                Streamlit entry point: reads the address, draws the page, writes the address
@@ -247,11 +247,11 @@ Rules:
 - Every value the app accepts is one its control could produce: on the slider's own steps and inside its limits, a known code, a real date inside the date boxes' limits. Anything else is unusable.
 - A number (`rf`, `cap`, a `target` other than `auto`) is plain digits with at most one point, no sign, no exponent and no spaces, and at most 12 characters long, leading and trailing zeros included (`000000000030` reads as 30; 13 characters of any kind are unusable). Nothing is rounded onto a step on the way in.
 - An absent parameter means the control's default. A value at its default is left out when the app writes the address, so the ready-made example keeps a clean address until the visitor changes something.
-- An unusable value gives the control's default, and one notice ("A note on this link") names the control, never the value. It is shown once, on the page the link opened (pending owner decision; conservative option in place).
+- An unusable value gives the control's default, and one notice ("A note on this link") names the control, never the value. It is shown once, on the page the link opened (owner's decision of 2 Dec).
 - A parameter given more than once counts once: the last one.
 - The address is read before any widget is drawn, when it differs from the one this session last wrote (a first load with parameters, Back, Forward), and written once after the last widget, only if it changed. Back undoes one change at a time.
 - Parameters the app does not own stay in the address but are not copied into the links the app builds (pending owner decision; conservative option in place).
-- "Use the latest prices" is never in the address. Following a link drops it, and nothing is said (pending owner decision B7; conservative option in place).
+- "Use the latest prices" is never in the address. Following a link drops it, and nothing is said (owner's decision of 2 Dec).
 - Lists are written with their items separated by `+` (a space in the query).
 - A link carries the selection, not the data: a value left at its default (the saved T-bill rate, a quick period ending at the latest saved date) follows the app on the day the link is opened. Only exact dates and a moved rate give the same figures later.
 

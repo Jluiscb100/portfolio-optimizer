@@ -4,7 +4,7 @@
 
 Read this first. Everything below it is detail.
 
-**Status: the minimum cut is on `main` (1 Dec 2026).** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and the Comparison (efficient frontier) and Weights tabs; every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: Part 7c (Methodology tab; the cloud, capital market line and target-risk slider on the Comparison tab), then the Risk tab. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
+**Status: merge A is on `main` (2 Dec 2026).** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and three tabs: Comparison (efficient frontier, random portfolios, capital market line, target-volatility slider), Weights and Methodology. The selection lives in the page address, so it can be shared by link. Every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: merge B (the Risk tab), then the Data tab, then Inputs and Returns, then Part 8. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
 
 ## What this is
 
