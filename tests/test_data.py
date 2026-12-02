@@ -1089,3 +1089,81 @@ def test_refresh_asks_for_ten_years_by_the_rule_of_saved_prices_plus_a_margin(
     assert (ten_years - start).days == prices_script.MARGIN_DAYS >= 10
     # worst case in saved_prices: last close 4 days old, first trading day 3 days after the start
     assert 4 + 3 <= data.START_TOLERANCE_DAYS + prices_script.MARGIN_DAYS - 3
+
+
+# --- tickers Yahoo did not answer for (a known symbol with no prices in this download) ---
+
+
+def lookup_only(monkeypatch, known):
+    """The lookup answers for `known` and returns (None, None) for the rest, like a typo."""
+    monkeypatch.setattr(
+        data,
+        "quote_info",
+        lambda tickers: {t: ("USD", "EQUITY") if t in known else (None, None) for t in tickers},
+    )
+
+
+def test_unanswered_known_symbol_without_prices_is_told_from_a_typo(monkeypatch, fixture_prices):
+    lookup_only(monkeypatch, {"AAPL", "MSFT"})
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices[["AAPL"]])
+    result = get_prices(["AAPL", "MSFT", "ZZZZQQ"], START, END)
+    assert result.dropped == ["MSFT", "ZZZZQQ"]  # unchanged: both counted as dropped
+    assert result.unanswered == ["MSFT"]  # known to Yahoo, no prices in the answer
+
+
+def test_unanswered_empty_column_counts_like_a_missing_one(monkeypatch, fixture_prices):
+    frame = fixture_prices[["AAPL", "MSFT"]].copy()
+    frame["MSFT"] = np.nan
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: frame)
+    assert get_prices(["AAPL", "MSFT"], START, END).unanswered == ["MSFT"]
+
+
+def test_unanswered_is_empty_when_everything_answers_or_data_is_just_poor(
+    monkeypatch, fixture_prices
+):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices[["AAPL", "MSFT"]])
+    assert get_prices(["AAPL", "MSFT"], START, END).unanswered == []
+    late = fixture_prices[["AAPL", "MSFT"]].copy()
+    late.loc[late.index[:10], "MSFT"] = np.nan  # prices came, but no full history
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: late)
+    result = get_prices(["AAPL", "MSFT"], START, END)
+    assert result.dropped == ["MSFT"]
+    assert result.unanswered == []
+
+
+def test_unanswered_a_wrong_type_or_currency_is_not_unanswered(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"KO": "EUR"}, {"^GSPC": "INDEX"})
+    monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[["AAPL"]])
+    result = get_prices(["AAPL", "KO", "^GSPC"], START, END)
+    assert result.dropped == ["KO", "^GSPC"]
+    assert result.unanswered == []
+
+
+def test_unanswered_when_both_lookup_and_prices_fail_cannot_be_told_from_a_typo(
+    monkeypatch, fixture_prices
+):
+    lookup_only(monkeypatch, set())
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices[["AAPL"]])
+    result = get_prices(["AAPL", "MSFT"], START, END)
+    assert result.dropped == ["MSFT"]
+    assert result.unanswered == []
+
+
+def test_unanswered_when_the_whole_download_fails(monkeypatch):
+    lookup_only(monkeypatch, {"AAPL", "NVDA"})
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    # snapshot fallback: AAPL is saved and shown, NVDA is not saved and Yahoo gave nothing
+    result = get_prices(["AAPL", "NVDA", "ZZZZQQ"], START, END, snapshot_path=FIXTURE)
+    assert result.source == "snapshot"
+    assert result.dropped == ["NVDA", "ZZZZQQ"]
+    assert result.unanswered == ["NVDA"]
+    # nothing to fall back on: empty result, the known symbol is still listed
+    result = get_prices(["NVDA", "ZZZZQQ"], START, END, snapshot_path=FIXTURE)
+    assert result.prices.empty
+    assert result.unanswered == ["NVDA"]
+
+
+def test_saved_prices_has_no_unanswered():
+    from optimizer.data import saved_prices
+
+    assert saved_prices(["AAPL"], 1).unanswered == []

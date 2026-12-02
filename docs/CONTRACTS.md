@@ -28,7 +28,7 @@ portfolio-optimizer/
 │  ├─ labels.py              every word the app puts on screen, the Methodology section keys and anchors
 │  ├─ assets/
 │  │  ├─ style.css           the app's stylesheet
-│  │  └─ anchor.js           the one script: lands a link on its Methodology heading
+│  │  └─ anchor.js           the one script: lands a link on its Methodology heading; keeps address writes out of the history
 │  ├─ components/
 │  │  ├─ address.py          the page address: parameters, parsing, reading and writing, Methodology links
 │  │  ├─ page.py             page frame: styles, the script element, notices, data line, legend, footer
@@ -69,6 +69,13 @@ class PriceData:
     notes: list[Note]           # plain-English messages the app can show
     asset_types: dict[str, str] # kept tickers in column order: "equity", "etf", "cryptocurrency", or "unknown" if
                                 # the lookup failed; saved data is "equity"; {} for the empty result
+    unanswered: list[str]       # subset of `dropped`, request order, default []: tickers Yahoo returned no prices for
+                                # in this download although it knows the symbol (its lookup answered with a currency
+                                # or a type), so a passing failure is likely, not a ticker that does not exist.
+                                # Never lists tickers rejected for type or currency, nor tickers dropped for poor
+                                # data (prices arrived). A ticker whose lookup also failed is not listed (it cannot
+                                # be told from a typo) and stays dropped. Filled by get_prices only; saved_prices()
+                                # leaves it [].
 
 # Calendar: the trading days come from the non-crypto tickers that pass the full-history rule (all tickers if every
 # one is crypto; an unknown type counts as non-crypto). Crypto is read on those dates, so its weekend moves fold into
@@ -249,7 +256,7 @@ Rules:
 - An absent parameter means the control's default. A value at its default is left out when the app writes the address, so the ready-made example keeps a clean address until the visitor changes something.
 - An unusable value gives the control's default, and one notice ("A note on this link") names the control, never the value. It is shown once, on the page the link opened (owner's decision of 2 Dec).
 - A parameter given more than once counts once: the last one.
-- The address is read before any widget is drawn, when it differs from the one this session last wrote (a first load with parameters, Back, Forward), and written once after the last widget, only if it changed. Back undoes one change at a time.
+- The address is read before any widget is drawn, when it differs from the one this session last wrote (a first load with parameters, Back, Forward), and written once after the last widget, only if it changed. The address is replaced, never added to the history (owner's decision of 2 Dec, replacing "Back undoes one change at a time", which did not hold on Streamlit Community Cloud): one Back leaves the app, Forward reloads it with the selection the address carries, and after a "Learn more" (a real page load inside the app's frame) Back returns to where the visitor was. The one script does this (below).
 - Parameters the app does not own stay in the address but are not copied into the links the app builds (pending owner decision; conservative option in place).
 - "Use the latest prices" is never in the address. Following a link drops it, and nothing is said (owner's decision of 2 Dec).
 - Lists are written with their items separated by `+` (a space in the query).
@@ -324,6 +331,7 @@ Every cache in `app/cache.py` has a maximum number of entries (the entry used lo
 `app/assets/anchor.js` is the only script the app adds to the page, given through `st.html(..., unsafe_allow_javascript=True)` in a hidden container (`components/page.py`). Any other script is the owner's decision.
 
 - It may read the address's fragment, the heading with that id (whether it is drawn and where its top is) and the app root's `data-test-script-state` attribute (a test pins that name against the installed Streamlit), and it may scroll that heading to the top.
+- It replaces `history.pushState` with `history.replaceState` for the app's page and, when the outer page shares its origin (the Cloud's wrapper does), for the outer page too, so an address write never adds a history entry. This depends on how Streamlit Community Cloud wraps the app; if that changes, the address simply adds entries again and nothing breaks. A hand-check after each deploy covers it.
 - It stops at the visitor's first wheel, touch, key or mouse-button event; after ten checks in a row with the heading in place and the app idle (pending owner decision: ten checks instead of the proof's one quiet second); and never later than 15 seconds after a load or a change of anchor. One instance per page.
 - It must not make any network request, use storage or cookies, read text or input values, write into the page, evaluate the fragment, or block input. Nothing from a visitor is put into its text, and the file never contains a less-than sign (Streamlit's sanitizer reads one as markup).
 

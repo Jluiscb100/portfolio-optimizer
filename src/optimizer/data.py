@@ -91,6 +91,12 @@ class PriceData:
     # Yahoo's quote type, lower-cased, of each kept ticker in column order: "equity", "etf",
     # "cryptocurrency" or "unknown" (lookup failed). {} for the empty result.
     asset_types: dict[str, str] = field(default_factory=dict)
+    # The tickers in `dropped` that Yahoo did not answer for in this download (no prices came
+    # back) although it knows the symbol (its lookup answered with a currency or a type): a
+    # transient failure is likely, so they are not the same as a ticker that does not exist.
+    # A ticker whose lookup also failed cannot be told from a typo and is not listed. Request
+    # order. Only from `get_prices` (the saved-data path makes no lookup).
+    unanswered: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -315,6 +321,10 @@ def get_prices(
     result = _prices_for(tickers, start, end, snapshot_path, types)
     removed = set(rejected + result.dropped)
     result.dropped = [t for t in requested if t in removed]
+    no_answer = set(result.unanswered)  # _prices_for lists every ticker with no Yahoo prices
+    result.unanswered = [
+        t for t in result.dropped if t in no_answer and any(clean_info[t])
+    ]  # the lookup answered: Yahoo knows the symbol
     result.notes = reject_notes + result.notes
     if result.source == "yahoo":  # the saved data is all USD stocks, so no doubt arises there
         for t in result.prices.columns:
@@ -340,14 +350,16 @@ def _prices_for(
     except Exception:  # any download failure means "use the snapshot"
         raw = pd.DataFrame()
     if not raw.dropna(how="all").empty:
-        return _package(raw, tickers, start, end, "yahoo", [], types=types)
+        result = _package(raw, tickers, start, end, "yahoo", [], types=types)
+        result.unanswered = [t for t in tickers if t not in raw.columns or raw[t].isna().all()]
+        return result
 
     saved = load_snapshot(start, end, snapshot_path)
     known = [t for t in tickers if t in saved.columns]
     if not known:  # nothing to fall back on: a typo or a ticker outside the example portfolio
         notes = [Note(WARNING, TEXT_YAHOO_NONE)]
         notes += [_removed(t, REASON_NO_PRICES) for t in tickers]
-        return PriceData(pd.DataFrame(), "yahoo", start, end, tickers, notes)
+        return PriceData(pd.DataFrame(), "yahoo", start, end, tickers, notes, unanswered=tickers)
 
     notes = [Note(WARNING, TEXT_FALLBACK)]
     if not saved.empty and saved.index[0].date() > start + timedelta(days=START_TOLERANCE_DAYS):
@@ -358,7 +370,9 @@ def _prices_for(
         if last < start:
             notes.append(Note(WARNING, TEXT_SAVED_ENDS.format(last=last)))
     unsaved = tuple(t for t in tickers if t not in known)
-    return _package(saved, tickers, start, end, "snapshot", notes, unsaved, types)
+    result = _package(saved, tickers, start, end, "snapshot", notes, unsaved, types)
+    result.unanswered = tickers  # Yahoo gave nothing for any of them
+    return result
 
 
 def _check_rate(rate: float) -> float:
