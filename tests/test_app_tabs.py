@@ -1932,7 +1932,7 @@ def test_the_copy_document_quotes_the_labels_exactly():
             on_screen |= {v for v in value.values() if isinstance(v, str)}
     quoted = [row.split(" | ")[0][2:] for row in document.splitlines() if row.startswith("| ")]
     quoted = [text for text in quoted if text not in ("Text", "---")]
-    assert len(quoted) == 59  # 40 of the tabs and 19 of the "Page address" table
+    assert len(quoted) == 61  # 40 of the tabs and 21 of the "Page address" table
     assert len(set(quoted)) == len(quoted)
     assert [text for text in quoted if text not in on_screen] == []
     for name in ["LINE_NOTE", "TARGET_MODEL", "LAYER_TARGET_HELP", "METHODOLOGY_UNAVAILABLE"]:
@@ -1940,6 +1940,8 @@ def test_the_copy_document_quotes_the_labels_exactly():
     assert "TARGET_BELOW_FRONTIER_BARELY" in vars(labels)
     assert labels.TARGET_BELOW_FRONTIER_BARELY in quoted
     assert set(labels.TARGET_INTRO.values()) <= set(quoted)
+    for name in ["LINK_ONE_ASSET_LEFT_OUT", "LINK_SEVERAL_ASSETS_LEFT_OUT"]:
+        assert getattr(labels, name) in quoted, name
     for name in ["LINK_ONE_DROPPED", "LINK_SEVERAL_DROPPED", "ASSETS_LIMIT"]:
         assert getattr(labels, name) in quoted, name
     for name in ["ASSETS_REFUSED_TITLE", "ASSETS_ONE_REFUSED", "ASSETS_SEVERAL_REFUSED"]:

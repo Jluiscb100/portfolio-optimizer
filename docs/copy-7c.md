@@ -77,6 +77,8 @@ The selection is kept in the page address, with the open tab, the two chart laye
 
 Assets, typed or in a link, are used only if they look like a ticker symbol: at most 20 plain characters, letters and digits (at least one letter) that may be joined by a single ".", "-" or "=", with "^" allowed in front. Anything else is left out before any lookup and is never repeated on the page: one notice gives the number of entries left out, `{count}`.
 
+An asset that looks like a ticker but cannot be used is treated by who wrote it. Typed by the visitor, it is named with the reason in "A note on the data", as before. In a link, it is taken out of the selection and never named, in the asset box or in a note: the link notice gives only the number, and the address is rewritten without it.
+
 | Text | Where it appears |
 |---|---|
 | A note on this link | Title of the notice when a link holds a value that cannot be used |
@@ -93,6 +95,8 @@ Assets, typed or in a link, are used only if they look like a ticker symbol: at 
 | the capital market line | In `{names}`: a "line" that is not 1 |
 | the target volatility | In `{names}`: a "target" that is not "auto" or a percent on the slider's steps, or is outside the range these assets can reach |
 | the open tab | In `{names}`: an unknown tab |
+| 1 asset in this link had no usable prices and was left out. | In the same notice ("A note on this link"), when one asset of a link looks like a ticker but could not be used (unknown to Yahoo Finance, no prices, or any other reason) |
+| {count} assets in this link had no usable prices and were left out. | The same for two or more assets |
 | Too many assets | Title of the notice when more assets are given than the limit, typed or in a link |
 | This app compares up to {limit} assets at a time, so only the first {limit} are used. | Body of that notice |
 | Check the tickers | Title of the notice when entries that do not look like a ticker symbol were left out, typed or in a link |

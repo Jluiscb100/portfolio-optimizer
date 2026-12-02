@@ -31,6 +31,8 @@ CAP_MIN, CAP_MAX, CAP_STEP = 5, 100, 1  # the cap slider, in whole percent
 MAX_ASSETS = 30
 ASSETS_CUT = "assets_cut"  # session key: the assets just given were over the limit
 ASSETS_REFUSED = "assets_refused"  # session key: how many entries just given were not tickers
+ASSETS_BY_LINK = "assets_by_link"  # session key: this run's assets were read from the address
+ASSETS_LEFT_OUT = "assets_left_out"  # session key: how many of a link's assets had no prices
 # What a ticker may look like, typed or from the page address (`looks_like_ticker`). The length
 # leaves room for the longest symbols of the assets this app takes: crypto ones, which can
 # carry a name, a number and "-USD" (about 16 characters). A judgment, in one place.
@@ -137,6 +139,49 @@ def assets_refused() -> int:
     return st.session_state.pop(ASSETS_REFUSED, 0)
 
 
+def assets_arrived_by_link(arrived: bool) -> None:
+    """Said by the address when it has just been read: whether it held the assets. Words in
+    a link are someone else's, so what the data layer cannot use of them is never named."""
+    st.session_state[ASSETS_BY_LINK] = arrived
+
+
+def assets_by_link() -> bool:
+    """Whether this run's assets were read from the address; asked once, then forgotten, so
+    the same assets on a later run are the visitor's own."""
+    return st.session_state.pop(ASSETS_BY_LINK, False)
+
+
+def leave_out(dropped: list[str]) -> None:
+    """Take the assets the data layer could not use out of a link's selection, before the
+    asset box is drawn, keeping only their number for the notice."""
+    st.session_state["assets"] = [t for t in st.session_state["assets"] if t not in dropped]
+    st.session_state[ASSETS_LEFT_OUT] = len(dropped)
+
+
+def assets_left_out() -> int:
+    """How many of a link's assets were left out for lack of usable prices; asked once."""
+    return st.session_state.pop(ASSETS_LEFT_OUT, 0)
+
+
+def chosen() -> tuple[list[str], date, date, int | None]:
+    """The assets and the period the controls hold, readable before they are drawn: tickers,
+    start, end, and the quick period in years (None for exact dates). Every starting value is
+    put in the session here, so the widgets below open on the same ones."""
+    today = date.today()
+    tickers = st.session_state.setdefault("assets", list(DEFAULT_PRESET))
+    years = PERIODS[st.session_state.setdefault("period", DEFAULT_PERIOD)]
+    if years is None:
+        start = st.session_state.setdefault("start", default_start(today))
+        return tickers, start, st.session_state.setdefault("end", today), None
+    return tickers, years_back(today, years), today, years
+
+
+def is_saved_example(tickers: list[str], years: int | None) -> bool:
+    """The example on a quick period opens on its saved prices, with no network call."""
+    example = sorted(tickers) == sorted(DEFAULT_PRESET)
+    return example and years is not None and not st.session_state.get("latest")
+
+
 def back_to_example() -> None:
     st.session_state["assets"] = list(DEFAULT_PRESET)
 
@@ -226,7 +271,7 @@ def data_controls(risk_free) -> DataChoice:
             start = years_back(today, years)
 
         # The example opens on its saved prices, so the first view never waits on the network.
-        saved_example = is_example and years is not None and not st.session_state.get("latest")
+        saved_example = is_saved_example(tickers, years)
         if saved_example:
             st.button(
                 "Use the latest prices",

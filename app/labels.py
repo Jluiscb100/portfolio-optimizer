@@ -405,6 +405,19 @@ LINK_CONTROLS = {
 }
 
 
+# Assets of a link that the data layer could not use (unknown, no prices, any reason). They
+# are taken out of the selection and never named: a link's words are not the visitor's own.
+# Shown in the same notice as the sentence above; `link_assets_left_out` fills in the number.
+LINK_ONE_ASSET_LEFT_OUT = "1 asset in this link had no usable prices and was left out."
+LINK_SEVERAL_ASSETS_LEFT_OUT = "{count} assets in this link had no usable prices and were left out."
+
+
+def link_assets_left_out(count: int) -> str:
+    if count == 1:
+        return LINK_ONE_ASSET_LEFT_OUT
+    return LINK_SEVERAL_ASSETS_LEFT_OUT.format(count=count)
+
+
 def link_dropped(params: list[str]) -> str:
     controls = [LINK_CONTROLS[param] for param in params]
     template = LINK_ONE_DROPPED if len(controls) == 1 else LINK_SEVERAL_DROPPED

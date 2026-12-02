@@ -35,9 +35,11 @@ page.apply_styles()
 def input_notices() -> None:
     """What a link or the asset box held that could not be taken as given, said once. Asked
     after the results are drawn: a chosen volatility can only be judged against its range."""
-    unusable = address.dropped()
-    if unusable:
-        page.notice(labels.LINK_NOTICE_TITLE, labels.link_dropped(unusable))
+    unusable, left_out = address.dropped(), sidebar.assets_left_out()
+    about_link = [labels.link_dropped(unusable)] if unusable else []
+    about_link += [labels.link_assets_left_out(left_out)] if left_out else []
+    if about_link:
+        page.notice(labels.LINK_NOTICE_TITLE, about_link)
     refused = sidebar.assets_refused()
     if refused:
         page.notice(labels.ASSETS_REFUSED_TITLE, labels.assets_refused(refused))
@@ -45,8 +47,25 @@ def input_notices() -> None:
         page.notice(labels.ASSETS_LIMIT_TITLE, labels.assets_limit(sidebar.MAX_ASSETS))
 
 
+def screen_link_assets() -> None:
+    """Before the controls are drawn: when this run's assets were read from the address, the
+    ones the data layer cannot use (unknown, no prices, any reason) are taken out of the
+    selection and only counted. A link's words are not the visitor's, so they are never put
+    on the page, as a tag in the asset box or in a note; the notes then come from the prices
+    of the assets kept. Assets the visitor types keep their notes by name."""
+    if not sidebar.assets_by_link():
+        return
+    tickers, start, end, years = sidebar.chosen()
+    if not tickers or start >= end or sidebar.is_saved_example(tickers, years):
+        return
+    dropped = cache.prices(tuple(tickers), start, end).dropped
+    if dropped:
+        sidebar.leave_out(dropped)
+
+
 def show_results(data_line_slot) -> bool:
     """Draws the results, or says why there are none. Returns whether the tabs were drawn."""
+    screen_link_assets()
     choice = sidebar.data_controls(cache.risk_free())
     dates_ok = choice.start < choice.end
     if choice.saved_example:

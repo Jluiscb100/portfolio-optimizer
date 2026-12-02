@@ -31,7 +31,10 @@ raises ValueError; a number must be on its slider's own steps, so the cached res
 exactly as when the slider gave it. No raw value is ever shown. The assets are the one text a
 visitor may also type: an entry is kept only if it looks like a ticker (`sidebar.clean_tickers`,
 the same check as for typed ones); the rest are counted for a notice and never looked up or
-shown, and the tickers kept go on to the data layer's checks like typed ones.
+shown. The tickers kept go on to the data layer's checks, and here a link differs from typed
+input: a word with a ticker's shape is still someone else's word, so the assets of a link that
+the data layer drops are taken out of the selection before anything is drawn and only counted
+(Home.py, `screen_link_assets`), where a typed one is named with the reason.
 """
 
 from collections.abc import Callable, Mapping
@@ -321,6 +324,7 @@ def read() -> None:
         param.put(found.get(param.name))
     if "assets" in latest:  # the same path as typed assets, which also counts what is refused
         sidebar.take_assets([latest["assets"]])
+    sidebar.assets_arrived_by_link("assets" in latest)
     st.session_state[DROPPED] = unusable
     st.session_state[TARGET_READ] = found.get("target")
 

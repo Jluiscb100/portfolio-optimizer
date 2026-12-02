@@ -26,6 +26,7 @@ from test_app_smoke import (
     NETWORK_CALLS,
     SAVED,
     column_names,
+    fake_yahoo,
     method_columns,
     no_network,  # noqa: F401  (autouse: no Yahoo, fresh app modules and caches for every test)
     one_sentence,
@@ -563,34 +564,207 @@ def test_a_ticker_has_the_shape_of_a_yahoo_symbol():
 
 
 @pytest.mark.parametrize("ticker", TICKERS[1:-1])
-def test_a_ticker_of_each_kind_in_an_address_goes_on_to_the_data_layer(ticker):
+def test_a_ticker_of_each_kind_in_an_address_goes_on_to_the_data_layer(monkeypatch, ticker):
+    fake_yahoo(monkeypatch)  # a Yahoo that knows every ticker it is asked for
     at = open_at({"assets": f"{ticker.lower()} AAPL"})
 
     assert not at.exception
     assert at.multiselect(key="assets").value == [ticker, "AAPL"]
     assert at.query_params["assets"] == f"{ticker} AAPL"
-    assert notices(at, REFUSED_TITLE) == [] and notices(at, LINK_TITLE) == []
-    assert ticker in asked_of_yahoo()  # looked up like a typed one
+    assert input_notices(at) == []
+    assert len(method_columns(at)) == 5 and "<strong>2 assets</strong>" in page_text(at)
 
 
-def test_the_words_of_a_message_that_are_not_tickers_reach_neither_yahoo_nor_the_page():
-    # The review's reproduction. Six of its words have a ticker's form and are handled as a
-    # typed ticker Yahoo does not know (the remainder the review was told of); the one that
-    # does not, the telephone number, is counted and goes nowhere.
-    at = open_at({"assets": "your account is locked, call 555-0100 now"})
+# A link's assets that the data layer cannot use are left out and only counted: a word with a
+# ticker's form is still someone else's word, so it is never put on the page (review C1).
 
-    assert not at.exception
-    kept = ["YOUR", "ACCOUNT", "IS", "LOCKED", "CALL", "NOW"]
-    assert at.multiselect(key="assets").value == kept
-    assert at.query_params["assets"] == " ".join(kept)
-    assert f"<p>{ONE_REFUSED}</p>" in refused_notice(at)
-    assert notices(at, LINK_TITLE) == []
-    for text in [asked_of_yahoo(), everything_shown(at), str(dict(at.query_params))]:
-        assert "555" not in text and "0100" not in text
-    assert at.session_state["assets"] == kept  # and the session keeps only the tickers
+
+def one_left_out() -> str:
+    return "1 asset in this link had no usable prices and was left out."
+
+
+def several_left_out(count: int) -> str:
+    return f"{count} assets in this link had no usable prices and were left out."
+
+
+def whole_page(at: AppTest) -> str:
+    """Everything a visitor can see or read off the page: all it sends as text and markup, the
+    asset box with its tags and its list, and the address."""
+    box = at.multiselect(key="assets")
+    return "\n".join([everything_shown(at), *box.value, *box.options, str(dict(at.query_params))])
+
+
+def rows_shown(at: AppTest, but: tuple[str, ...] = ()) -> list[str]:
+    """Everything the page sends, row by row, without the elements given."""
+    shown = everything_shown(at)
+    for element in but:
+        assert shown.count(element) == 1
+        shown = shown.replace(element, "")
+    return [row for row in shown.split(chr(10)) if row]
+
+
+def without_input_notices(at: AppTest) -> list[str]:
+    return rows_shown(at, tuple(input_notices(at)))
+
+
+MESSAGES = {
+    # The review's reproduction: six words with a ticker's form and a telephone number.
+    "the review's": ("your account is locked, call 555-0100 now", 6, 1),
+    # The worst case left by the form check alone: the number joined to a word.
+    "number joined to a word": ("your account is locked call-555-0100 now", 6, 0),
+    "one word": ("locked", 1, 0),
+}
+
+
+@pytest.mark.parametrize("name", list(MESSAGES))
+def test_a_message_in_a_link_is_nowhere_on_the_page(name):
+    message, left_out, refused = MESSAGES[name]
+    at = open_at({"assets": message})
+
+    assert not at.exception and not at.warning
+    # Nothing of the link is kept: the empty selection, and an address without the words.
+    assert at.multiselect(key="assets").value == [] and at.session_state["assets"] == []
+    assert dict(at.query_params) == {"assets": ""}
+    assert "Pick at least one asset" in page_text(at)
+    # One notice with the number, among the link notices, above the results.
+    shown = notices(at, LINK_TITLE)
+    expected = one_left_out() if left_out == 1 else several_left_out(left_out)
+    assert len(shown) == 1 and f"<p>{expected}</p>" in shown[0] and "po-notice--alert" in shown[0]
+    assert len(notices(at, REFUSED_TITLE)) == refused
+    page = [m.value for m in at.markdown]
+    assert page.index(shown[0]) < next(i for i, v in enumerate(page) if "po-empty" in v)
+    # The whole page, in any case: the words that are no part of the app's own text...
+    everywhere = whole_page(at).lower()
+    for word in ["account", "locked", "555", "0100", "removed", "no prices returned"]:
+        assert word not in everywhere, word
+    # ...and for the everyday ones ("your", "is", "now", "call"): without its notices the
+    # page is, to the letter, the page of an empty selection nobody sent anything to.
+    assert input_notices(at) and without_input_notices(at) == rows_shown(open_at({"assets": ""}))
+    assert at.multiselect(key="assets").options == list(DEFAULT_PRESET)
+    # No link on the page carries them either.
+    assert "tab=methodology" not in page_text(at)
 
     at.run()
-    assert notices(at, REFUSED_TITLE) == []  # said once
+    assert input_notices(at) == []  # said once
+    assert dict(at.query_params) == {"assets": ""}
+
+
+def test_the_lookups_for_a_message_in_a_link_are_bounded_and_happen_once():
+    at = open_at({"assets": "your account is locked, call 555-0100 now"})
+    words = ["YOUR", "ACCOUNT", "IS", "LOCKED", "CALL", "NOW"]
+
+    # One currency and type lookup for each word with a ticker's form, and one request for
+    # their prices; nothing at all for the telephone number.
+    assert sorted(NETWORK_CALLS, key=str) == sorted(
+        [*(("Ticker", word) for word in words), ("download", words)], key=str
+    )
+    assert "555" not in asked_of_yahoo()
+
+    at.run()  # the address no longer holds them: nothing is asked again
+    at.slider(key="rf").set_value(2.0).run()
+    assert len(NETWORK_CALLS) == len(words) + 1
+
+
+def test_a_link_with_real_and_unknown_assets_keeps_the_real_ones_and_names_no_other():
+    at = open_at({"assets": "aapl your msft account ko locked call-555-0100"})
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == THREE
+    assert at.query_params["assets"] == "AAPL MSFT KO"
+    shown = notices(at, LINK_TITLE)
+    assert len(shown) == 1 and f"<p>{several_left_out(4)}</p>" in shown[0]
+    everywhere = whole_page(at)
+    for word in ["YOUR", "ACCOUNT", "LOCKED", "CALL", "locked", "555", "0100", " removed:"]:
+        assert word not in everywhere, word  # ("account" is a word of the methodology)
+    # The results are those of the three real assets chosen by hand, to the letter.
+    mine = run_app()
+    mine.multiselect(key="assets").set_value(THREE).run()
+    assert without_input_notices(at) == rows_shown(mine)
+    assert table_markup(at) == table_markup(mine) and len(method_columns(at)) == 5
+    assert at.slider(key="max_weight").value == mine.slider(key="max_weight").value == 38
+    # Every link of that run carries the kept assets only.
+    assert "?assets=AAPL+MSFT+KO&amp;tab=methodology#limitations" in page_text(at)
+
+    at.run()
+    assert input_notices(at) == [] and at.multiselect(key="assets").value == THREE
+
+
+def test_the_assets_left_out_share_the_link_notice_with_other_unusable_values():
+    at = open_at({"assets": "aapl msft ko locked", "rf": "abc"})
+
+    shown = notices(at, LINK_TITLE)
+    assert len(shown) == 1  # one notice, a line each
+    assert f"<li>{escape(link_sentence('the risk-free rate'))}</li>" in shown[0]
+    assert f"<li>{one_left_out()}</li>" in shown[0]
+    assert shown[0].index("risk-free") < shown[0].index("1 asset")
+    assert dict(at.query_params) == {"assets": "AAPL MSFT KO"}
+
+
+def test_back_onto_an_address_with_unknown_assets_names_none_of_them():
+    at = run_app()
+    at.multiselect(key="assets").set_value(THREE).run()
+
+    def go_to(params: dict) -> None:  # what Back or Forward does: same session, another address
+        for name in list(at.query_params):
+            del at.query_params[name]
+        for name, value in params.items():
+            at.query_params[name] = value
+        at.run()
+
+    go_to({"assets": "AAPL LOCKED MSFT ACCOUNT"})
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == ["AAPL", "MSFT"]
+    assert dict(at.query_params) == {"assets": "AAPL MSFT"}
+    shown = notices(at, LINK_TITLE)
+    assert len(shown) == 1 and f"<p>{several_left_out(2)}</p>" in shown[0]
+    everywhere = whole_page(at)
+    for word in ["LOCKED", "locked", "ACCOUNT", " removed:"]:
+        assert word not in everywhere, word
+    assert len(method_columns(at)) == 5
+
+
+def test_a_typed_unknown_ticker_is_still_named_with_the_reason():
+    at = run_app()
+
+    at.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO", "locked"]).run()
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == [*THREE, "LOCKED"]  # the visitor's own word
+    assert at.query_params["assets"] == "AAPL MSFT KO LOCKED"
+    assert "LOCKED removed" in page_text(at) and input_notices(at) == []
+    assert len(method_columns(at)) == 5
+
+    at.slider(key="rf").set_value(2.0).run()  # still theirs on a later run, still in the address
+    assert "LOCKED removed" in page_text(at) and input_notices(at) == []
+    assert at.query_params["assets"] == "AAPL MSFT KO LOCKED"
+
+    # The same address opened as a link: the word is someone else's there.
+    theirs = open_at(dict(at.query_params))
+    assert theirs.multiselect(key="assets").value == THREE
+    assert "locked" not in whole_page(theirs).lower()
+    assert f"<p>{one_left_out()}</p>" in notices(theirs, LINK_TITLE)[0]
+
+
+def test_a_note_about_a_kept_asset_of_a_link_shows_as_it_does_for_a_typed_one(monkeypatch):
+    fake_yahoo(monkeypatch)
+    theirs = open_at({"assets": "AAPL MSFT BTC-USD"})
+    mine = run_app()
+    mine.multiselect(key="assets").set_value(["AAPL", "MSFT", "BTC-USD"]).run()
+
+    assert input_notices(theirs) == [] and theirs.multiselect(key="assets").value[-1] == "BTC-USD"
+    good_to_know = notices(theirs, "Good to know")
+    assert len(good_to_know) == 1 and "Crypto" in good_to_know[0]  # the mixed-calendar note
+    assert good_to_know == notices(mine, "Good to know")
+    assert everything_shown(theirs) == everything_shown(mine)
+
+
+def test_the_example_in_a_link_makes_no_lookup_and_drops_nothing():
+    at = open_at({"assets": " ".join(reversed(DEFAULT_PRESET))})
+
+    assert NETWORK_CALLS == [] and input_notices(at) == []
+    assert at.multiselect(key="assets").value == list(reversed(DEFAULT_PRESET))
+    assert len(method_columns(at)) == 5
 
 
 def test_a_message_in_punctuation_or_another_script_is_refused_whole():
@@ -655,7 +829,8 @@ def test_typed_entries_that_are_not_tickers_are_refused_like_a_links():
     assert f"<p>{several_refused(2)}</p>" in refused_notice(theirs)
 
 
-def test_refused_entries_do_not_count_towards_the_limit_and_both_notices_can_show():
+def test_refused_entries_do_not_count_towards_the_limit_and_both_notices_can_show(monkeypatch):
+    fake_yahoo(monkeypatch)  # a Yahoo that knows every ticker it is asked for
     at = open_at({"assets": " ".join(["a!b", *MANY[:30], "c?d"])})
     assert at.multiselect(key="assets").value == MANY[:30]
     assert f"<p>{several_refused(2)}</p>" in refused_notice(at)
@@ -672,7 +847,8 @@ def test_refused_entries_do_not_count_towards_the_limit_and_both_notices_can_sho
 MANY = [f"T{i:03d}" for i in range(200)]
 
 
-def test_two_hundred_assets_in_an_address_become_the_first_thirty():
+def test_two_hundred_assets_in_an_address_become_the_first_thirty(monkeypatch):
+    fake_yahoo(monkeypatch)  # a Yahoo that knows every ticker it is asked for
     at = open_at({"assets": " ".join(MANY)})
 
     assert not at.exception
@@ -686,11 +862,23 @@ def test_two_hundred_assets_in_an_address_become_the_first_thirty():
     assert notices(at, LIMIT_TITLE) == []  # said once
 
 
-def test_thirty_assets_are_within_the_limit():
+def test_thirty_assets_are_within_the_limit(monkeypatch):
+    fake_yahoo(monkeypatch)  # a Yahoo that knows every ticker it is asked for
     at = open_at({"assets": " ".join(MANY[:30])})
 
     assert at.multiselect(key="assets").value == MANY[:30]
     assert notices(at, LIMIT_TITLE) == []
+
+
+def test_two_hundred_unknown_words_in_a_link_cost_thirty_lookups_and_show_nothing():
+    at = open_at({"assets": " ".join(MANY)})  # the tests' Yahoo knows none of them
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == []
+    assert f"<p>{several_left_out(30)}</p>" in notices(at, LINK_TITLE)[0]
+    assert len(notices(at, LIMIT_TITLE)) == 1
+    assert len(NETWORK_CALLS) == 30 + 1  # the limit bounds the lookups: thirty and one request
+    assert "T0" not in whole_page(at) and dict(at.query_params) == {"assets": ""}
 
 
 def test_typed_assets_over_the_limit_become_the_first_thirty():
@@ -1422,7 +1610,11 @@ def test_the_notice_sentences_are_plain_single_sentences():
     assert labels.link_dropped(["period", "from", "cov"]) == link_sentence(
         "the period", "the start date", "the covariance estimator"
     )
+    assert labels.link_assets_left_out(1) == one_left_out()
+    assert labels.link_assets_left_out(6) == several_left_out(6)
     for sentence in [
+        one_left_out(),
+        several_left_out(2),
         labels.link_dropped(["rf"]),
         labels.link_dropped(["rf", "cap"]),
         LIMIT_SENTENCE,
