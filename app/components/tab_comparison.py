@@ -41,6 +41,7 @@ from labels import (
     POINTS_TABLE,
     TARGET_ALL_CASH,
     TARGET_BELOW_FRONTIER,
+    TARGET_BELOW_FRONTIER_BARELY,
     TARGET_CASH,
     TARGET_ERROR_TITLE,
     TARGET_INTRO,
@@ -55,6 +56,7 @@ from labels import (
     TOP_HOLDINGS,
     frontier_alt,
     percent,
+    prints_as_zero,
     shared_point,
 )
 from optimizer.frontier import target_risk_range
@@ -257,9 +259,11 @@ def target_card(result, row: str) -> str:
 
 def target_result(result, rows: list[str]) -> None:
     """The chosen volatility in words and numbers, under the chart: one card per answer and
-    the sentences that say what they are."""
+    the sentences that say what they are. The sentence about cash goes by what the card
+    prints: a mix whose cash prints as zero is still a mix with cash, and is said to be."""
     if rows == ["with_cash"]:
-        why = TARGET_BELOW_FRONTIER
+        barely = prints_as_zero(result.points.loc["with_cash", "cash"])
+        why = TARGET_BELOW_FRONTIER_BARELY if barely else TARGET_BELOW_FRONTIER
     elif "with_cash" not in result.points.index:
         why = TARGET_NO_CASH_MIX
     elif rows == ["fully_invested"]:
@@ -269,8 +273,9 @@ def target_result(result, rows: list[str]) -> None:
     notes = [why] if why else []
     if "with_cash" in result.points.index:
         notes.append(TARGET_MODEL)
+    intro = TARGET_INTRO[tuple(rows)]
     page.html(
-        f'<div class="po-target"><p class="po-target__intro">{escape(TARGET_INTRO)}</p>'
+        f'<div class="po-target"><p class="po-target__intro">{escape(intro)}</p>'
         f'<div class="po-target__cards">{"".join(target_card(result, row) for row in rows)}</div>'
         + "".join(f'<p class="po-target__note">{escape(note)}</p>' for note in notes)
         + "</div>"

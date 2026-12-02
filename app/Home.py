@@ -38,11 +38,15 @@ def input_notices() -> None:
     unusable = address.dropped()
     if unusable:
         page.notice(labels.LINK_NOTICE_TITLE, labels.link_dropped(unusable))
+    refused = sidebar.assets_refused()
+    if refused:
+        page.notice(labels.ASSETS_REFUSED_TITLE, labels.assets_refused(refused))
     if sidebar.assets_cut():
         page.notice(labels.ASSETS_LIMIT_TITLE, labels.assets_limit(sidebar.MAX_ASSETS))
 
 
-def show_results(data_line_slot) -> None:
+def show_results(data_line_slot) -> bool:
+    """Draws the results, or says why there are none. Returns whether the tabs were drawn."""
     choice = sidebar.data_controls(cache.risk_free())
     dates_ok = choice.start < choice.end
     if choice.saved_example:
@@ -65,13 +69,13 @@ def show_results(data_line_slot) -> None:
 
     if not choice.tickers:
         page.no_assets()
-        return
+        return False
     if not dates_ok:
         page.notice("Check the dates", "The start date must be before the end date.")
-        return
+        return False
     if not has_prices:
         page.nothing_usable(data.notes)
-        return
+        return False
 
     page.data_notes(data.notes)
 
@@ -81,14 +85,14 @@ def show_results(data_line_slot) -> None:
             model.cap.message,
             detail="Raise the max weight per asset to see the five portfolios.",
         )
-        return
+        return False
 
     key = (data.prices, choice.rf, model.max_weight, model.covariance, types)
     try:
         run, short_period, tail = cache.results(*key)
     except InputError as error:
         page.notice("These prices cannot be used yet", str(error))
-        return
+        return False
 
     # Every "Learn more" link carries the selection as it stands in this run, so the one value
     # the results can still change, a chosen volatility outside its range, is settled first.
@@ -101,6 +105,7 @@ def show_results(data_line_slot) -> None:
     # are read against it.
     table.render(run, tail, selection.render(links), links)
     tabs.render(tabs.View(*key, run, selected, links))
+    return True
 
 
 # The frame is drawn before the results, so the short disclosure and the footer are on the page
@@ -109,12 +114,14 @@ def show_results(data_line_slot) -> None:
 # disclosure once the prices are known.
 #
 # The selection also lives in the page address (components/address.py): it is read into the
-# session before any widget is drawn, and written back after the last one. The footer's link
-# to the Methodology tab carries that selection, which is only known once the controls are
-# drawn: the footer is first drawn with the link for the ready-made example (what stays on the
-# page after an unexpected error, where the same selection would only fail again), then drawn
-# again in its place with the selection.
-EXAMPLE: dict[str, object] = {}  # a selection with every control on its default
+# session before any widget is drawn, and written back after the last one.
+#
+# The footer's "methodology" link leads to the full disclosures, so it must reach them in every
+# state. The footer is first drawn with the link to the public document, in a new browser tab:
+# that is what stays when the tabs are not drawn in this run (no assets, the cap warning, wrong
+# dates, prices that cannot be used, an unexpected error), where a link to the Methodology tab
+# would reload a page without it. Once the tabs are drawn, the footer is drawn again in its
+# place with the link that opens that tab in the same browser tab, on the selection on screen.
 address.read()
 page.header()
 data_line_slot = st.container()
@@ -122,13 +129,14 @@ page.educational_line()
 results_area = st.container()
 footer_slot = st.empty()
 with footer_slot:
-    page.footer(address.methodology_links(EXAMPLE).get(labels.FOOTER_SECTION))
+    page.footer(None)
 page.landing_script()
 with results_area:
     notices_slot = st.container()  # above the results, filled in after them
-    show_results(data_line_slot)
+    tabs_drawn = show_results(data_line_slot)
     with notices_slot:
         input_notices()
 address.write()
-with footer_slot:
-    page.footer(address.methodology_links().get(labels.FOOTER_SECTION))
+if tabs_drawn:
+    with footer_slot:
+        page.footer(address.methodology_links().get(labels.FOOTER_SECTION))

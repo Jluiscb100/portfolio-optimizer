@@ -257,7 +257,7 @@ When maximum Sharpe has no answer, because nothing within the cap beats the risk
 
 ## The target-risk portfolio
 
-The slider in the Comparison tab lets you choose a volatility and shows the portfolio that had the highest average return at that volatility over the period you chose, long-only and without borrowing. Two answers are shown when both exist.
+The slider in the Comparison tab lets you choose a volatility and shows the portfolio that had the highest average return at that volatility over the period you chose, long-only and without borrowing. Two answers are shown when both exist and their figures differ; when they print the same, as from the maximum-Sharpe volatility upwards, only the fully invested one is shown.
 
 **With cash.** Call the volatility of the maximum-Sharpe portfolio $\sigma_T$ and your target $\sigma^{\ast}$.
 
@@ -273,7 +273,7 @@ The code finds it by searching along the frontier for the average return whose l
 
 Below $\sigma_T$ the mix with cash has the higher average return of the two; from $\sigma_T$ upwards they are the same portfolio. The cap applies to the invested portion only (each asset's weight within the portfolio of assets, not its share of the total once cash is included), and below the maximum-Sharpe volatility the target-risk portfolio is the maximum-Sharpe portfolio plus cash, as the capital market line shows.
 
-The slider goes from zero (everything in cash) to the volatility of the highest-return portfolio, the right end of the frontier. When maximum Sharpe has no answer there is no mix with cash to show, so the slider covers the fully invested portfolios only and starts at the minimum-variance volatility.
+The slider moves in steps of 0.1 percentage point. It goes from zero (everything in cash) to the last step at or below the volatility of the highest-return portfolio, the right end of the frontier. When maximum Sharpe has no answer there is no mix with cash to show, so the slider covers the fully invested portfolios only and starts at the first step at or above the minimum-variance volatility.
 
 ## The sentence above the results
 

@@ -290,8 +290,8 @@ RISK_FREE_NAME = "Risk-free rate"  # hover title of the line's start, at zero vo
 
 LAYER_TARGET = "Choose a volatility"  # the checkbox that shows the slider and its markers
 LAYER_TARGET_HELP = (
-    "Adds a slider: pick a level of volatility and see the portfolio that had the highest "
-    "average return at that level over the period you chose."
+    "Adds a slider: pick a level of volatility and see which portfolio had the highest average "
+    "return at that level over the period you chose, with cash and without."
 )
 # Under the layer checkboxes while the slider needs the line (the mix with cash sits on it).
 LINE_STAYS_ON = "The capital market line stays on here: the mix with cash sits on it."
@@ -300,10 +300,23 @@ TARGET_SLIDER_HELP = (
     "How much the portfolio's value swings in a year. The result is worked out when you let go "
     "of the slider."
 )
-TARGET_INTRO = (
-    "Each marker is the portfolio that had the highest average return at this volatility over "
-    "the period you chose."
-)
+# Above the result cards, by the answers shown (the package's row names), so the sentence is
+# true of every marker on the chart: with two, each is the highest of its own kind.
+TARGET_INTRO = {
+    ("with_cash",): (
+        "The marker is the portfolio that had the highest average return at this volatility "
+        "over the period you chose."
+    ),
+    ("fully_invested",): (
+        "The marker is the fully invested portfolio that had the highest average return at "
+        "this volatility over the period you chose."
+    ),
+    ("with_cash", "fully_invested"): (
+        "Each marker had the highest average return at this volatility over the period you "
+        "chose: the mix with cash among all portfolios, the fully invested one among those "
+        "that hold no cash."
+    ),
+}
 # The owner's model, in one sentence near the result.
 TARGET_MODEL = (
     f"Below the volatility of {MAX_SHARPE}, the mix with cash is that portfolio plus cash at "
@@ -321,6 +334,11 @@ TARGET_SAME = (
 )
 TARGET_BELOW_FRONTIER = (
     "No fully invested mix of these assets was this calm, so the only answer holds cash."
+)
+# The same, when the cash is so little that the card prints it as zero.
+TARGET_BELOW_FRONTIER_BARELY = (
+    "No fully invested mix of these assets was this calm, so the only answer holds cash, "
+    "though too little to show in the figure above."
 )
 TARGET_NO_CASH_MIX = f"{MAX_SHARPE} has no result here, so there is no mix with cash to show."
 # Instead of the slider when there is nothing to slide between.
@@ -402,6 +420,23 @@ ASSETS_LIMIT = (
 
 def assets_limit(limit: int) -> str:
     return ASSETS_LIMIT.format(limit=limit)
+
+
+# Entries, typed or in a link, that do not look like a ticker (sidebar.looks_like_ticker). They
+# are left out before anything is looked up and are never repeated: the notice gives their
+# number only; `assets_refused` fills it in.
+ASSETS_REFUSED_TITLE = "Check the tickers"
+ASSETS_ONE_REFUSED = (
+    "1 entry was left out because it does not look like a ticker symbol such as AAPL or BTC-USD."
+)
+ASSETS_SEVERAL_REFUSED = (
+    "{count} entries were left out because they do not look like ticker symbols such as AAPL "
+    "or BTC-USD."
+)
+
+
+def assets_refused(count: int) -> str:
+    return ASSETS_ONE_REFUSED if count == 1 else ASSETS_SEVERAL_REFUSED.format(count=count)
 
 
 # Methodology tab, Part 7c (components/tab_methodology.py). Its text is docs/methodology.md, read

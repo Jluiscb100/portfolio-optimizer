@@ -28,8 +28,10 @@ tab open, so following one in the same browser tab loses nothing the address hol
 
 An address is untrusted text. A parser returns a value its control could have produced or
 raises ValueError; a number must be on its slider's own steps, so the cached results are keyed
-exactly as when the slider gave it. No raw value is ever shown, and the tickers go on to the
-data layer's checks like typed ones.
+exactly as when the slider gave it. No raw value is ever shown. The assets are the one text a
+visitor may also type: an entry is kept only if it looks like a ticker (`sidebar.clean_tickers`,
+the same check as for typed ones); the rest are counted for a notice and never looked up or
+shown, and the tickers kept go on to the data layer's checks like typed ones.
 """
 
 from collections.abc import Callable, Mapping
@@ -63,10 +65,15 @@ class Param:
 # Parsers. Each takes the raw text and gives back a value the control could have produced.
 
 
+NUMBER_MAX = 12  # characters in a number: twice what any slider value needs ("1000.0")
+
+
 def on_grid(raw: str, low: float, high: float, step: float) -> Decimal:
     """A number a slider with these limits and step can give, written in plain digits with at
-    most one point: no sign, no exponent, no spaces, and nothing rounded on the way in."""
-    if not (raw.isascii() and raw.replace(".", "", 1).isdigit()):
+    most one point: no sign, no exponent, no spaces, and nothing rounded on the way in. A
+    longer number than NUMBER_MAX is refused before any arithmetic: Decimal keeps 28 digits,
+    and beyond them a value off the steps would be rounded onto one."""
+    if len(raw) > NUMBER_MAX or not (raw.isascii() and raw.replace(".", "", 1).isdigit()):
         raise ValueError
     value, low, high, step = (Decimal(str(n)) for n in (raw, low, high, step))
     if not low <= value <= high or (value - low) % step:
@@ -308,9 +315,12 @@ def read() -> None:
     incoming = owned()
     if incoming == st.session_state.get(WRITTEN, {}):
         return
-    found, unusable = parse({name: values[-1] for name, values in incoming.items()})
+    latest = {name: values[-1] for name, values in incoming.items()}
+    found, unusable = parse(latest)
     for param in PARAMS:
         param.put(found.get(param.name))
+    if "assets" in latest:  # the same path as typed assets, which also counts what is refused
+        sidebar.take_assets([latest["assets"]])
     st.session_state[DROPPED] = unusable
     st.session_state[TARGET_READ] = found.get("target")
 

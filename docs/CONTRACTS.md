@@ -23,15 +23,32 @@ portfolio-optimizer/
 │  ├─ frontier.py            frontier, Monte Carlo cloud, target risk, CML
 │  └─ narrative.py           one-sentence answer from templates
 ├─ app/
-│  ├─ Home.py                Streamlit entry point
-│  ├─ components/            sidebar, answer, selection, table, tabs and one file per tab
-│  └─ charts/                theme.py and one file per chart
+│  ├─ Home.py                Streamlit entry point: reads the address, draws the page, writes the address
+│  ├─ cache.py               every cached call into the package, each with a maximum number of entries
+│  ├─ labels.py              every word the app puts on screen, the Methodology section keys and anchors
+│  ├─ assets/
+│  │  ├─ style.css           the app's stylesheet
+│  │  └─ anchor.js           the one script: lands a link on its Methodology heading
+│  ├─ components/
+│  │  ├─ address.py          the page address: parameters, parsing, reading and writing, Methodology links
+│  │  ├─ page.py             page frame: styles, the script element, notices, data line, legend, footer
+│  │  ├─ sidebar.py          the control panel
+│  │  ├─ answer.py           the one-sentence answer
+│  │  ├─ selection.py        the method selector
+│  │  ├─ table.py            the comparison table
+│  │  ├─ tabs.py             the tabs, in order, and which one is open
+│  │  ├─ tab_comparison.py   frontier, layers, target-volatility slider and cards, points table
+│  │  ├─ tab_weights.py      weights heatmap table
+│  │  └─ tab_methodology.py  the Methodology tab, drawn from docs/methodology.md
+│  └─ charts/
+│     ├─ theme.py            Plotly theme and the method colors
+│     └─ frontier.py         the frontier chart and its layers
 ├─ data/snapshots/           preset_prices.csv (the default preset) and risk_free.csv (saved T-bill rate)
 ├─ tests/
-│  ├─ resources/prices_fixture.csv
+│  ├─ resources/             prices_fixture.csv; frozen_windows.csv (four test windows cut from the snapshot)
 │  └─ test_*.py
 ├─ scripts/                  refresh_snapshot.py (prices only), refresh_risk_free.py (rate only)
-├─ docs/                     PLAN, CONTRACTS, STATUS, methodology, reviews/
+├─ docs/                     PLAN, CONTRACTS, STATUS, methodology, copy-7c (on-screen wording), reviews/, screenshots/
 ├─ .streamlit/config.toml    theme
 ├─ .github/workflows/ci.yml
 ├─ pyproject.toml, uv.lock, requirements.txt
@@ -220,6 +237,94 @@ def one_sentence_answer(run: RunResult, inputs: Inputs, selected: Sequence[str] 
 Historical VaR and CVaR are a separate function, `historical_var_cvar(returns, weights, level=0.95)`, because they need the daily returns, which `Inputs` does not carry. Convention: one-day horizon, losses as positive numbers, historical method on the portfolio's daily simple returns.
 
 Adding a method in v2 means adding one file in `methods/` and registering its key and color here.
+
+## Page address
+
+The contract for shared links (`app/components/address.py`, one table of parameters). Links other people have saved depend on these names, codes and value forms: change them only with a logged reason in `docs/STATUS.md`, because a rename breaks every link already shared.
+
+Rules:
+- The address only selects inputs. Every number on screen is still computed by the package from them; nothing read from the address is printed as a figure.
+- Every value the app accepts is one its control could produce: on the slider's own steps and inside its limits, a known code, a real date inside the date boxes' limits. Anything else is unusable.
+- An absent parameter means the control's default. A value at its default is left out when the app writes the address, so the ready-made example keeps a clean address until the visitor changes something.
+- An unusable value gives the control's default, and one notice ("A note on this link") names the control, never the value. It is shown once, on the page the link opened (pending owner decision; conservative option in place).
+- A parameter given more than once counts once: the last one.
+- The address is read before any widget is drawn, when it differs from the one this session last wrote (a first load with parameters, Back, Forward), and written once after the last widget, only if it changed. Back undoes one change at a time.
+- Parameters the app does not own stay in the address but are not copied into the links the app builds (pending owner decision; conservative option in place).
+- "Use the latest prices" is never in the address. Following a link drops it, and nothing is said (pending owner decision B7; conservative option in place).
+- Lists are written with their items separated by `+` (a space in the query).
+- A link carries the selection, not the data: a value left at its default (the saved T-bill rate, a quick period ending at the latest saved date) follows the app on the day the link is opened. Only exact dates and a moved rate give the same figures later.
+
+| Parameter | Written as | Left out when | Unusable value |
+|---|---|---|---|
+| `assets` | the tickers in the asset box's order (`AAPL+MSFT`) | the ready-made example, in its own order | Cleaned like typed tickers: split on spaces and commas, upper case, no duplicates; then the data layer's checks. More than 30: the first 30 are kept, with the notice "Too many assets" (the limit is pending owner decision). `assets=` with no value is the empty selection, with no notice. A word that does not look like a ticker: to confirm (fix in progress after review finding C1) |
+| `period` | `3y`, `5y`, `10y` or `dates` | `5y`, the default | 5 years, notice |
+| `from`, `to` | an ISO date, `2024-01-31` | the period is not `dates`; with `dates` both are always written, so a link means the same days whenever it is opened | Read only with `period=dates`. Not a date, before 1 Jan 1980 or after today: that box's default (5 years ago, today), notice. A start not before the end: the dates given go back to their defaults, notice |
+| `rf` | the risk-free rate in percent, plain digits (`4.15`) | it equals the slider's default (the saved rate, to two decimals) | Plain digits with at most one point, 0 to 10 on steps of 0.05; otherwise the default, notice |
+| `cap` | the max weight per asset, a whole percent (`25`) | the visitor has not chosen a cap, so it follows the number of assets | A whole number from 5 to 100; otherwise the cap follows the number of assets, notice. A cap from a link counts as chosen |
+| `methods` | the ticked method keys in the fixed order (`min_variance+max_sharpe`) | all five are ticked | Keys separated by spaces or commas, in any order; none, or any unknown key, makes the whole value unusable: all five, notice |
+| `cov` | `sample` or `ledoit_wolf` | `sample` | the sample estimator, notice |
+| `cloud`, `line` | `1` | the visitor has not ticked the box (the line held on beside a mix with cash is not written) | Anything but `1`: unticked, notice |
+| `target` | `auto` while the slider follows its default; otherwise the volatility in percent with one decimal (`12.3`) | "Choose a volatility" is off | Its presence ticks "Choose a volatility". Not `auto` and not plain digits on the 0.1 grid up to 1000: the box stays off, notice. On the grid but outside this selection's range: the box on, the slider at its default, notice, judged once there are results (both pending owner decision; conservative options in place) |
+| `tab` | the tab's name in lower case (`methodology`) | the first tab, `comparison` | Read in any case. Not a tab's name: the first tab, notice |
+
+The fragment (`#the-metrics`) is the Methodology heading the page lands on; the anchors are below.
+
+In a state without results the tabs are not drawn: there the footer's link opens `docs/methodology.md` on GitHub in a new browser tab (orchestrator's fix after review finding I1, 2 Dec).
+
+## Tabs and Methodology anchors
+
+Stable, because addresses and shared links name them.
+
+- Tabs, in order: Comparison, Weights, Methodology (`app/components/tabs.py`). Risk, Data, Inputs and Returns join as each is built; a tab that is not ready is not listed. In the address a tab is its name in lower case, so renaming a tab breaks the links that name it.
+- Every heading of `docs/methodology.md` the tab draws gets the anchor `labels.methodology_anchor(heading)`: lower case, each run of characters that is not a letter or a digit becomes one hyphen, none at either end ("1-day VaR (95%)" gives `1-day-var-95`). Renaming a heading changes its anchor: the links the app builds follow it (through the keys below), links already shared no longer land on it.
+- Every "Learn more" link and the footer's link are built from one table of section keys (`labels.METHODOLOGY_SECTIONS`); a test checks that every key names a heading the document has.
+
+| Key | Heading in `docs/methodology.md` | Anchor |
+|---|---|---|
+| `equal-weight` | Equal weight | `equal-weight` |
+| `minimum-variance` | Minimum variance | `minimum-variance` |
+| `maximum-sharpe` | Maximum Sharpe | `maximum-sharpe` |
+| `risk-parity` | Risk parity | `risk-parity` |
+| `inverse-volatility` | Inverse volatility | `inverse-volatility` |
+| `average-return` | Average return | `average-return` |
+| `volatility` | Volatility | `volatility` |
+| `sharpe` | Sharpe | `sharpe` |
+| `effective-n` | Effective N | `effective-n` |
+| `largest-weight` | Largest weight | `largest-weight` |
+| `var` | 1-day VaR (95%) | `1-day-var-95` |
+| `cvar` | 1-day CVaR (95%) | `1-day-cvar-95` |
+| `comparison-table` | The metrics | `the-metrics` |
+| `limitations` | Limitations (the footer's link) | `limitations` |
+| `random-portfolios` | The cloud of random portfolios | `the-cloud-of-random-portfolios` |
+| `capital-market-line` | The capital market line | `the-capital-market-line` |
+| `target-risk` | The target-risk portfolio | `the-target-risk-portfolio` |
+
+What the tab expects of the document: each method under a level-2 heading named as above, with its formula under a level-3 heading below it (shown in the closed "Formula" block); a level-2 heading "Disclosures" (anchor `disclosures`), drawn last. If the document cannot be read, or has no disclosures, the tab takes the numbered lines under "7. Disclosures" in `docs/PLAN.md`, so that heading and its eight lines stay word for word.
+
+## Cache limits
+
+Every cache in `app/cache.py` has a maximum number of entries (the entry used longest ago goes first; a dropped entry is computed again when asked for), because an address makes any combination of inputs scriptable and the app runs in about 1 GB on Streamlit Community Cloud. Measured at every limit at once: about 30 MB for selections like the example, about 200 to 250 MB in the worst case (30 assets since 1980). A test fails if a limit is removed or raised a hundredfold.
+
+| Cache | Max entries | Time limit |
+|---|---|---|
+| `recent_prices` (every download) | 16 | 2 minutes |
+| `yahoo_prices` (usable Yahoo results only) | 32 | 1 hour |
+| `saved_example` | 8 | none |
+| `risk_free` | 1 | none |
+| `results` | 500 | none |
+| `answer` | 1000 | none |
+| `frontier` | 500 | none |
+| `cloud` | 32 | none |
+| `market_line` | 500 | none |
+| `target_risk` | 2000 | none |
+
+## The one script
+
+`app/assets/anchor.js` is the only script the app adds to the page, given through `st.html(..., unsafe_allow_javascript=True)` in a hidden container (`components/page.py`). Any other script is the owner's decision.
+
+- It may read the address's fragment, the heading with that id (whether it is drawn and where its top is) and the app root's `data-test-script-state` attribute (a test pins that name against the installed Streamlit), and it may scroll that heading to the top.
+- It stops at the visitor's first wheel, touch, key or mouse-button event; after ten checks in a row with the heading in place and the app idle (pending owner decision: ten checks instead of the proof's one quiet second); and never later than 15 seconds after a load or a change of anchor. One instance per page.
+- It must not make any network request, use storage or cookies, read text or input values, write into the page, evaluate the fragment, or block input. Nothing from a visitor is put into its text, and the file never contains a less-than sign (Streamlit's sanitizer reads one as markup).
 
 ## Method colors (fixed across every chart)
 

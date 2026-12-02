@@ -211,8 +211,9 @@ def nothing_usable(notes) -> None:
 def footer(methodology_href: str | None) -> None:
     """Short form of the disclosures (docs/PLAN.md section 7). The full text is in the
     Methodology tab: "methodology" opens it at Limitations in the same browser tab, at the
-    address given (address.methodology_links). Without one it opens the document on GitHub,
-    in a new tab."""
+    address given (address.methodology_links). Without one (the tabs are not drawn in this
+    run, or the links are off) it opens the public document, which holds the same full text,
+    in a new browser tab."""
     if methodology_href:
         methodology = f'<a href="{escape(methodology_href)}" target="_self">'
     else:

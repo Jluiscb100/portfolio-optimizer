@@ -30,6 +30,12 @@ CAP_MIN, CAP_MAX, CAP_STEP = 5, 100, 1  # the cap slider, in whole percent
 # kept and a notice says so. The one place this number lives.
 MAX_ASSETS = 30
 ASSETS_CUT = "assets_cut"  # session key: the assets just given were over the limit
+ASSETS_REFUSED = "assets_refused"  # session key: how many entries just given were not tickers
+# What a ticker may look like, typed or from the page address (`looks_like_ticker`). The length
+# is the longest symbol Yahoo Finance uses for the assets this app takes, with room to spare:
+# crypto symbols carry a name, a number and "-USD" (16 characters seen).
+TICKER_MAX = 20
+TICKER_MARKS = ".-="  # between the letters and digits of real symbols: BRK.B, BTC-USD, ES=F
 
 
 def lowest_cap_on_slider(min_cap: float) -> int:
@@ -64,29 +70,71 @@ def years_back(end: date, years: int) -> date:
     return (pd.Timestamp(end) - pd.DateOffset(years=years)).date()
 
 
+def entries(given: list[str]) -> list[str]:
+    """What was given, typed or in the page address, as separate entries: split on spaces and
+    commas, each one once."""
+    return list(dict.fromkeys(" ".join(given).replace(",", " ").split()))
+
+
+def looks_like_ticker(symbol: str) -> bool:
+    """Whether an entry has the shape of a Yahoo Finance symbol: at most TICKER_MAX plain
+    (ASCII) characters; letters and digits, in groups joined by single TICKER_MARKS, so it
+    starts and ends with a letter or a digit; at least one letter; and one "^" in front at
+    most (an index, ^GSPC). AAPL, BRK-B, BRK.B, BTC-USD, 7203.T, ES=F and EURUSD=X pass.
+
+    A check of the form only: it says nothing about what the asset is or whether it exists,
+    which stay the data layer's checks. It is here because an entry that fails it is not
+    looked up and not shown: a page address is text from anyone."""
+    body = symbol.removeprefix("^")
+    groups = "".join("." if mark in TICKER_MARKS else mark for mark in body).split(".")
+    return (
+        symbol.isascii()
+        and len(symbol) <= TICKER_MAX
+        and all(group.isalnum() for group in groups)
+        and any(character.isalpha() for character in body)
+    )
+
+
 def clean_tickers(given: list[str]) -> list[str]:
-    """Tickers in the form the app holds them, typed or from the page address: split on
-    spaces and commas, upper case, no duplicates. Whether a ticker exists stays the data
-    layer's check."""
-    pieces = " ".join(given).replace(",", " ").split()
-    return list(dict.fromkeys(piece.upper() for piece in pieces))
+    """Tickers in the form the app holds them, typed or from the page address: the entries
+    that look like a ticker, upper case, no duplicates. Whether a ticker exists stays the
+    data layer's check."""
+    return list(dict.fromkeys(e.upper() for e in entries(given) if looks_like_ticker(e)))
 
 
-def hold_assets(tickers: list[str]) -> None:
+def not_tickers(given: list[str]) -> int:
+    """How many of the entries given do not look like a ticker. Only the count is kept: the
+    entries themselves are never looked up, stored or shown."""
+    return sum(not looks_like_ticker(e) for e in entries(given))
+
+
+def hold_assets(tickers: list[str], refused: int = 0) -> None:
     """Put a selection in the asset box: the first MAX_ASSETS, remembering whether any were
-    left out so the page can say so."""
+    left out, and how many entries were refused as not tickers, so the page can say so."""
     st.session_state["assets"] = tickers[:MAX_ASSETS]
     st.session_state[ASSETS_CUT] = len(tickers) > MAX_ASSETS
+    st.session_state[ASSETS_REFUSED] = refused
+
+
+def take_assets(given: list[str]) -> None:
+    """What was typed in the asset box, or the text of an address, becomes the selection:
+    one path for both."""
+    hold_assets(clean_tickers(given), not_tickers(given))
 
 
 def assets_typed() -> None:
-    """The asset box changed: what was typed goes through the same two steps as an address."""
-    hold_assets(clean_tickers(st.session_state["assets"]))
+    """The asset box changed: what was typed goes through the same steps as an address."""
+    take_assets(st.session_state["assets"])
 
 
 def assets_cut() -> bool:
     """Whether the assets just given were over the limit; asked once, then forgotten."""
     return st.session_state.pop(ASSETS_CUT, False)
+
+
+def assets_refused() -> int:
+    """How many entries just given were not tickers; asked once, then forgotten."""
+    return st.session_state.pop(ASSETS_REFUSED, 0)
 
 
 def back_to_example() -> None:
