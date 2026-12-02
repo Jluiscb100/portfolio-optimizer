@@ -302,16 +302,21 @@ def test_n2_one_stock_among_crypto_keeps_all_on_the_stock_calendar():
     assert texts(notes) == [data.TEXT_CRYPTO]
 
 
-def test_n3_dates_outside_the_calendar_are_counted_and_named():
+def us_and_jp():
+    """Two stocks with a few gaps each, under the limit on each other's dates."""
     idx = pd.bdate_range("2020-01-01", periods=50)
     raw = pd.DataFrame(100.0, index=idx, columns=["US", "JP"])
-    raw.loc[idx[20:30], "JP"] = np.nan
-    raw.loc[idx[40:], "US"] = np.nan
-    prices, dropped, notes = clean(raw, ["US", "JP"], date(2020, 1, 1))
+    raw.loc[idx[20:22], "JP"] = np.nan  # 2 of US's 49 dates
+    raw.loc[idx[49:], "US"] = np.nan  # 1 of JP's 48 dates
+    return raw
+
+
+def test_n3_dates_outside_the_calendar_are_counted_and_named():
+    prices, dropped, notes = clean(us_and_jp(), ["US", "JP"], date(2020, 1, 1))
     assert dropped == []
-    assert len(prices) == 30
+    assert len(prices) == 47
     assert texts(notes) == [
-        "20 dates left out: half or more of your stocks and ETFs had no price on them "
+        "3 dates left out: half or more of your stocks and ETFs had no price on them "
         "(prices existed for: US, JP)."
     ]
 
@@ -339,12 +344,22 @@ def test_n6_snapshot_path_orders_dropped_and_notes(monkeypatch):
     ]
 
 
-def test_r3_kept_tickers_with_no_common_date_give_the_empty_result(monkeypatch):
+def test_two_voters_with_no_date_to_measure_one_against_keep_the_one_with_prices():
+    idx = pd.date_range("2020-01-01", periods=28)  # four full weeks
+    raw = pd.DataFrame({"A": 100.0, "B": 100.0}, index=idx)
+    raw.loc[idx.day_of_week >= 5, "A"] = np.nan  # A has weekday prices only
+    raw.loc[idx.day_of_week < 5, "B"] = np.nan  # B has weekend prices only
+    prices, dropped, _ = clean(raw, ["A", "B"], date(2020, 1, 1))
+    assert dropped == ["B"] and list(prices.columns) == ["A"] and len(prices) == 20
+
+
+def test_r3_two_voters_that_each_miss_half_the_others_dates_are_both_removed(monkeypatch):
     idx = pd.bdate_range("2020-01-01", periods=40)
     raw = pd.DataFrame(100.0, index=idx, columns=["A", "B"])
     raw.iloc[::2, 0] = np.nan
     raw.iloc[1::2, 1] = np.nan
-    assert clean(raw, ["A", "B"], date(2020, 1, 1))[0].shape == (0, 2)
+    prices, dropped, _ = clean(raw, ["A", "B"], date(2020, 1, 1))
+    assert prices.empty and dropped == ["A", "B"]  # each misses half of the other's dates
     monkeypatch.setattr(data, "download_yahoo", lambda *a: raw)
     result = get_prices(["A", "B"], date(2020, 1, 1), date(2020, 2, 25))
     assert result.prices.shape == (0, 0)
@@ -607,9 +622,9 @@ def test_t3_corrupted_saved_rate_raises(monkeypatch, tmp_path):
 
 def test_singular_and_plural_in_date_counts():
     assert data._dates(1) == "1 date" and data._dates(2) == "2 dates"
-    idx = pd.bdate_range("2020-01-01", periods=10)
+    idx = pd.bdate_range("2020-01-01", periods=50)
     raw = pd.DataFrame(100.0, index=idx, columns=["A", "B"])
-    raw.iloc[3, 0] = np.nan
+    raw.iloc[3, 0] = np.nan  # 2% of B's dates: kept
     _, _, notes = clean(raw, ["A", "B"], date(2020, 1, 1))
     assert texts(notes) == [
         "1 date left out: half or more of your stocks and ETFs had no price on it "
@@ -648,10 +663,7 @@ def every_note(monkeypatch, fixture_prices):
     raw.iloc[30, 0] = np.nan
     cases.append(("clean", clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)[2]))
     cases.append(("clean, missing", clean(_three(missing=6), ["A", "B", "C"], date(2020, 1, 1))[2]))
-    late = pd.DataFrame(100.0, index=pd.bdate_range("2020-01-01", periods=50), columns=["US", "JP"])
-    late.loc[late.index[20:30], "JP"] = np.nan
-    late.loc[late.index[40:], "US"] = np.nan
-    cases.append(("clean, late", clean(late, ["US", "JP"], date(2020, 1, 1))[2]))
+    cases.append(("clean, late", clean(us_and_jp(), ["US", "JP"], date(2020, 1, 1))[2]))
     return cases
 
 
@@ -1047,11 +1059,7 @@ def test_note_kinds_do_not_come_from_the_text(monkeypatch):
         monkeypatch.setattr(data, name, "Q {dates} {them} {names}")
     monkeypatch.setattr(data, "TEXT_GAPS", "Q {dates} {causes}")
     monkeypatch.setattr(data, "TEXT_CRYPTO", "Q")
-    idx = pd.bdate_range("2020-01-01", periods=50)
-    late = pd.DataFrame(100.0, index=idx, columns=["US", "JP"])
-    late.loc[idx[20:30], "JP"] = np.nan
-    late.loc[idx[40:], "US"] = np.nan
-    _, _, left_out = clean(late, ["US", "JP"], date(2020, 1, 1))
+    _, _, left_out = clean(us_and_jp(), ["US", "JP"], date(2020, 1, 1))
     assert [n.text[:2] for n in left_out] == ["Q "] and left_out[0].kind == data.INFO
     daily = pd.DataFrame(100.0, index=pd.date_range("2020-01-01", periods=50), columns=CRYPTO)
     daily.loc[daily.index[20], "ETH-USD"] = np.nan
@@ -1232,3 +1240,126 @@ def test_saved_data_with_no_prices_in_the_window_keeps_no_prices_returned(monkey
     result = get_prices(["AAPL"], date(2021, 1, 1), date(2021, 6, 30), snapshot_path=FIXTURE)
     assert "AAPL removed: no prices returned." in texts(result.notes)
     assert not any("Try again later" in t for t in texts(result.notes))
+
+
+# Two voters: each is measured on the other's dates (rule 3)
+
+
+def removed_for_missing(ticker, share):
+    return f"{ticker} removed: no price on {share:.1%} of the trading days (limit 5%)."
+
+
+def two_stocks(n=100):
+    return pd.DataFrame(100.0, index=pd.bdate_range("2020-01-01", periods=n), columns=["A", "B"])
+
+
+def test_two_voters_a_stock_with_many_gaps_no_longer_costs_the_other_its_dates():
+    raw = two_stocks()
+    raw.iloc[10:20, 0] = np.nan  # 10% of B's dates
+    prices, dropped, notes = clean(raw, ["A", "B"], date(2020, 1, 1))
+    assert dropped == ["A"]
+    assert texts(notes) == [removed_for_missing("A", 0.1)]  # no "left out" note
+    assert notes[0].kind == data.WARNING
+    assert list(prices.columns) == ["B"] and len(prices) == 100
+
+
+def test_two_voters_small_gaps_are_handled_as_before():
+    raw = two_stocks()
+    raw.iloc[10:13, 0] = np.nan  # 3% of B's dates
+    prices, dropped, notes = clean(raw, ["A", "B"], date(2020, 1, 1))
+    assert dropped == [] and list(prices.columns) == ["A", "B"] and len(prices) == 97
+    assert texts(notes) == [
+        "3 dates left out: half or more of your stocks and ETFs had no price on them "
+        "(prices existed for: B)."
+    ]
+    expected = today_rule(raw, ["A", "B"], date(2020, 1, 1))
+    assert (dropped, list(prices.index), list(prices.columns)) == expected
+
+
+def test_two_voters_both_with_many_gaps_leave_nothing_usable(monkeypatch):
+    raw = two_stocks()
+    raw.iloc[10:20, 0] = np.nan
+    raw.iloc[50:60, 1] = np.nan  # each misses 10 of the other's 90 dates
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: raw)
+    result = get_prices(["A", "B"], date(2020, 1, 1), date(2020, 5, 19))
+    assert result.dropped == ["A", "B"] and result.prices.shape == (0, 0)
+    assert texts(result.notes) == [
+        removed_for_missing("A", 10 / 90),
+        removed_for_missing("B", 10 / 90),
+        data.TEXT_NO_USABLE,
+    ]
+
+
+def test_two_stocks_plus_crypto_the_survivor_keeps_its_dates_and_crypto_follows(monkeypatch):
+    with_types(monkeypatch, CRYPTO_TYPES)
+    weekdays = np.flatnonzero(mixed_calendar_frame().index.day_of_week < 5)  # 65 dates
+    raw = mixed_download(monkeypatch, ["AAPL", "MSFT", "BTC-USD"], AAPL=(weekdays[10:17], np.nan))
+    result = get_prices(["AAPL", "MSFT", "BTC-USD"], *WINDOW)
+    assert result.dropped == ["AAPL"]
+    assert list(result.prices.columns) == ["MSFT", "BTC-USD"]
+    assert list(result.prices.index) == list(raw.index[weekdays])  # all of MSFT's dates
+    assert texts(result.notes) == [removed_for_missing("AAPL", 7 / 65), data.TEXT_CRYPTO]
+
+
+def test_two_crypto_only_the_survivor_keeps_its_daily_dates():
+    daily = pd.DataFrame(100.0, index=pd.date_range("2020-01-01", periods=100), columns=CRYPTO)
+    daily.iloc[30:40, 1] = np.nan
+    prices, dropped, notes = clean(daily, list(CRYPTO), date(2020, 1, 1), crypto=CRYPTO)
+    assert dropped == ["ETH-USD"] and list(prices.columns) == ["BTC-USD"]
+    assert len(prices) == 100
+    assert texts(notes) == [removed_for_missing("ETH-USD", 0.1)]
+
+
+def test_three_asked_two_left_by_the_start_rule_are_measured_on_each_other():
+    raw = two_stocks()
+    raw["LATE"] = 100.0
+    raw.iloc[:50, 2] = np.nan  # no full history
+    raw.iloc[10:20, 0] = np.nan
+    prices, dropped, notes = clean(raw, ["A", "B", "LATE"], date(2020, 1, 1))
+    assert dropped == ["LATE", "A"] and list(prices.columns) == ["B"] and len(prices) == 100
+    assert texts(notes)[1] == removed_for_missing("A", 0.1)
+
+
+def today_rule(raw, tickers, start, crypto=()):
+    """Rules 1 to 4 as they were before the two-voter rule (2 Dec 2026), without the notes:
+    (dropped, sorted; kept rows; kept columns)."""
+    raw = raw.reindex(columns=tickers).sort_index()
+    limit = pd.Timestamp(start) + pd.Timedelta(days=data.START_TOLERANCE_DAYS)
+    eligible = [t for t in tickers if raw[t].notna().any() and raw[t].first_valid_index() <= limit]
+    voters = [t for t in eligible if t not in crypto] or eligible
+    calendar = raw.index[raw[voters].notna().sum(axis=1) * 2 > len(voters)]
+    kept = [t for t in eligible if not raw[t].loc[calendar].isna().mean() > MAX_MISSING_FRACTION]
+    rows = raw.loc[calendar, kept].dropna().index
+    return sorted(t for t in tickers if t not in kept), list(rows), kept
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_three_or_more_voters_and_one_voter_are_unchanged(seed):
+    rng = np.random.default_rng(seed)
+    idx = pd.bdate_range("2020-01-01", periods=120)
+    n_stocks = int(rng.integers(3, 6)) if seed % 4 else 1
+    names = [f"S{i}" for i in range(n_stocks)] + ["BTC-USD"] * (seed % 3 == 0)
+    raw = pd.DataFrame(100.0, index=idx, columns=names)
+    late = names[: max(0, n_stocks - 3)]  # at least three stocks keep a full history
+    for t in names:  # random gaps, from none to about 15%, some in runs, some late starts
+        raw.loc[rng.random(len(idx)) < rng.choice([0, 0.02, 0.05, 0.15]), t] = np.nan
+        if rng.random() < 0.3:
+            run = slice(int(rng.integers(30, 60)), int(rng.integers(60, 90)))
+            raw.iloc[run, raw.columns.get_loc(t)] = np.nan
+        if t in late and rng.random() < 0.5:
+            raw.iloc[:20, raw.columns.get_loc(t)] = np.nan
+    crypto = ("BTC-USD",)
+    prices, dropped, _ = clean(raw, names, date(2020, 1, 1), crypto=crypto)
+    assert (sorted(dropped), list(prices.index), list(prices.columns)) == today_rule(
+        raw, names, date(2020, 1, 1), crypto
+    )
+
+
+def test_two_voters_a_complete_stock_next_to_a_daily_ticker_of_unknown_type_is_kept(monkeypatch):
+    # the whole type lookup failed: BTC-USD votes like a stock, but its weekends are not gaps
+    monkeypatch.setattr(data, "quote_info", lambda ts: dict.fromkeys(ts, (None, None)))
+    raw = mixed_download(monkeypatch, ["AAPL", "BTC-USD"])
+    result = get_prices(["AAPL", "BTC-USD"], *WINDOW)
+    assert result.dropped == [] and list(result.prices.columns) == ["AAPL", "BTC-USD"]
+    assert list(result.prices.index) == today_rule(raw, ["AAPL", "BTC-USD"], WINDOW[0])[1]
+    assert (result.prices.index.day_of_week < 5).all()
