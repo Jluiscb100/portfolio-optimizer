@@ -392,6 +392,10 @@ LINK_CONTROLS = {
     "cap": "the max weight per asset",
     "methods": "the methods to compare",
     "cov": "the covariance estimator",
+    "cloud": "the random portfolios",
+    "line": "the capital market line",
+    "target": "the target volatility",
+    "tab": "the open tab",
 }
 
 

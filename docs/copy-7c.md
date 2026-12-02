@@ -67,7 +67,7 @@ The tab's body is `docs/methodology.md`; only the tab's own words are listed her
 
 ## Page address
 
-The selection is kept in the page address, so it can be shared by link. A value in a link that cannot be used falls back to the default, with one notice above the results that names the controls and never repeats the value. `{names}` is filled in from the control names below (for example "the period and the risk-free rate") and `{limit}` with the most assets the app takes (30). Each notice is shown once: it is gone at the visitor's next action.
+The selection is kept in the page address, with the open tab, the two chart layers and the chosen volatility, so it can be shared by link. A value in a link that cannot be used falls back to the default, with one notice above the results that names the controls and never repeats the value. `{names}` is filled in from the control names below (for example "the period and the risk-free rate") and `{limit}` with the most assets the app takes (30). Each notice is shown once: it is gone at the visitor's next action.
 
 | Text | Where it appears |
 |---|---|
@@ -81,5 +81,9 @@ The selection is kept in the page address, so it can be shared by link. A value 
 | the max weight per asset | In `{names}`: a cap that is not a whole percent inside the slider |
 | the methods to compare | In `{names}`: an unknown method, or none |
 | the covariance estimator | In `{names}`: an unknown estimator |
+| the random portfolios | In `{names}`: a "cloud" that is not 1 |
+| the capital market line | In `{names}`: a "line" that is not 1 |
+| the target volatility | In `{names}`: a "target" that is not "auto" or a percent on the slider's steps, or is outside the range these assets can reach |
+| the open tab | In `{names}`: an unknown tab |
 | Too many assets | Title of the notice when more assets are given than the limit, typed or in a link |
 | This app compares up to {limit} assets at a time, so only the first {limit} are used. | Body of that notice |

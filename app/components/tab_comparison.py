@@ -6,6 +6,8 @@ The layers and the chosen volatility are not methods: they do not follow the met
 Their state lives in plain session keys that only this module writes, because Streamlit
 forgets a keyed widget's value after any run that does not draw it (the cap warning, an empty
 selection); the widgets are set from those keys before they are drawn (see selection.py).
+The page address reads and sets the same keys through `layer_chosen`, `choose_layer`,
+`target_chosen` and `choose_target` (components/address.py).
 """
 
 import math
@@ -81,8 +83,27 @@ def layer_widget(name: str) -> str:
     return f"layer-{name}"
 
 
+def layer_chosen(name: str) -> bool:
+    """The visitor's own choice for a layer, off until they tick it. For the line this is not
+    the state its checkbox is held in while a mix with cash is shown."""
+    return st.session_state.get(layer_store(name), False)
+
+
+def choose_layer(name: str, on: bool) -> None:
+    st.session_state[layer_store(name)] = on
+
+
 def layer_toggled(name: str) -> None:
-    st.session_state[layer_store(name)] = st.session_state[layer_widget(name)]
+    choose_layer(name, st.session_state[layer_widget(name)])
+
+
+def target_chosen() -> int | None:
+    """The chosen volatility in slider steps, or None while it follows the default."""
+    return st.session_state.get(TARGET_STORE)
+
+
+def choose_target(steps: int | None) -> None:
+    st.session_state[TARGET_STORE] = steps
 
 
 def layer_controls(needs_line: bool) -> dict[str, bool]:
@@ -91,7 +112,7 @@ def layer_controls(needs_line: bool) -> dict[str, bool]:
     layers are on. With `needs_line` the chosen volatility has a mix with cash to show, which
     sits on the capital market line: while that layer is on the line is on too, its checkbox
     held, and the visitor's own choice for the line comes back afterwards."""
-    on = {name: st.session_state.setdefault(layer_store(name), False) for name in LAYERS}
+    on = {name: layer_chosen(name) for name in LAYERS}
     held = on["target"] and needs_line
     shown = on | {"line": on["line"] or held}
     with st.container(horizontal=True, gap="medium", key="po-layers"):
@@ -140,7 +161,7 @@ def slider_steps(limits) -> tuple[int, int, int] | None:
 
 
 def target_moved() -> None:
-    st.session_state[TARGET_STORE] = round(st.session_state[TARGET_WIDGET] * STEPS_PER_POINT)
+    choose_target(round(st.session_state[TARGET_WIDGET] * STEPS_PER_POINT))
 
 
 def target_slider(steps: tuple[int, int, int]) -> float:
@@ -149,9 +170,9 @@ def target_slider(steps: tuple[int, int, int]) -> float:
     Until the visitor moves it, it follows the default for the current assets and settings; a
     choice that a later change of settings puts outside the range goes back to following it."""
     low, high, default = steps
-    chosen = st.session_state.get(TARGET_STORE)
+    chosen = target_chosen()
     if chosen is None or not low <= chosen <= high:
-        st.session_state[TARGET_STORE] = None
+        choose_target(None)
         chosen = default
     st.session_state[TARGET_WIDGET] = chosen / STEPS_PER_POINT
     value = st.slider(

@@ -1829,7 +1829,7 @@ def test_the_copy_document_quotes_the_labels_exactly():
             on_screen |= {v for v in value.values() if isinstance(v, str)}
     quoted = [row.split(" | ")[0][2:] for row in document.splitlines() if row.startswith("| ")]
     quoted = [text for text in quoted if text not in ("Text", "---")]
-    assert len(quoted) == 49  # 37 of the tabs and 12 of the "Page address" table
+    assert len(quoted) == 53  # 37 of the tabs and 16 of the "Page address" table
     assert [text for text in quoted if text not in on_screen] == []
     for name in ["LINE_NOTE", "TARGET_MODEL", "LAYER_TARGET_HELP", "METHODOLOGY_UNAVAILABLE"]:
         assert getattr(labels, name) in quoted, name

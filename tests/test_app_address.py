@@ -29,6 +29,7 @@ from test_app_smoke import (
     table_markup,
     ticked,
 )
+from test_app_tabs import cards, chart, kinds, legend, tick
 
 KEYS = [m.key for m in METHODS]
 DEFAULT_RF = round(optimizer.data.saved_risk_free().rate * 100, 2)
@@ -491,9 +492,9 @@ def test_the_limit_is_one_number_in_one_place():
 
 
 def test_foreign_parameters_are_kept():
-    at = open_at({"utm_source": "newsletter", "tab": "methodology", "rf": "2.5", "x": ["1", "2"]})
+    at = open_at({"utm_source": "newsletter", "rf": "2.5", "x": ["1", "2"]})
     assert not at.exception
-    kept = {"utm_source": "newsletter", "tab": "methodology", "x": ["1", "2"]}
+    kept = {"utm_source": "newsletter", "x": ["1", "2"]}
     assert dict(at.query_params) == kept | {"rf": "2.5"}
 
     at.slider(key="max_weight").set_value(40).run()
@@ -511,7 +512,384 @@ def test_the_tab_parameter_still_opens_the_methodology_tab():
     assert opening_index(at) == 2
 
 
+# The open tab, the chart's two layers and the chosen volatility.
+
+TAB_NAMES = ["Comparison", "Weights", "Methodology"]
+
+
+def click_tab(at: AppTest, name: str) -> AppTest:
+    """A click on a tab. AppTest has no click for tabs, so this sends what the browser sends:
+    the tabs' new value beside every other widget's, which runs the tabs' callback."""
+    containers = [
+        n.proto.tab_container
+        for n in at
+        if type(n).__name__ == "Block" and n.proto is not None and n.proto.HasField("tab_container")
+    ]
+    assert len(containers) == 1 and containers[0].id  # an id: the tabs report their state
+    states = at._tree.get_widget_states()
+    state = states.widgets.add()
+    state.id, state.string_value = containers[0].id, name
+    return at._run(states)
+
+
+def layers(at: AppTest) -> dict[str, tuple[bool, bool]]:
+    """(ticked, disabled) for each layer checkbox beside the chart."""
+    boxes = {name: at.checkbox(key=f"layer-{name}") for name in ["cloud", "line", "target"]}
+    return {name: (box.value, box.disabled) for name, box in boxes.items()}
+
+
+OFF = {"cloud": (False, False), "line": (False, False), "target": (False, False)}
+HELD = (True, True)  # the line beside a mix with cash: on, and not the visitor's to untick
+EXAMPLE_DEFAULT, EXAMPLE_TOP = 12.3, 16.7  # the example's target slider: where it opens, its end
+
+
+def target(at: AppTest) -> float | None:
+    found = [s.value for s in at.slider if s.key == "target"]
+    return found[0] if found else None
+
+
+@pytest.mark.parametrize(
+    ("value", "index", "written"),
+    [
+        ("weights", 1, "weights"),
+        ("methodology", 2, "methodology"),
+        ("Methodology", 2, "methodology"),
+        ("WEIGHTS", 1, "weights"),
+        ("comparison", 0, None),  # the default, spelled out
+    ],
+)
+def test_the_tab_of_an_address_is_the_open_tab(value, index, written):
+    at = open_at({"tab": value})
+
+    assert not at.exception and not at.warning
+    assert opening_index(at) == index
+    assert input_notices(at) == []
+    assert dict(at.query_params) == ({"tab": written} if written else {})
+    assert controls(at) == DEFAULTS and layers(at) == OFF
+
+
+def test_a_click_on_a_tab_writes_it_and_the_first_tab_takes_it_out():
+    at = run_app()
+
+    for name, written in [("Weights", "weights"), ("Methodology", "methodology")]:
+        click_tab(at, name)
+        assert not at.exception
+        assert opening_index(at) == TAB_NAMES.index(name)
+        assert dict(at.query_params) == {"tab": written}
+        at.run()  # a rerun for anything else keeps the tab open
+        assert opening_index(at) == TAB_NAMES.index(name)
+    at.slider(key="rf").set_value(2.0).run()  # and so does another control
+    assert opening_index(at) == 2 and dict(at.query_params) == {"rf": "2", "tab": "methodology"}
+
+    click_tab(at, "Comparison")
+    assert opening_index(at) == 0 and dict(at.query_params) == {"rf": "2"}
+
+
+@pytest.mark.parametrize(
+    ("params", "ticked", "slider", "written"),
+    [
+        ({"cloud": "1"}, {"cloud": (True, False)}, None, None),
+        ({"line": "1"}, {"line": (True, False)}, None, None),
+        ({"target": "auto"}, {"target": (True, False), "line": HELD}, EXAMPLE_DEFAULT, None),
+        ({"target": "13.0"}, {"target": (True, False), "line": HELD}, 13.0, None),
+        ({"target": "13"}, {"target": (True, False), "line": HELD}, 13.0, {"target": "13.0"}),
+        ({"target": "0"}, {"target": (True, False), "line": HELD}, 0.0, {"target": "0.0"}),
+        ({"target": "16.7"}, {"target": (True, False), "line": HELD}, EXAMPLE_TOP, None),
+        (
+            {"cloud": "1", "line": "1", "target": "15.2"},
+            {"cloud": (True, False), "line": HELD, "target": (True, False)},
+            15.2,
+            None,
+        ),
+    ],
+    ids=["cloud", "line", "auto", "13.0", "13", "0", "top", "all three"],
+)
+def test_the_layers_of_an_address_are_on_the_chart(params, ticked, slider, written):
+    at = open_at(params)
+
+    assert not at.exception and not at.warning
+    assert layers(at) == OFF | ticked
+    assert target(at) == slider and type(target(at)) in (float, type(None))
+    assert input_notices(at) == []
+    assert dict(at.query_params) == (written or params)
+    drawn = kinds(chart(at, "frontier"))
+    assert ("cloud" in drawn) == ("cloud" in params)
+    assert ("cml" in drawn) == ("line" in params or "target" in params)
+    assert ("target" in drawn) == ("target" in params)
+    assert bool(cards(at)) == ("target" in params)
+    assert controls(at) == DEFAULTS and opening_index(at) == 0
+
+
+def test_each_layer_writes_its_parameter_and_unticking_takes_it_out():
+    at = run_app()
+
+    tick(at, "cloud")
+    assert dict(at.query_params) == {"cloud": "1"}
+    tick(at, "line")
+    assert dict(at.query_params) == {"cloud": "1", "line": "1"}
+    at.checkbox(key="layer-cloud").uncheck().run()
+    at.checkbox(key="layer-line").uncheck().run()
+    assert dict(at.query_params) == {}
+
+    tick(at, "target")
+    assert dict(at.query_params) == {"target": "auto"} and target(at) == EXAMPLE_DEFAULT
+    at.slider(key="target").set_value(15.2).run()
+    assert dict(at.query_params) == {"target": "15.2"}
+    at.slider(key="target").set_value(9.0).run()
+    assert dict(at.query_params) == {"target": "9.0"}  # always one decimal
+    at.slider(key="target").set_value(EXAMPLE_DEFAULT).run()
+    assert dict(at.query_params) == {"target": "12.3"}  # moved there: the visitor's now
+    at.checkbox(key="layer-target").uncheck().run()
+    assert dict(at.query_params) == {} and not at.exception
+
+
+def test_the_line_held_on_by_the_slider_is_not_written_as_the_visitors_choice():
+    at = tick(run_app(), "target")  # a mix with cash: the line is on and its checkbox held
+    assert layers(at)["line"] == HELD
+    assert dict(at.query_params) == {"target": "auto"}
+    at.checkbox(key="layer-target").uncheck().run()
+    assert layers(at) == OFF and dict(at.query_params) == {}
+
+    tick(at, "line", "target")  # their own line first, then the slider
+    assert layers(at)["line"] == HELD
+    assert dict(at.query_params) == {"line": "1", "target": "auto"}
+    at.checkbox(key="layer-target").uncheck().run()
+    assert layers(at) == OFF | {"line": (True, False)}  # what they had comes back
+    assert dict(at.query_params) == {"line": "1"}
+
+    # The same from a link, with and without the visitor's own line.
+    for own in [{}, {"line": "1"}]:
+        theirs = open_at(own | {"target": "14.0"})
+        assert layers(theirs)["line"] == HELD and "cml" in kinds(chart(theirs, "frontier"))
+        assert dict(theirs.query_params) == own | {"target": "14.0"}
+        theirs.checkbox(key="layer-target").uncheck().run()
+        assert layers(theirs) == OFF | ({"line": (True, False)} if own else {})
+        assert dict(theirs.query_params) == own
+        assert ("cml" in kinds(chart(theirs, "frontier"))) == bool(own)
+
+
+@pytest.mark.parametrize(
+    ("params", "named"),
+    [
+        ({"tab": "nothing"}, "the open tab"),
+        ({"tab": ""}, "the open tab"),
+        ({"tab": SCRIPT}, "the open tab"),
+        ({"cloud": "yes"}, "the random portfolios"),
+        ({"cloud": "0"}, "the random portfolios"),
+        ({"cloud": ""}, "the random portfolios"),
+        ({"line": "2"}, "the capital market line"),
+        ({"line": "true"}, "the capital market line"),
+        ({"target": "-3"}, "the target volatility"),
+        ({"target": "abc"}, "the target volatility"),
+        ({"target": "15.25"}, "the target volatility"),  # between two steps of the slider
+        ({"target": "12.34"}, "the target volatility"),
+        ({"target": "Auto"}, "the target volatility"),
+        ({"target": ""}, "the target volatility"),
+        ({"target": "1e1"}, "the target volatility"),
+        ({"target": "9" * 5000}, "the target volatility"),
+        ({"target": SCRIPT}, "the target volatility"),
+    ],
+    ids=lambda value: (
+        "&".join(f"{k}={v[:12]}" for k, v in value.items()) if isinstance(value, dict) else ""
+    ),
+)
+def test_an_unusable_tab_layer_or_target_falls_back_with_the_notice(params, named):
+    at = open_at(params)
+
+    assert not at.exception and not at.warning
+    shown = notices(at, LINK_TITLE)
+    assert len(shown) == 1 and f"<p>{escape(link_sentence(named))}</p>" in shown[0]
+    assert controls(at) == DEFAULTS and layers(at) == OFF and target(at) is None
+    assert opening_index(at) == 0 and len(method_columns(at)) == 5
+    assert dict(at.query_params) == {}
+    for value in params.values():
+        if len(value) > 2:
+            assert value not in shown[0] and escape(value) not in shown[0]
+    assert "<script" not in everything_shown(at).lower()
+
+    at.run()
+    assert notices(at, LINK_TITLE) == []  # said once
+
+
+@pytest.mark.parametrize("asked", ["16.8", "99", "99.9", "1000"])
+def test_a_target_outside_this_selections_range_goes_back_to_the_default_with_the_notice(asked):
+    # Only known once the prices are loaded and the frontier is computed: the example's slider
+    # ends at 16.7%.
+    at = open_at({"target": asked})
+
+    assert not at.exception and not at.warning
+    shown = notices(at, LINK_TITLE)
+    assert len(shown) == 1
+    assert f"<p>{escape(link_sentence('the target volatility'))}</p>" in shown[0]
+    assert asked not in shown[0]
+    # The notice is above the results, where the others are.
+    page = [m.value for m in at.markdown]
+    assert page.index(shown[0]) < next(i for i, v in enumerate(page) if 'class="po-table"' in v)
+    # The layer the link asked for stays on, following its default.
+    assert layers(at) == OFF | {"target": (True, False), "line": HELD}
+    assert target(at) == EXAMPLE_DEFAULT and at.slider(key="target").max == EXAMPLE_TOP
+    assert set(cards(at)) == {"Mix with cash", "Fully invested"}
+    assert dict(at.query_params) == {"target": "auto"}
+
+    at.run()
+    assert notices(at, LINK_TITLE) == [] and dict(at.query_params) == {"target": "auto"}
+
+
+def test_early_and_late_unusable_values_share_one_notice_in_the_tables_order():
+    at = open_at({"tab": "zzz", "target": "99", "rf": "x", "cloud": "1"})
+
+    shown = notices(at, LINK_TITLE)
+    assert len(shown) == 1
+    names = ["the risk-free rate", "the target volatility", "the open tab"]
+    assert f"<p>{escape(link_sentence(*names))}</p>" in shown[0]
+    assert dict(at.query_params) == {"cloud": "1", "target": "auto"}
+    assert layers(at)["cloud"] == (True, False)
+
+
+def test_a_target_a_change_of_selection_puts_out_of_range_is_written_as_auto():
+    at = tick(run_app(), "target")
+    at.slider(key="max_weight").set_value(100).run()  # a longer line
+    top = at.slider(key="target").max
+    at.slider(key="target").set_value(top).run()
+    assert top > EXAMPLE_TOP
+    assert dict(at.query_params) == {"cap": "100", "target": f"{top:.1f}"}
+
+    at.slider(key="max_weight").set_value(12).run()  # a shorter line: that target is gone
+
+    assert not at.exception
+    assert at.slider(key="target").max < top
+    assert dict(at.query_params) == {"cap": "12", "target": "auto"}
+    assert input_notices(at) == []  # the visitor's own change, not a link's value
+
+    # The same target in a link to the shorter line is a link's value: it gets the notice.
+    theirs = open_at({"cap": "12", "target": f"{top:.1f}"})
+    assert len(notices(theirs, LINK_TITLE)) == 1
+    assert dict(theirs.query_params) == {"cap": "12", "target": "auto"}
+    assert target(theirs) == target(at)
+
+
+def test_the_tab_the_layers_and_the_target_survive_the_states_without_results():
+    at = tick(run_app(), "cloud", "target")
+    at.slider(key="target").set_value(13.0).run()
+    click_tab(at, "Weights")
+    mine = {"cloud": "1", "target": "13.0", "tab": "weights"}
+    assert dict(at.query_params) == mine
+
+    at.slider(key="max_weight").set_value(5).run()  # the cap warning: no tabs are drawn
+    assert len(at.tabs) == 0 and "cannot be met with 10 assets" in page_text(at)
+    assert dict(at.query_params) == {"cap": "5"} | mine
+    at.run()
+    assert dict(at.query_params) == {"cap": "5"} | mine
+
+    at.slider(key="max_weight").set_value(30).run()  # results again
+    assert opening_index(at) == 1 and target(at) == 13.0
+    assert layers(at) == OFF | {"cloud": (True, False), "target": (True, False), "line": HELD}
+    assert dict(at.query_params) == {"cap": "30"} | mine
+
+    at.multiselect(key="assets").set_value([]).run()  # an empty selection
+    assert len(at.tabs) == 0 and "Pick at least one asset" in page_text(at)
+    assert dict(at.query_params) == {"assets": "", "cap": "30"} | mine
+
+    at.multiselect(key="assets").set_value(list(DEFAULT_PRESET)).run()
+    assert not at.exception
+    assert opening_index(at) == 1 and target(at) == 13.0
+    assert dict(at.query_params) == {"cap": "30"} | mine
+
+
+def test_an_address_that_opens_on_a_state_without_results_keeps_its_tab_and_layers():
+    shared = {"cap": "5", "cloud": "1", "line": "1", "target": "13.0", "tab": "methodology"}
+    at = open_at(shared)
+
+    assert not at.exception and len(at.tabs) == 0
+    assert input_notices(at) == []
+    assert dict(at.query_params) == shared
+
+    at.slider(key="max_weight").set_value(30).run()
+
+    assert opening_index(at) == 2 and target(at) == 13.0
+    assert layers(at) == {"cloud": (True, False), "line": HELD, "target": (True, False)}
+    assert dict(at.query_params) == shared | {"cap": "30"}
+
+
+def test_back_and_forward_restore_the_tab_and_the_layers():
+    at = tick(run_app(), "cloud")
+    click_tab(at, "Weights")
+    first = dict(at.query_params)
+    tick(at, "target")
+    at.slider(key="target").set_value(14.0).run()
+    click_tab(at, "Comparison")
+    last = dict(at.query_params)
+    assert first == {"cloud": "1", "tab": "weights"} and last == {"cloud": "1", "target": "14.0"}
+
+    def go_to(params: dict) -> None:
+        for name in list(at.query_params):
+            del at.query_params[name]
+        for name, value in params.items():
+            at.query_params[name] = value
+        at.run()
+
+    go_to(first)
+    assert opening_index(at) == 1 and layers(at) == OFF | {"cloud": (True, False)}
+    assert dict(at.query_params) == first
+
+    go_to({})
+    assert opening_index(at) == 0 and layers(at) == OFF and dict(at.query_params) == {}
+
+    go_to(last)
+    assert opening_index(at) == 0 and target(at) == 14.0
+    assert layers(at) == {"cloud": (True, False), "line": HELD, "target": (True, False)}
+    assert dict(at.query_params) == last and input_notices(at) == []
+
+
 # A shared address gives the same page as the same selection made by hand.
+
+
+def whole_view(at: AppTest) -> dict:
+    """What a visitor sees of a selection: the controls, the answer, the table, the open tab,
+    the chart with its layers and legend, and the chosen volatility with its cards."""
+    return {
+        "controls": controls(at),
+        "answer": [m.value for m in at.markdown if "po-answer__text" in m.value],
+        "table": table_markup(at),
+        "tab": opening_index(at),
+        "layers": layers(at),
+        "chart": chart(at, "frontier"),
+        "legend": legend(at, 0),
+        "target": target(at),
+        "cards": cards(at),
+    }
+
+
+def test_a_full_address_gives_the_same_view_as_the_same_choices_made_by_hand():
+    mine = run_app()
+    mine.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO", "JPM", "XOM"]).run()
+    mine.button_group[0].set_value("3 years").run()
+    mine.slider(key="rf").set_value(2.35).run()
+    mine.slider(key="max_weight").set_value(45).run()
+    mine.checkbox(key="pick-risk_parity").uncheck().run()
+    mine.radio(key="covariance").set_value("ledoit_wolf").run()
+    tick(mine, "cloud", "line", "target")
+    slider = mine.slider(key="target")
+    chosen = round(slider.max - 1.0, 1)
+    assert slider.min < chosen < slider.max and chosen != slider.value
+    slider.set_value(chosen).run()
+    click_tab(mine, "Weights")
+    assert not mine.exception
+    shared = dict(mine.query_params)
+    names = [p.name for p in address().PARAMS if p.name not in ("from", "to")]
+    assert list(shared) == names  # every parameter, in the table's order
+    assert shared["target"] == f"{chosen:.1f}" and shared["tab"] == "weights"
+
+    theirs = open_at(shared)
+
+    assert not theirs.exception and not theirs.warning and input_notices(theirs) == []
+    assert whole_view(theirs) == whole_view(mine)
+    view = whole_view(theirs)
+    assert view["tab"] == 1 and view["target"] == chosen and len(view["cards"]) >= 1
+    assert view["layers"] == {"cloud": (True, False), "line": HELD, "target": (True, False)}
+    assert {"cloud", "cml", "target"} <= set(kinds(view["chart"]))
+    assert view["table"] != "" and view["answer"] != []
+    assert dict(theirs.query_params) == shared
 
 
 def test_a_shared_address_gives_the_same_results_as_the_selection_made_by_hand():
@@ -609,7 +987,11 @@ def test_parse_gives_values_the_controls_could_have_produced():
             "cap": "25",
             "methods": "max_sharpe,equal_weight max_sharpe",
             "cov": "ledoit_wolf",
-            "tab": "methodology",  # not the app's: not read
+            "cloud": "1",
+            "line": "1",
+            "target": "015.20",
+            "tab": "METHODOLOGY",
+            "latest": "1",  # not the app's: not read
         }
     )
 
@@ -623,6 +1005,10 @@ def test_parse_gives_values_the_controls_could_have_produced():
         "cap": 25,
         "methods": ["equal_weight", "max_sharpe"],
         "cov": "ledoit_wolf",
+        "cloud": True,
+        "line": True,
+        "target": 152,  # in slider steps, as the Comparison tab keeps it
+        "tab": "Methodology",
     }
     assert address().query(found) == {
         "assets": "AAPL MSFT KO",
@@ -633,7 +1019,13 @@ def test_parse_gives_values_the_controls_could_have_produced():
         "cap": "25",
         "methods": "equal_weight max_sharpe",
         "cov": "ledoit_wolf",
+        "cloud": "1",
+        "line": "1",
+        "target": "15.2",
+        "tab": "methodology",
     }
+    assert address().parse({"target": "auto"}) == ({"target": "auto"}, [])
+    assert address().query({"target": "auto"}) == {"target": "auto"}
 
 
 def test_parse_reports_names_and_never_raises():
@@ -643,7 +1035,7 @@ def test_parse_reports_names_and_never_raises():
     for param in address().PARAMS:
         for raw in hostile:
             found, unusable = address().parse({"period": "dates", param.name: raw})
-            assert set(unusable) <= {"period", "from", "to", "rf", "cap", "methods", "cov"}
+            assert set(unusable) <= set(sys.modules["labels"].LINK_CONTROLS)
             assert set(found) | set(unusable) >= ({param.name} if param.name != "period" else set())
     assert address().parse({}) == ({}, [])
     assert address().parse({"assets": ""}) == ({"assets": []}, [])
@@ -693,7 +1085,33 @@ def test_every_period_estimator_and_method_has_a_code_that_round_trips():
         "cap",
         "methods",
         "cov",
+        "cloud",
+        "line",
+        "target",
+        "tab",
     ]
+
+
+def test_every_step_of_a_target_slider_round_trips_exactly():
+    run_app()
+    target = {p.name: p for p in address().PARAMS}["target"]
+
+    for steps in range(0, 3001):  # 0.0% to 300.0%, far past any slider of the example
+        written = target.show(steps)
+        assert target.parse(written) == steps and type(target.parse(written)) is int
+        assert written == f"{steps // 10}.{steps % 10}"
+    assert target.parse("15") == 150 and target.parse("15.20") == 152
+    assert target.parse(target.show("auto")) == "auto"
+    bad = ["-3", "abc", "15.25", "15.249999999", "1000.1", "+1", "1e1", " 15", "15 ", "1,5"]
+    for raw in [*bad, "nan", "inf", "", ".", "Auto", "AUTO", "9" * 5000, SCRIPT]:
+        with pytest.raises(ValueError):
+            target.parse(raw)
+    for name in ["cloud", "line"]:
+        layer = {p.name: p for p in address().PARAMS}[name]
+        assert layer.parse(layer.show(True)) is True
+        for raw in ["0", "yes", "true", "2", "", "11", " 1", SCRIPT]:
+            with pytest.raises(ValueError):
+                layer.parse(raw)
 
 
 # The wording.

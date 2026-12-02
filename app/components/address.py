@@ -12,6 +12,11 @@ invalid value in silence and a number off the slider's steps as it comes). Each 
 3. `write()`, after the widgets: the query for the selection now on screen is written once, if
    it differs, keeping every parameter this app does not own.
 
+One value can only be judged late: a chosen volatility, whose range is known once the prices
+are loaded and the frontier is computed. `read()` takes any volatility on the slider's steps;
+the Comparison tab goes back to its default when the range does not hold it, as it does for a
+visitor's own choice, and `dropped()`, asked after the results are drawn, then names it too.
+
 PARAMS is the one table. A parameter is its name, how its text is parsed, how its value is
 written, and how it is read from and put into the session; adding one is adding a row. A value
 at its default is left out, so the ready-made example has a clean address. The address only
@@ -31,12 +36,13 @@ from decimal import Decimal
 import streamlit as st
 
 import cache
-from components import selection, sidebar
+from components import selection, sidebar, tab_comparison, tabs
 from optimizer.data import DEFAULT_PRESET
 from optimizer.methods import METHODS
 
 WRITTEN = "po-address"  # session key: this app's parameters as the session last wrote them
 DROPPED = "po-address-dropped"  # session key: names of the parameters a read could not use
+TARGET_READ = "po-address-target"  # session key: the chosen volatility this run's read took
 
 
 @dataclass(frozen=True)
@@ -105,6 +111,34 @@ def parse_covariance(raw: str) -> str:
     return raw
 
 
+def parse_on(raw: str) -> bool:
+    """A layer's checkbox, ticked: the only value written for it."""
+    if raw != "1":
+        raise ValueError
+    return True
+
+
+AUTO = "auto"  # the chosen volatility while its slider follows the default
+# No volatility slider reaches this many percent. The real limits depend on the assets and are
+# checked when the slider is drawn; this one only keeps the text a number of ordinary size.
+TARGET_CEILING = 1000
+
+
+def parse_target(raw: str) -> str | int:
+    """AUTO, or a volatility in slider steps for a percent on the slider's steps."""
+    if raw == AUTO:
+        return AUTO
+    percent = on_grid(raw, 0, TARGET_CEILING, 1 / tab_comparison.STEPS_PER_POINT)
+    return int(percent * tab_comparison.STEPS_PER_POINT)
+
+
+def show_target(value: str | int) -> str:
+    """A percent with the decimals volatility is printed with ("15.2"), or AUTO."""
+    if value == AUTO:
+        return AUTO
+    return f"{value / tab_comparison.STEPS_PER_POINT:.{tab_comparison.DECIMALS}f}"
+
+
 # The controls' session keys: what is on screen now, and how a value from the address is set.
 
 
@@ -166,6 +200,38 @@ def get_methods():
     return None if len(chosen) == len(METHODS) else chosen
 
 
+def layer(name: str):
+    """get and put for a layer's checkbox: the visitor's own choice, so the capital market
+    line held on beside a mix with cash is not written as theirs."""
+
+    def get():
+        return True if tab_comparison.layer_chosen(name) else None
+
+    def put(on) -> None:
+        tab_comparison.choose_layer(name, on is not None)
+
+    return get, put
+
+
+def get_target():
+    """Left out while "Choose a volatility" is off; AUTO until the visitor moves the slider,
+    and again when the Comparison tab has put a choice outside the range back to the default."""
+    if not tab_comparison.layer_chosen("target"):
+        return None
+    steps = tab_comparison.target_chosen()
+    return AUTO if steps is None else steps
+
+
+def put_target(value) -> None:
+    tab_comparison.choose_layer("target", value is not None)
+    tab_comparison.choose_target(None if value in (None, AUTO) else value)
+
+
+def get_tab():
+    name = tabs.open_tab()
+    return None if name == tabs.FIRST_TAB else name
+
+
 DATES = ("from", "to")  # read only on exact dates
 
 PARAMS = [
@@ -189,6 +255,10 @@ PARAMS = [
     Param(
         "cov", parse_covariance, str, *keyed("covariance", lambda: next(iter(sidebar.COVARIANCE)))
     ),
+    Param("cloud", parse_on, lambda on: "1", *layer("cloud")),
+    Param("line", parse_on, lambda on: "1", *layer("line")),
+    Param("target", parse_target, show_target, get_target, put_target),
+    Param("tab", tabs.named, str.lower, get_tab, tabs.open_on),
 ]
 
 
@@ -236,11 +306,18 @@ def read() -> None:
     for param in PARAMS:
         param.put(found.get(param.name))
     st.session_state[DROPPED] = unusable
+    st.session_state[TARGET_READ] = found.get("target")
 
 
 def dropped() -> list[str]:
-    """Names of the parameters the read of this run could not use; asked once, then forgotten."""
-    return st.session_state.pop(DROPPED, [])
+    """Names of the parameters the read of this run could not use, in the table's order; asked
+    once, after the results are drawn, then forgotten. A chosen volatility that was read and
+    is back on the default by now was outside this selection's range."""
+    unusable = st.session_state.pop(DROPPED, [])
+    asked = st.session_state.pop(TARGET_READ, None)
+    if asked not in (None, AUTO) and get_target() == AUTO:
+        unusable.append("target")
+    return [p.name for p in PARAMS if p.name in unusable]
 
 
 def on_screen() -> dict[str, object]:

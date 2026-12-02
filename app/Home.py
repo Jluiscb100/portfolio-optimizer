@@ -24,7 +24,8 @@ page.apply_styles()
 
 
 def input_notices() -> None:
-    """What a link or the asset box held that could not be taken as given, said once."""
+    """What a link or the asset box held that could not be taken as given, said once. Asked
+    after the results are drawn: a chosen volatility can only be judged against its range."""
     unusable = address.dropped()
     if unusable:
         page.notice(labels.LINK_NOTICE_TITLE, labels.link_dropped(unusable))
@@ -33,7 +34,6 @@ def input_notices() -> None:
 
 
 def show_results(data_line_slot) -> None:
-    input_notices()
     choice = sidebar.data_controls(cache.risk_free())
     dates_ok = choice.start < choice.end
     if choice.saved_example:
@@ -109,5 +109,8 @@ page.educational_line()
 results_area = st.container()
 page.footer()
 with results_area:
+    notices_slot = st.container()  # above the results, filled in after them
     show_results(data_line_slot)
+    with notices_slot:
+        input_notices()
 address.write()
