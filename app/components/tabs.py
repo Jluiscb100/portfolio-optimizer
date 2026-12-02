@@ -17,8 +17,8 @@ import pandas as pd
 import streamlit as st
 
 from cache import TypesKey
-from components import tab_comparison, tab_methodology, tab_weights
-from labels import TAB_COMPARISON, TAB_METHODOLOGY, TAB_WEIGHTS
+from components import tab_comparison, tab_methodology, tab_risk, tab_weights
+from labels import TAB_COMPARISON, TAB_METHODOLOGY, TAB_RISK, TAB_WEIGHTS
 
 
 @dataclass(frozen=True)
@@ -40,6 +40,7 @@ class View:
 TABS = [
     (TAB_COMPARISON, tab_comparison.render),
     (TAB_WEIGHTS, tab_weights.render),
+    (TAB_RISK, tab_risk.render),
     (TAB_METHODOLOGY, tab_methodology.render),
 ]
 

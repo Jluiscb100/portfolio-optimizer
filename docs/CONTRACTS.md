@@ -39,10 +39,12 @@ portfolio-optimizer/
 │  │  ├─ tabs.py             the tabs, in order, and which one is open
 │  │  ├─ tab_comparison.py   frontier, layers, target-volatility slider and cards, points table
 │  │  ├─ tab_weights.py      weights heatmap table
+│  │  ├─ tab_risk.py         concentration table, risk contribution dot plot, correlation heatmap
 │  │  └─ tab_methodology.py  the Methodology tab, drawn from docs/methodology.md
 │  └─ charts/
 │     ├─ theme.py            Plotly theme and the method colors
-│     └─ frontier.py         the frontier chart and its layers
+│     ├─ frontier.py         the frontier chart and its layers
+│     └─ risk.py             the risk contribution dot plot and the correlation heatmap
 ├─ data/snapshots/           preset_prices.csv (the default preset) and risk_free.csv (saved T-bill rate)
 ├─ tests/
 │  ├─ resources/             prices_fixture.csv; frozen_windows.csv (four test windows cut from the snapshot)
@@ -324,7 +326,7 @@ In a state without results the tabs are not drawn: there the footer's link opens
 
 Stable, because addresses and shared links name them.
 
-- Tabs, in order: Comparison, Weights, Methodology (`app/components/tabs.py`). Risk, Data, Inputs and Returns join as each is built; a tab that is not ready is not listed. In the address a tab is its name in lower case, so renaming a tab breaks the links that name it.
+- Tabs, in order: Comparison, Weights, Risk, Methodology (`app/components/tabs.py`). Data, Inputs and Returns join as each is built; a tab that is not ready is not listed. In the address a tab is its name in lower case, so renaming a tab breaks the links that name it.
 - Every heading of `docs/methodology.md` the tab draws gets the anchor `labels.methodology_anchor(heading)`: lower case, each run of characters that is not a letter or a digit becomes one hyphen, none at either end ("1-day VaR (95%)" gives `1-day-var-95`). Renaming a heading changes its anchor: the links the app builds follow it (through the keys below), links already shared no longer land on it.
 - Every "Learn more" link and the footer's link are built from one table of section keys (`labels.METHODOLOGY_SECTIONS`); a test checks that every key names a heading the document has.
 
@@ -347,6 +349,10 @@ Stable, because addresses and shared links name them.
 | `random-portfolios` | The cloud of random portfolios | `the-cloud-of-random-portfolios` |
 | `capital-market-line` | The capital market line | `the-capital-market-line` |
 | `target-risk` | The target-volatility portfolio | `the-target-volatility-portfolio` |
+| `concentration` | Concentration | `concentration` |
+| `top-3-weight` | Top 3 weight | `top-3-weight` |
+| `risk-contribution` | Risk contribution | `risk-contribution` |
+| `correlation` | Correlation | `correlation` |
 
 What the tab expects of the document: each method under a level-2 heading named as above, with its formula under a level-3 heading below it (shown in the closed "Formula" block); a level-2 heading "Disclosures" (anchor `disclosures`), drawn last. If the document cannot be read, or has no disclosures, the tab takes the numbered lines under "7. Disclosures" in `docs/PLAN.md`, so that heading and its eight lines stay word for word.
 

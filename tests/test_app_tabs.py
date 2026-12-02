@@ -148,6 +148,11 @@ def chart(at: AppTest, key: str) -> dict | None:
     return json.loads(found[0].spec) if found else None
 
 
+def frontier_charts(at: AppTest) -> list:
+    """The Comparison tab's chart elements (the Risk tab draws its own, tests/test_app_risk.py)."""
+    return [e for e in at.get("plotly_chart") if e.proto.id.endswith("-frontier")]
+
+
 def numbers(encoded) -> np.ndarray:
     """A trace's x or y: Plotly sends numpy arrays as base64 with their dtype."""
     if isinstance(encoded, dict):
@@ -297,7 +302,7 @@ def test_the_tabs_are_the_listed_ones_and_the_table_is_above_them():
     labels, tabs = sys.modules["labels"], sys.modules["components.tabs"]
     listed = [name for name, _ in tabs.TABS]
     assert [t.label for t in at.tabs] == listed  # no tab that is not in the list
-    assert listed == ["Comparison", "Weights", "Methodology"]
+    assert listed == ["Comparison", "Weights", "Risk", "Methodology"]
     assert listed[:2] == [labels.TAB_COMPARISON, labels.TAB_WEIGHTS]
     text = page_text(at).lower()
     assert "coming soon" not in text
@@ -514,7 +519,8 @@ def test_the_chart_keeps_streamlits_theme_off_and_hides_the_mode_bar():
     at = run_app()
 
     protos = [e.proto for e in at.get("plotly_chart")]
-    assert len(protos) == 1  # the frontier; the weights are a table
+    # The frontier, then the Risk tab's two (tests/test_app_risk.py); the weights are a table.
+    assert [p.id.rsplit("-", 1)[-1] for p in protos] == ["frontier", "risk", "correlation"]
     for proto in protos:
         assert proto.theme == ""  # theme=None
         assert json.loads(proto.config)["displayModeBar"] is False
@@ -820,7 +826,7 @@ def test_the_chart_wording_is_the_one_in_labels():
     assert labels.weights_shade(1.0) == WEIGHTS_SHADE.format(cap="100%")
     assert f'<p class="po-table-note">{labels.weights_shade(0.30)}</p>' in weights
     assert "bar" not in (labels.WEIGHTS_INTRO + labels.WEIGHTS_SHADE).lower()
-    alts = [e.proto.alt for e in at.get("plotly_chart")]
+    alts = [e.proto.alt for e in frontier_charts(at)]
     assert alts == [labels.FRONTIER_ALT]
 
 
@@ -1111,7 +1117,7 @@ def test_the_chart_opens_without_layers_and_each_has_a_checkbox_beside_it():
     ]:
         assert f'role="tooltip" id="po-def-layer-{name}">{definition}' in text
     assert legend(at, 0) == ["Efficient frontier", *METHOD_NAMES]
-    assert [e.proto.alt for e in at.get("plotly_chart")] == [labels.FRONTIER_ALT]
+    assert [e.proto.alt for e in frontier_charts(at)] == [labels.FRONTIER_ALT]
     assert chart_notes(at) == [FRONTIER_IN_SAMPLE]
 
 
@@ -1833,7 +1839,7 @@ def test_the_layers_wording_is_the_one_in_labels():
     assert labels.name_list(["A"]) == "A" and labels.name_list(["A", "B", "C"]) == "A, B and C"
     assert labels.shared_sign(3) == "×3"
     # On the page: the alt text says what was added, the info controls link to their sections.
-    assert [e.proto.alt for e in at.get("plotly_chart")] == [
+    assert [e.proto.alt for e in frontier_charts(at)] == [
         " ".join([labels.FRONTIER_ALT, labels.ALT_CLOUD, labels.ALT_LINE, labels.ALT_TARGET])
     ]
     for name, section in labels.LAYER_SECTIONS.items():

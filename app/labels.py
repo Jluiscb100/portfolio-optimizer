@@ -273,7 +273,7 @@ METHODOLOGY_SECTIONS.update(
 
 CONCENTRATION_TITLE = "Concentration"
 CONCENTRATION_HELP = (
-    "How much of the money sits in a few holdings. The three numbers are best read together."
+    "How much of the money sits in a few holdings. Read the three numbers together."
 )
 CONCENTRATION_ROWS = ["effective_n", "max_weight", "top3_weight"]  # METRICS keys, in order
 CONCENTRATION_REGION = "Concentration of the selected methods"  # the table's name
@@ -307,6 +307,7 @@ CONTRIBUTION_REGION = "Share of risk from each asset under the selected methods"
 CORRELATION_TITLE = "Correlation"
 CORRELATION_HELP = "How closely two assets moved together, from −1 (opposite) to 1 (as one)."
 CORRELATION_HOVER = "Correlation"
+CORRELATION_PAIR = "{a} and {b}"  # the hover box's title: the two assets of a cell
 CORRELATION_READ = (
     "Violet means the two assets tended to move together, blue that they tended to move in "
     "opposite directions, and white that there was little link either way."

@@ -101,8 +101,12 @@ def check_links(at: AppTest) -> dict[str, str]:
     tags = learn_more_tags(at)
     assert page_text(at).count("Learn more") == len(tags)
     found = sorted(parts(href(tag))[1] for tag in tags)
-    assert found == sorted(a for owner, a in wanted.items() if owner != "footer")
-    assert len(tags) == 7 + 5 + 3 + 1  # metrics, methods, layers, the highlight note
+    # Effective N and Largest weight have a bubble in the comparison table and another in the
+    # Risk tab's concentration block, with the same link.
+    assert sorted(set(found)) == sorted(a for owner, a in wanted.items() if owner != "footer")
+    assert sorted(a for a in set(found) if found.count(a) > 1) == ["effective-n", "largest-weight"]
+    # metrics, methods, layers, the highlight note, the Risk tab's three headings and three rows
+    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3
     for tag in tags:
         assert tag.endswith(' target="_self">') and "rel=" not in tag and "_blank" not in tag
         assert parts(href(tag))[0] == expected, tag
@@ -268,7 +272,7 @@ def test_a_session_opened_on_a_link_shows_the_same_selection_with_methodology_op
     assert target(landed) == target(at) == chosen
     assert ticked(landed) == ticked(at) and "risk_parity" not in ticked(landed)
     assert cards(landed) == cards(at) and len(method_columns(landed)) == 4
-    assert opening_index(landed) == 2 and opening_index(at) == 0
+    assert opening_index(landed) == 3 and opening_index(at) == 0
     assert f'data-anchor="{anchor}"' in page_text(landed)
     assert dict(landed.query_params) == mine | {"tab": "methodology"}
     # And from there the links still carry it.
@@ -379,7 +383,7 @@ def test_an_address_with_the_methodology_tab_on_a_state_without_tabs_opens_the_d
 
     at.slider(key="max_weight").set_value(30).run()
 
-    assert opening_index(at) == 2 and len(method_columns(at)) == 5
+    assert opening_index(at) == 3 and len(method_columns(at)) == 5
     assert check_links(at) == {"cap": "30", "tab": "methodology"}
 
 
@@ -466,7 +470,7 @@ def test_an_address_is_escaped_where_it_is_written_into_a_link():
 
     assert not at.exception
     tags = [*learn_more_tags(at), footer_tag(at)]
-    assert len(tags) == 7 + 5 + 3 + 1 + 1
+    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 1
     for tag in tags:
         assert 'href="?x=&quot;&gt;&lt;b onmouseover=alert(1)&gt;&amp;y=&#x27;#z"' in tag
         assert href(tag) == hostile

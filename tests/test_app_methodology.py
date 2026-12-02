@@ -121,15 +121,16 @@ def as_streamlit_gets_it(block: str) -> str:
 # The frame.
 
 
-def test_three_tabs_in_order_and_no_other():
+def test_four_tabs_in_order_and_no_other():
     at = run_app()
 
     assert not at.exception
-    assert [t.label for t in at.tabs] == ["Comparison", "Weights", "Methodology"]
+    assert [t.label for t in at.tabs] == ["Comparison", "Weights", "Risk", "Methodology"]
     labels, tabs = sys.modules["labels"], sys.modules["components.tabs"]
     assert [name for name, _ in tabs.TABS] == [
         labels.TAB_COMPARISON,
         labels.TAB_WEIGHTS,
+        labels.TAB_RISK,
         labels.TAB_METHODOLOGY,
     ]
     assert opening_index(at) == 0  # Comparison first, as before
@@ -137,7 +138,14 @@ def test_three_tabs_in_order_and_no_other():
 
 @pytest.mark.parametrize(
     ("value", "index"),
-    [("methodology", 2), ("Methodology", 2), ("weights", 1), ("comparison", 0), ("nothing", 0)],
+    [
+        ("methodology", 3),
+        ("Methodology", 3),
+        ("risk", 2),
+        ("weights", 1),
+        ("comparison", 0),
+        ("nothing", 0),
+    ],
 )
 def test_the_address_names_the_tab_the_page_opens_on(value, index):
     at = run_app(tab=value)
@@ -334,7 +342,8 @@ def test_the_footer_stays_when_the_document_is_missing(monkeypatch, tmp_path):
 
     assert not at.exception
     labels = sys.modules["labels"]
-    assert labels.METHODOLOGY_UNAVAILABLE in [m.value for m in at.tabs[2].markdown]
+    methodology = [t.label for t in at.tabs].index(labels.TAB_METHODOLOGY)
+    assert labels.METHODOLOGY_UNAVAILABLE in [m.value for m in at.tabs[methodology].markdown]
     assert "po-footer" in at.main.markdown[-1].value
 
 
@@ -382,6 +391,8 @@ def every_key() -> dict[str, str]:
     keys |= {"highlight note": labels.HIGHLIGHT_SECTION, "footer": labels.FOOTER_SECTION}
     # The Comparison tab's layer controls (Part 7c) use the same table.
     keys |= {f"layer {k}": s for k, s in getattr(labels, "LAYER_SECTIONS", {}).items()}
+    # The Risk tab's block headings (merge B); its concentration rows are metrics above.
+    keys |= {f"risk {k}": s for k, s in getattr(labels, "RISK_SECTIONS", {}).items()}
     return keys
 
 
@@ -435,7 +446,12 @@ def test_every_bubble_the_note_and_the_footer_link_to_their_section_in_the_same_
         if owner != "footer"
     }
     found = link_targets(markup)
-    assert len(found) == len(set(found)) >= 7 + 5 + 1  # seven metrics, five methods, the note
+    assert len(set(found)) >= 7 + 5 + 1  # seven metrics, five methods, the note
+    # Only the two metrics that both the comparison table and the Risk tab's concentration
+    # block show have two bubbles, each with the same link.
+    twice = sorted(h.split("#")[1] for h in set(found) if found.count(h) > 1)
+    assert twice == ["effective-n", "largest-weight"]
+    assert len(found) == len(set(found)) + 2
     assert set(found) == expected
     assert markup.count('class="po-learn"') == markup.count(
         'class="po-learn" href="?tab=methodology#'
@@ -481,7 +497,7 @@ def test_following_a_link_opens_the_methodology_tab_and_leaves_the_selection_as_
     opened = run_app(**{k: v[0] for k, v in parse_qs(address.query).items()})
 
     assert not opened.exception
-    assert opening_index(opened) == 2 and opening_index(at) == 0
+    assert opening_index(opened) == 3 and opening_index(at) == 0
     assert f'data-anchor="{address.fragment}"' in text_of(opened)
     assert selection(opened) == before
     assert before == {

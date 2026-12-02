@@ -39,12 +39,14 @@ from labels import (
     CONTRIBUTION_HOVER_RISK,
     CONTRIBUTION_HOVER_WEIGHT,
     CORRELATION_HOVER,
+    CORRELATION_PAIR,
     number,
     percent,
 )
 
 ROW_HEIGHT = 30  # pixels per asset in the risk-contribution chart
 FRAME_HEIGHT = 70  # its axis and margins
+GAP = " "  # an em space between the parts of a hover line
 PADDING = 0.06  # share of the span left free at each end of the share axis
 MIN_SPAN = 0.1  # the share axis never spans less than 10 points
 
@@ -99,13 +101,14 @@ def contribution(assets: list[str], results: list, names: dict[str, str]) -> go.
                     [percent(share), percent(weight)]
                     for share, weight in zip(shares[result.key], weights, strict=True)
                 ],
-                hovertemplate=(
-                    f"{escape(names[result.key])}   "
-                    + hover_row(CONTRIBUTION_HOVER_RISK, "%{customdata[0]}")
-                    + "   "
-                    + hover_row(CONTRIBUTION_HOVER_WEIGHT, "%{customdata[1]}")
-                    + "<extra></extra>"
-                ),
+                hovertemplate=GAP.join(
+                    [
+                        escape(names[result.key]),
+                        hover_row(CONTRIBUTION_HOVER_RISK, "%{customdata[0]}"),
+                        hover_row(CONTRIBUTION_HOVER_WEIGHT, "%{customdata[1]}"),
+                    ]
+                )
+                + "<extra></extra>",
             )
         )
     apply(fig)
@@ -174,7 +177,7 @@ def correlation(corr: pd.DataFrame) -> go.Figure:
             textfont=dict(size=12),
             customdata=pairs,
             hovertemplate=(
-                hover_title("%{customdata[0]} and %{customdata[1]}")
+                hover_title(CORRELATION_PAIR.format(a="%{customdata[0]}", b="%{customdata[1]}"))
                 + "<br>"
                 + hover_row(CORRELATION_HOVER, "%{customdata[2]}")
                 + "<extra></extra>"
@@ -205,6 +208,7 @@ def correlation(corr: pd.DataFrame) -> go.Figure:
             type="category",
             autorange="reversed",  # the first asset at the top left, the diagonal going down
             showgrid=False,
+            ticks="",
             tickfont=dict(color=INK),
             automargin=True,
             fixedrange=True,
