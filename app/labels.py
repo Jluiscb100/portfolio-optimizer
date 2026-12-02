@@ -15,12 +15,11 @@ from dataclasses import dataclass
 from optimizer.methods import MaxSharpe
 from optimizer.narrative import SHARPE_DECIMALS
 
-# The query parameter that opens the page on one of its tabs (components/tabs.py reads it), and
-# the Methodology tab's address. Every "Learn more" link and the footer's "methodology" link go
-# to this address plus the anchor of their section, in a new browser tab: without JavaScript a
-# link cannot switch the tab of the page it sits on (a link that changes the address reloads
-# the page, which starts a new session), so the visitor's own page keeps its selection. None
-# turns every "Learn more" link off at once and sends the footer to GitHub.
+# The Methodology tab's address on the ready-made example. Every "Learn more" link and the
+# footer's "methodology" link go to this tab at the anchor of their section, in the same browser
+# tab, with the visitor's selection added to the address (components/address.py builds them):
+# following one reloads the page, which starts a new session, and the address brings the
+# selection back. None turns every "Learn more" link off at once and sends the footer to GitHub.
 TAB_QUERY = "tab"
 METHODOLOGY_URL: str | None = f"?{TAB_QUERY}=methodology"
 
@@ -189,17 +188,6 @@ def methodology_anchor(heading: str) -> str:
     "1-day-var-95")."""
     words = "".join(c if c.isalnum() else " " for c in heading.lower()).split()
     return "-".join(words)
-
-
-def learn_more_href(section: str) -> str | None:
-    """The "Learn more" address for a Methodology section, or None when the links are off."""
-    if not METHODOLOGY_URL:
-        return None
-    return f"{METHODOLOGY_URL}#{methodology_anchor(METHODOLOGY_SECTIONS[section])}"
-
-
-# The footer's "methodology" link: the Methodology tab at Limitations, or GitHub without it.
-FOOTER_METHODOLOGY_HREF = learn_more_href(FOOTER_SECTION) or METHODOLOGY_GITHUB_URL
 
 
 # Tabs and charts (Part 7). Every word a chart or a tab puts on screen is here, next to the

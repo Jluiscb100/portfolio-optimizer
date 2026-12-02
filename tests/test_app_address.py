@@ -63,9 +63,11 @@ def link_sentence(*controls: str) -> str:
 
 
 def everything_shown(at: AppTest) -> str:
-    """All the text and markup the page sends: main area, sidebar and raw HTML elements."""
+    """All the text and markup the page sends: main area, sidebar and raw HTML elements. The
+    page's one script is left out: it is the file app/assets/anchor.js and nothing else, which
+    tests/test_app_links.py holds, also for an address like the ones tried here."""
     parts = [m.value for m in at.markdown] + [m.value for m in at.sidebar.markdown]
-    parts += [e.proto.body for e in at.get("html")]
+    parts += [e.proto.body for e in at.get("html") if not e.proto.unsafe_allow_javascript]
     parts += [c.value for c in at.caption] + [c.value for c in at.sidebar.caption]
     return "\n".join(parts)
 

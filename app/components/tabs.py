@@ -24,7 +24,8 @@ from labels import TAB_COMPARISON, TAB_METHODOLOGY, TAB_WEIGHTS
 @dataclass(frozen=True)
 class View:
     """What a tab may read: the settings the cached calls are keyed on, the results the table
-    shows, and the methods ticked in the selector."""
+    shows, the methods ticked in the selector, and the "Learn more" address of each Methodology
+    section (address.methodology_links)."""
 
     prices: pd.DataFrame
     rf: float
@@ -33,6 +34,7 @@ class View:
     types: TypesKey
     run: object  # optimizer.metrics.RunResult
     selected: list[str]
+    links: dict[str, str]
 
 
 TABS = [

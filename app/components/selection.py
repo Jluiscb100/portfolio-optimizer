@@ -58,16 +58,17 @@ def toggled(method_key: str) -> None:
     st.session_state[SELECTION_KEY] = [m.key for m in METHODS if m.key in chosen]
 
 
-def method_info(method) -> str:
+def method_info(method, links: dict[str, str]) -> str:
     return info_control(
         method.name,
         method_line(method.name, method.key),
         f"po-def-method-{method.key}",
-        METHOD_INFO[method.key].section,
+        links.get(METHOD_INFO[method.key].section),
     )
 
 
-def render() -> list[str]:
+def render(links: dict[str, str]) -> list[str]:
+    """links: the "Learn more" address of each Methodology section (address.methodology_links)."""
     chosen = selected_methods()
     for method in METHODS:
         st.session_state[widget_key(method.key)] = method.key in chosen
@@ -88,7 +89,7 @@ def render() -> list[str]:
                     on_change=toggled,
                     args=(method.key,),
                 )
-                st.markdown(method_info(method), unsafe_allow_html=True, width="content")
+                st.markdown(method_info(method, links), unsafe_allow_html=True, width="content")
     if len(chosen) == 1:
         st.caption("At least one method stays on.")
     return chosen

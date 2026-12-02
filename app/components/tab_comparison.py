@@ -106,12 +106,13 @@ def choose_target(steps: int | None) -> None:
     st.session_state[TARGET_STORE] = steps
 
 
-def layer_controls(needs_line: bool) -> dict[str, bool]:
+def layer_controls(needs_line: bool, links: dict[str, str]) -> dict[str, bool]:
     """The row of layer checkboxes, each with its info control beside it (outside the label,
     like the method selector's, so opening the definition never ticks the box). Returns which
-    layers are on. With `needs_line` the chosen volatility has a mix with cash to show, which
-    sits on the capital market line: while that layer is on the line is on too, its checkbox
-    held, and the visitor's own choice for the line comes back afterwards."""
+    layers are on; links holds the "Learn more" address of each Methodology section. With
+    `needs_line` the chosen volatility has a mix with cash to show, which sits on the capital
+    market line: while that layer is on the line is on too, its checkbox held, and the
+    visitor's own choice for the line comes back afterwards."""
     on = {name: layer_chosen(name) for name in LAYERS}
     held = on["target"] and needs_line
     shown = on | {"line": on["line"] or held}
@@ -133,7 +134,7 @@ def layer_controls(needs_line: bool) -> dict[str, bool]:
                     args=(name,),
                 )
                 info = page.info_control(
-                    label, definition, f"po-def-layer-{name}", LAYER_SECTIONS[name]
+                    label, definition, f"po-def-layer-{name}", links.get(LAYER_SECTIONS[name])
                 )
                 st.markdown(info, unsafe_allow_html=True, width="content")
     if held:
@@ -158,6 +159,23 @@ def slider_steps(limits) -> tuple[int, int, int] | None:
         return low, high, (low + high) // 2
     first_invested = math.ceil(round(limits.fully_invested_from * STEPS_PER_UNIT, 9))
     return low, high, min(max(first_invested, low), high)
+
+
+def settle_target(*key) -> None:
+    """Called before anything is drawn from the results, with the cached calls' key. A chosen
+    volatility that the range no longer holds (the visitor changed the assets or a setting, or
+    a link asked for it) goes back to following the default here, so every link drawn in the
+    same run, above the tabs too, already says so. `target_slider` checks again where the
+    slider is drawn."""
+    chosen = target_chosen()
+    if chosen is None or not layer_chosen("target"):
+        return
+    try:
+        steps = slider_steps(target_risk_range(cache.frontier(*key)))
+    except OptimizationError:
+        return  # no chart and no slider: the tab says why
+    if steps is not None and not steps[0] <= chosen <= steps[1]:
+        choose_target(None)
 
 
 def target_moved() -> None:
@@ -301,7 +319,7 @@ def render(view) -> None:
     limits = target_risk_range(frontier)
     st.markdown(FRONTIER_INTRO if has_line else FRONTIER_SINGLE_POINT)
     with st.container(key="po-chart-frontier"):
-        on = layer_controls(needs_line=limits.tangency is not None)
+        on = layer_controls(limits.tangency is not None, view.links)
 
         cloud = cache.cloud(*key) if on["cloud"] else None
         market_line = cache.market_line(*key) if on["line"] else None

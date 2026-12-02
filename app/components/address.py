@@ -22,6 +22,10 @@ written, and how it is read from and put into the session; adding one is adding 
 at its default is left out, so the ready-made example has a clean address. The address only
 selects inputs: every number on screen is still computed by the package from them.
 
+The links to the Methodology tab ("Learn more", the footer's) are addresses too:
+`methodology_links()` gives, for each section, the address of the selection on screen with that
+tab open, so following one in the same browser tab loses nothing the address holds.
+
 An address is untrusted text. A parser returns a value its control could have produced or
 raises ValueError; a number must be on its slider's own steps, so the cached results are keyed
 exactly as when the slider gave it. No raw value is ever shown, and the tickers go on to the
@@ -32,10 +36,12 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from urllib.parse import urlencode
 
 import streamlit as st
 
 import cache
+import labels
 from components import selection, sidebar, tab_comparison, tabs
 from optimizer.data import DEFAULT_PRESET
 from optimizer.methods import METHODS
@@ -324,6 +330,22 @@ def on_screen() -> dict[str, object]:
     """The selection the controls hold now, by parameter name, without the defaults. Asked
     after the controls are drawn."""
     return {p.name: value for p in PARAMS if (value := p.get()) is not None}
+
+
+def methodology_links(selection_now: dict[str, object] | None = None) -> dict[str, str]:
+    """The address of each Methodology section, by section key, for the selection on screen
+    (or the one given; an empty one is the ready-made example): that selection with the
+    Methodology tab open, and the section's heading as the fragment. Asked after the sidebar's
+    controls are drawn. Empty while the links are off (labels.METHODOLOGY_URL)."""
+    if not labels.METHODOLOGY_URL:
+        return {}
+    if selection_now is None:
+        selection_now = on_screen()
+    opened = urlencode(query(selection_now | {"tab": labels.TAB_METHODOLOGY}))
+    return {
+        key: f"?{opened}#{labels.methodology_anchor(heading)}"
+        for key, heading in labels.METHODOLOGY_SECTIONS.items()
+    }
 
 
 def write() -> None:

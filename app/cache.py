@@ -1,4 +1,17 @@
-"""Cached calls into the optimizer package, keyed on their inputs."""
+"""Cached calls into the optimizer package, keyed on their inputs.
+
+Every cache has a maximum number of entries (`max_entries`; the entry used longest ago goes
+first), because a page address makes any combination of inputs scriptable and the app runs in
+about 1 GB of memory on Streamlit Community Cloud. The numbers come from the measured size of
+one stored entry, for the example (10 assets, 5 years) and for the largest selection the app
+takes (30 assets since 1980): prices 0.1 to 3 MB, the cloud 0.5 to 1.3 MB, everything else
+under 15 kB. At their limits the caches hold about 200 MB in that worst case and about 30 MB
+for selections like the example. An entry that is dropped is computed again when asked for.
+
+Only the two caches of downloaded prices have a time limit, so a visitor gets fresh prices
+within the hour. The saved files do not change while the app runs, and a result is keyed on
+the prices it was computed from, so neither can go stale.
+"""
 
 import inspect
 from datetime import date
@@ -29,13 +42,13 @@ class NotFromYahoo(Exception):
         self.data = data
 
 
-@st.cache_data(ttl="2m", show_spinner="Getting prices...")
+@st.cache_data(ttl="2m", max_entries=16, show_spinner="Getting prices...")
 def recent_prices(tickers: tuple[str, ...], start: date, end: date) -> PriceData:
     """Every download, kept two minutes so reruns while Yahoo is down do not wait on it."""
     return get_prices(list(tickers), start, end)
 
 
-@st.cache_data(ttl="1h", show_spinner=False)
+@st.cache_data(ttl="1h", max_entries=32, show_spinner=False)
 def yahoo_prices(tickers: tuple[str, ...], start: date, end: date) -> PriceData:
     """Only a usable Yahoo result is kept for an hour (an exception is never cached)."""
     data = recent_prices(tickers, start, end)
@@ -51,13 +64,14 @@ def prices(tickers: tuple[str, ...], start: date, end: date) -> PriceData:
         return fallback.data
 
 
-@st.cache_data(show_spinner=False)
+# The example in each quick period; more entries only for the same tickers in another order.
+@st.cache_data(max_entries=8, show_spinner=False)
 def saved_example(tickers: tuple[str, ...], years: int) -> PriceData:
     """The ready-made example from the saved prices, with no network call (the package's)."""
     return saved_prices(list(tickers), years)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(max_entries=1, show_spinner=False)
 def risk_free():
     """The slider's default for every selection: the saved T-bill rate, with no network call,
     so the default never changes with the selection."""
@@ -80,7 +94,7 @@ def inputs_for(
     return build_inputs(price_frame, rf, max_weight, covariance, asset_types=dict(types))
 
 
-@st.cache_data(show_spinner="Building the portfolios...")
+@st.cache_data(max_entries=500, show_spinner="Building the portfolios...")
 def results(
     price_frame: pd.DataFrame, rf: float, max_weight: float, covariance: str, types: TypesKey
 ):
@@ -99,7 +113,7 @@ def results(
 ANSWER_FOLLOWS_SELECTION = "selected" in inspect.signature(one_sentence_answer).parameters
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(max_entries=1000, show_spinner=False)
 def answer(
     price_frame: pd.DataFrame,
     rf: float,
@@ -116,7 +130,7 @@ def answer(
     return one_sentence_answer(run, inputs)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(max_entries=500, show_spinner=False)
 def frontier(
     price_frame: pd.DataFrame, rf: float, max_weight: float, covariance: str, types: TypesKey
 ) -> Frontier:
@@ -127,7 +141,7 @@ def frontier(
     return efficient_frontier(inputs, run)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(max_entries=32, show_spinner=False)
 def cloud(
     price_frame: pd.DataFrame, rf: float, max_weight: float, covariance: str, types: TypesKey
 ) -> Cloud:
@@ -136,7 +150,7 @@ def cloud(
     return random_cloud(inputs_for(price_frame, rf, max_weight, covariance, types))
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(max_entries=500, show_spinner=False)
 def market_line(
     price_frame: pd.DataFrame, rf: float, max_weight: float, covariance: str, types: TypesKey
 ) -> CapitalMarketLine:
@@ -148,7 +162,7 @@ def market_line(
     return capital_market_line(inputs, run, line)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(max_entries=2000, show_spinner=False)
 def target_risk(
     price_frame: pd.DataFrame,
     rf: float,

@@ -12,7 +12,16 @@ for path in (str(APP_DIR), str(APP_DIR.parent / "src")):
 
 import cache  # noqa: E402
 import labels  # noqa: E402
-from components import address, answer, page, selection, sidebar, table, tabs  # noqa: E402
+from components import (  # noqa: E402
+    address,
+    answer,
+    page,
+    selection,
+    sidebar,
+    tab_comparison,
+    table,
+    tabs,
+)
 from optimizer.estimators import (  # noqa: E402
     TRADING_DAYS,
     InputError,
@@ -74,25 +83,24 @@ def show_results(data_line_slot) -> None:
         )
         return
 
+    key = (data.prices, choice.rf, model.max_weight, model.covariance, types)
     try:
-        run, short_period, tail = cache.results(
-            data.prices, choice.rf, model.max_weight, model.covariance, types
-        )
+        run, short_period, tail = cache.results(*key)
     except InputError as error:
         page.notice("These prices cannot be used yet", str(error))
         return
 
+    # Every "Learn more" link carries the selection as it stands in this run, so the one value
+    # the results can still change, a chosen volatility outside its range, is settled first.
+    tab_comparison.settle_target(*key)
+    links = address.methodology_links()
     selected = selection.selected_methods()  # the ticked methods; the selector is drawn below
-    sentence = cache.answer(
-        data.prices, choice.rf, model.max_weight, model.covariance, types, tuple(selected)
-    )
+    sentence = cache.answer(*key, tuple(selected))
     answer.render(sentence, short_period)
     # The table stays above the tabs: it is what the selector filters first, and both tabs
     # are read against it.
-    table.render(run, tail, selection.render())
-    tabs.render(
-        tabs.View(data.prices, choice.rf, model.max_weight, model.covariance, types, run, selected)
-    )
+    table.render(run, tail, selection.render(links), links)
+    tabs.render(tabs.View(*key, run, selected, links))
 
 
 # The frame is drawn before the results, so the short disclosure and the footer are on the page
@@ -101,16 +109,26 @@ def show_results(data_line_slot) -> None:
 # disclosure once the prices are known.
 #
 # The selection also lives in the page address (components/address.py): it is read into the
-# session before any widget is drawn, and written back after the last one.
+# session before any widget is drawn, and written back after the last one. The footer's link
+# to the Methodology tab carries that selection, which is only known once the controls are
+# drawn: the footer is first drawn with the link for the ready-made example (what stays on the
+# page after an unexpected error, where the same selection would only fail again), then drawn
+# again in its place with the selection.
+EXAMPLE: dict[str, object] = {}  # a selection with every control on its default
 address.read()
 page.header()
 data_line_slot = st.container()
 page.educational_line()
 results_area = st.container()
-page.footer()
+footer_slot = st.empty()
+with footer_slot:
+    page.footer(address.methodology_links(EXAMPLE).get(labels.FOOTER_SECTION))
+page.landing_script()
 with results_area:
     notices_slot = st.container()  # above the results, filled in after them
     show_results(data_line_slot)
     with notices_slot:
         input_notices()
 address.write()
+with footer_slot:
+    page.footer(address.methodology_links().get(labels.FOOTER_SECTION))

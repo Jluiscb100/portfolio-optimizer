@@ -7,9 +7,11 @@ from pathlib import Path
 import streamlit as st
 
 from charts.theme import CONFIG, METHOD_COLORS
-from labels import FOOTER_METHODOLOGY_HREF, learn_more_href
+from labels import METHODOLOGY_GITHUB_URL
 
-STYLE = Path(__file__).resolve().parent.parent / "assets" / "style.css"
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+STYLE = ASSETS / "style.css"
+LANDING_SCRIPT = ASSETS / "anchor.js"
 
 OWNER_SITE = "https://jluiscb100.github.io/portfolio/"
 
@@ -34,21 +36,31 @@ def apply_styles() -> None:
     st.html(f"<style>{stylesheet()}</style>")
 
 
-def learn_more(section: str) -> str:
-    """A "Learn more" link to a Methodology section, or nothing while the links are off. It
-    opens in a new browser tab, so this page keeps the visitor's selection (labels.py)."""
-    href = learn_more_href(section)
+def landing_script() -> None:
+    """The one script of the page (assets/anchor.js): it lands a link on its Methodology
+    heading. Drawn once per run, in a keyed container the stylesheet hides, so it takes no
+    room. The file is this app's own text and nothing from a visitor is put into it."""
+    with st.container(key="po-script"):
+        st.html(
+            f"<script>{LANDING_SCRIPT.read_text(encoding='utf-8')}</script>",
+            unsafe_allow_javascript=True,
+        )
+
+
+def learn_more(href: str | None) -> str:
+    """A "Learn more" link to a Methodology section, or nothing while the links are off. href
+    is the section's address for the current selection (address.methodology_links); it opens
+    in the same browser tab (Streamlit would open a link without a target in a new one)."""
     if not href:
         return ""
-    return (
-        f' <a class="po-learn" href="{escape(href)}" target="_blank" rel="noopener">Learn more</a>'
-    )
+    return f' <a class="po-learn" href="{escape(href)}" target="_self">Learn more</a>'
 
 
 def info_control(
-    name: str, definition: str, tip_id: str, section: str, opens_up: bool = False
+    name: str, definition: str, tip_id: str, href: str | None, opens_up: bool = False
 ) -> str:
-    """A small focusable info button with a one-line definition, for metrics and methods.
+    """A small focusable info button with a one-line definition, for metrics and methods;
+    href is its "Learn more" address, if any.
 
     Open and closed is the state of an empty native popover (`popover="auto"`) that the button
     targets, so the browser itself handles it with no JavaScript: a click, a tap, Enter or Space
@@ -67,7 +79,7 @@ def info_control(
         '<span aria-hidden="true">i</span></button>'
         f'<span class="po-info__open" id="{state_id}" popover="auto"></span>'
         f'<span class="po-info__tip" role="tooltip" id="{tip_id}">'
-        f"{escape(definition)}{learn_more(section)}</span></span>"
+        f"{escape(definition)}{learn_more(href)}</span></span>"
     )
 
 
@@ -196,9 +208,15 @@ def nothing_usable(notes) -> None:
     data_notes(notes)
 
 
-def footer() -> None:
-    # Short form of the disclosures (docs/PLAN.md section 7). The full text is in the
-    # Methodology tab, which "methodology" opens at Limitations in a new browser tab.
+def footer(methodology_href: str | None) -> None:
+    """Short form of the disclosures (docs/PLAN.md section 7). The full text is in the
+    Methodology tab: "methodology" opens it at Limitations in the same browser tab, at the
+    address given (address.methodology_links). Without one it opens the document on GitHub,
+    in a new tab."""
+    if methodology_href:
+        methodology = f'<a href="{escape(methodology_href)}" target="_self">'
+    else:
+        methodology = f'<a href="{METHODOLOGY_GITHUB_URL}" target="_blank" rel="noopener">'
     html(
         '<div class="po-footer">'
         "<p>For education only. This is not investment advice or a recommendation to buy or "
@@ -208,8 +226,7 @@ def footer() -> None:
         "guarantee future results. Figures ignore fees, taxes and trading costs, include only "
         "assets that still trade today (survivorship bias), and rest on simplified model "
         "assumptions described in the "
-        f'<a href="{escape(FOOTER_METHODOLOGY_HREF)}" target="_blank" rel="noopener">'
-        "methodology</a>.</p>"
+        f"{methodology}methodology</a>.</p>"
         "<p>Prices from Yahoo Finance via yfinance (unofficial), which may contain errors or "
         f'delays. Made by <a href="{OWNER_SITE}" target="_blank" rel="noopener">'
         "Luis Cruz</a>.</p>"

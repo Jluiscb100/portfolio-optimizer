@@ -967,6 +967,12 @@
   color: #1F6FD4;
 }
 
+/* The page's one script (assets/anchor.js) sits in this container at the end of the page. It
+   draws nothing, so the container is taken out of the layout and leaves no gap. */
+.st-key-po-script {
+  display: none;
+}
+
 /* Methodology tab (Part 7c), all its rules together. The document reads as one column of a
    comfortable line length; headings in the heading face; the five methods and the disclosures
    in white blocks; a display formula wider than its column scrolls inside its own line, so the

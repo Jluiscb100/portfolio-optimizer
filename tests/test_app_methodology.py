@@ -22,6 +22,7 @@ HOME = ROOT / "app" / "Home.py"
 DOC = ROOT / "docs" / "methodology.md"
 PLAN = ROOT / "docs" / "PLAN.md"
 APP_MODULES = {"cache", "components", "charts", "labels"}
+LAYERS = ["cloud", "line", "target"]  # the checkboxes beside the frontier chart
 for path in (str(ROOT / "app"), str(ROOT / "src")):
     if path not in sys.path:
         sys.path.insert(0, path)
@@ -396,7 +397,8 @@ def link_targets(markup: str) -> list[str]:
     return [unescape(h) for h in re.findall(r'<a class="po-learn" href="([^"]+)"', markup)]
 
 
-def test_every_bubble_the_note_and_the_footer_link_to_their_section_in_a_new_tab():
+def test_every_bubble_the_note_and_the_footer_link_to_their_section_in_the_same_tab():
+    # On the ready-made example; tests/test_app_links.py holds the links for every selection.
     at = run_app()
     labels = sys.modules["labels"]
     markup = "\n".join(m.value for m in at.main.markdown)
@@ -412,42 +414,52 @@ def test_every_bubble_the_note_and_the_footer_link_to_their_section_in_a_new_tab
     assert markup.count('class="po-learn"') == markup.count(
         'class="po-learn" href="?tab=methodology#'
     )
+    # The same browser tab, said outright: Streamlit opens a link without a target in a new one.
     assert all(
-        tag.endswith('target="_blank" rel="noopener">')
+        tag.endswith('" target="_self">')
         for tag in re.findall(r'<a class="po-learn"[^>]*>', markup)
     )
     footer = at.main.markdown[-1].value
-    assert (
-        '<a href="?tab=methodology#limitations" target="_blank" rel="noopener">methodology</a>'
-        in footer
-    )
+    assert '<a href="?tab=methodology#limitations" target="_self">methodology</a>' in footer
 
 
 def test_following_a_link_opens_the_methodology_tab_and_leaves_the_selection_as_it_was():
     from optimizer.methods import METHODS
 
     def selection(at):
-        picks = [at.checkbox(key=f"pick-{m.key}").value for m in METHODS]
-        return picks, at.slider(key="max_weight").value, at.slider(key="rf").value
+        return {
+            "methods": [at.checkbox(key=f"pick-{m.key}").value for m in METHODS],
+            "cap": at.slider(key="max_weight").value,
+            "rf": at.slider(key="rf").value,
+            "layers": [at.checkbox(key=f"layer-{name}").value for name in LAYERS],
+            "target": at.slider(key="target").value,
+        }
 
     at = run_app()
     at.slider(key="max_weight").set_value(40).run()
     at.checkbox(key="pick-equal_weight").uncheck().run()
+    at.checkbox(key="layer-cloud").check().run()
+    at.checkbox(key="layer-target").check().run()
+    at.slider(key="target").set_value(13.0).run()
     before = selection(at)
     sharpe = next(h for h in link_targets(text_of(at)) if h.endswith("#sharpe"))
 
-    # The link opens a new browser tab on that address: a new page, here a new AppTest.
+    # Following the link loads its address in the same browser tab: the page starts again as a
+    # new session, here a new AppTest, and the address is all it has of the visit before.
     address = urlsplit(sharpe)
     opened = run_app(**{k: v[0] for k, v in parse_qs(address.query).items()})
-    assert not opened.exception
-    assert opening_index(opened) == 2
-    assert f'data-anchor="{address.fragment}"' in text_of(opened)
 
-    # The page the link was on is untouched.
-    at.run()
-    assert selection(at) == before
-    assert before[:2] == ([False, True, True, True, True], 40)
-    assert opening_index(at) == 0
+    assert not opened.exception
+    assert opening_index(opened) == 2 and opening_index(at) == 0
+    assert f'data-anchor="{address.fragment}"' in text_of(opened)
+    assert selection(opened) == before
+    assert before == {
+        "methods": [False, True, True, True, True],
+        "cap": 40,
+        "rf": before["rf"],
+        "layers": [True, True, True],  # the line is held on beside the mix with cash
+        "target": 13.0,
+    }
 
 
 def test_the_links_turn_off_together():
@@ -458,4 +470,4 @@ def test_the_links_turn_off_together():
     at.run()
 
     assert "Learn more" not in text_of(at)
-    assert labels.learn_more_href("sharpe") is None
+    assert sys.modules["components.address"].methodology_links() == {}

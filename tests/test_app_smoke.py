@@ -796,7 +796,7 @@ def test_the_highlight_note_is_exact_and_links_to_how_the_metrics_are_built():
 
     assert (
         f'<p class="po-table-note">{HIGHLIGHT_NOTE} <a class="po-learn" '
-        'href="?tab=methodology#the-metrics" target="_blank" rel="noopener">Learn more</a></p>'
+        'href="?tab=methodology#the-metrics" target="_self">Learn more</a></p>'
     ) in table_markup(at)
 
 
@@ -846,7 +846,10 @@ def test_every_info_control_opens_and_closes_through_a_native_popover():
         assert c["state"] == c["state_id"] != c["tip"] == c["tip_id"]
     # Every popover is targeted by exactly one button, and nothing else on the page is one.
     assert page_text(at).count("popover=") == page_text(at).count("popovertarget=") == len(names)
-    assert "<script" not in page_text(at) + "".join(e.proto.body for e in at.get("html"))
+    # No script has a part in it: the page's only one lands a link on its heading
+    # (tests/test_app_links.py holds that it is the file app/assets/anchor.js and nothing else).
+    plain = [e.proto.body for e in at.get("html") if not e.proto.unsafe_allow_javascript]
+    assert "<script" not in page_text(at) + "".join(plain)
 
 
 def test_the_bubble_shows_on_hover_or_while_its_popover_is_open_and_never_on_focus_alone():
@@ -1099,7 +1102,7 @@ def test_an_empty_selection_arriving_in_state_goes_back_to_all_five():
 FOOTER_SENTENCE = (
     "Figures ignore fees, taxes and trading costs, include only assets that still trade today "
     "(survivorship bias), and rest on simplified model assumptions described in the "
-    '<a href="?tab=methodology#limitations" target="_blank" rel="noopener">methodology</a>.'
+    '<a href="{address}" target="_self">methodology</a>.'
 )
 
 
@@ -1114,10 +1117,15 @@ def check_frame(at: AppTest) -> None:
     assert educational_before(at, "po-footer")
     assert "po-footer" in at.main.markdown[-1].value
     text = footer(at)
-    assert FOOTER_SENTENCE in text
+    # The link opens the Methodology tab at Limitations; the selection it carries with it
+    # depends on the state (tests/test_app_links.py).
+    address = re.search(r'described in the <a href="(\?[^"]*tab=methodology#limitations)"', text)
+    assert address is not None
+    sentence = FOOTER_SENTENCE.format(address=address.group(1))
+    assert sentence in text
     # After the earlier disclosures, before the data source.
-    assert text.index("guarantee future results.") < text.index(FOOTER_SENTENCE)
-    assert text.index(FOOTER_SENTENCE) < text.index("Prices from Yahoo Finance")
+    assert text.index("guarantee future results.") < text.index(sentence)
+    assert text.index(sentence) < text.index("Prices from Yahoo Finance")
 
 
 @pytest.mark.parametrize(
@@ -1166,12 +1174,15 @@ def test_the_footer_link_opens_the_methodology_tab_at_limitations():
     labels = sys.modules["labels"]
 
     assert labels.METHODOLOGY_URL == "?tab=methodology"  # the "Learn more" links' address too
-    assert labels.FOOTER_METHODOLOGY_HREF == "?tab=methodology#limitations"
+    links = sys.modules["components.address"].methodology_links({})  # the example
+    assert links[labels.FOOTER_SECTION] == "?tab=methodology#limitations"
     assert labels.METHODOLOGY_GITHUB_URL == (
         "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
     )
     assert footer(at).count("<a ") == 2
-    assert footer(at).count('target="_blank" rel="noopener"') == 2
+    # The methodology in this browser tab; the owner's site, which leaves the app, in a new one.
+    assert footer(at).count('target="_self"') == 1
+    assert footer(at).count('target="_blank" rel="noopener"') == 1
 
 
 # Escaping of text that reaches markup.
