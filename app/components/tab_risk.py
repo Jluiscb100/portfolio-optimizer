@@ -46,17 +46,9 @@ from optimizer.metrics import correlation
 
 
 def heading(title: str, definition: str, block: str, links: dict[str, str]) -> str:
-    """A block's heading with its info control: the one-line definition and "Learn more".
-
-    Not an h3: Streamlit gives every markdown heading an id from its text, and these titles
-    are also Methodology headings, so a link to that section would find this one first, in its
-    hidden tab. A heading role keeps it a heading for assistive technology, with no id."""
-    info = page.info_control(
+    """A block's heading with its info control (page.block_heading: no id)."""
+    return page.block_heading(
         title, definition, f"po-def-risk-{block}", links.get(RISK_SECTIONS[block])
-    )
-    return (
-        f'<div class="po-risk-head"><div class="po-risk-title" role="heading" aria-level="3">'
-        f"{escape(title)}</div>{info}</div>"
     )
 
 
@@ -146,11 +138,11 @@ def render(view) -> None:
             )
             page.html(
                 top
-                + f'<p class="po-risk-intro">{escape(CONTRIBUTION_NONE)}</p>'
+                + f'<p class="po-block-intro">{escape(CONTRIBUTION_NONE)}</p>'
                 + f'<div class="po-method-notes">{reasons}</div>'
             )
         else:
-            page.html(top + f'<p class="po-risk-intro">{escape(CONTRIBUTION_INTRO)}</p>')
+            page.html(top + f'<p class="po-block-intro">{escape(CONTRIBUTION_INTRO)}</p>')
             names = {m.key: m.name for m in methods}
             page.legend([(r.key, names[r.key]) for r in drawn])
             page.chart(risk_chart.contribution(assets, drawn, names), "risk", CONTRIBUTION_ALT)

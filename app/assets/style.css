@@ -1193,15 +1193,15 @@
 /* Risk tab, merge B (one block). Each block opens with a heading in the heading face and its
    info control. The two charts sit in the same card as the frontier; the concentration block
    and the table of shares use the comparison table's frame and cells. */
-.po-risk-head {
+.po-block-head {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   margin: 1.1rem 0 0.35rem;
 }
 
-/* The title is not an h3 (see components/tab_risk.py `heading`): no id, no anchor link. */
-.stMainBlockContainer .po-risk-head .po-risk-title {
+/* The title is not an h3 (see components/page.py `block_heading`): no id, no anchor link. */
+.stMainBlockContainer .po-block-head .po-block-title {
   font-family: "Space Grotesk", Inter, sans-serif;
   font-size: 1.15rem;
   font-weight: 600;
@@ -1211,7 +1211,7 @@
   line-height: 1.3;
 }
 
-.po-risk-head .po-info {
+.po-block-head .po-info {
   margin-right: 0;
 }
 
@@ -1226,13 +1226,13 @@
   margin-top: 0.5rem;
 }
 
-.st-key-po-chart-risk .po-risk-head,
-.st-key-po-chart-correlation .po-risk-head {
+.st-key-po-chart-risk .po-block-head,
+.st-key-po-chart-correlation .po-block-head {
   margin-top: 0.7rem;
 }
 
 /* The intro inside the card is a narrow-ish line under the heading: left-aligned. */
-.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-risk-intro {
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-block-intro {
   color: #1A1A24;
   font-size: 0.95rem;
   text-align: left;
@@ -1269,4 +1269,62 @@
 /* The risk chart's legend sits under the intro line, with a little air between them. */
 .st-key-po-chart-risk .po-legend {
   margin-top: 0.4rem;
+}
+
+/* Data tab, merge C (one block). The statistics table uses the comparison table's frame and
+   cells, with assets as rows; its headers wrap, its asset column stays put on phones. The
+   definitions of its columns are a row of info controls above it, each bubble anchored to the
+   whole row like the method selector's: every wrapper between the icon and the row is static,
+   so a bubble opens from the row's left edge, at most the row's width, and cannot leave a
+   390px screen, nor be cut by the table's scrolling frame. */
+.po-data-keys {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 1.1rem;
+  row-gap: 0.3rem;
+  margin: 0.2rem 0 0.5rem;
+  font-size: 0.88rem;
+  color: #1A1A24;
+}
+
+.po-data-keys__label {
+  color: #6B6878;
+  margin-right: 0.1rem;
+}
+
+.po-data-key {
+  white-space: nowrap;
+}
+
+.po-data-key,
+.po-data-keys .po-info {
+  position: static;
+}
+
+.po-data-keys .po-info {
+  margin-right: 0.35rem;
+}
+
+.po-data-keys .po-info__tip {
+  left: 0;
+  top: calc(100% + 0.3rem);
+  max-width: min(24rem, 100%);
+}
+
+.po-table--data thead th {
+  min-width: 6.5rem;
+}
+
+.po-table--data tbody th {
+  color: #1A1A24;
+  font-weight: 600;
+}
+
+/* The two download buttons under the grids of prices and returns, side by side, wrapping on
+   a phone. */
+.st-key-po-downloads {
+  margin-top: 0.25rem;
 }

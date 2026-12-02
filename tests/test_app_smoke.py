@@ -725,6 +725,18 @@ RISK_CONTROLS = [
     "Risk contribution",
     "Correlation",
 ]
+# The Data tab's info controls (tests/test_app_data.py holds their wording): one beside each
+# block's heading and one for each column of the statistics table, in the row above it.
+DATA_CONTROLS = [
+    "Statistics for each asset",
+    "Average return",
+    "Volatility (sample)",
+    "Worst day",
+    "Best day",
+    "Coefficient of variation",
+    "Sharpe",
+    "Daily prices and returns",
+]
 
 
 def one_sentence(text: str) -> bool:
@@ -787,7 +799,9 @@ def test_every_method_has_its_own_info_control_outside_the_checkbox():
         assert one_sentence(line)
     ids = re.findall(r'id="(po-def-[^"]+)"', page_text(at))
     # Each control has two ids: its definition and its open state.
-    controls = len(DEFINITIONS) + len(METHOD_LINES) + len(LAYERS) + len(RISK_CONTROLS)
+    controls = (
+        len(DEFINITIONS) + len(METHOD_LINES) + len(LAYERS) + len(RISK_CONTROLS) + len(DATA_CONTROLS)
+    )
     assert len(ids) == len(set(ids)) == 2 * controls
     # The layer checkboxes follow the same rule: a plain label, the info control beside it.
     for layer, name in LAYERS.items():
@@ -857,7 +871,8 @@ def test_every_info_control_opens_and_closes_through_a_native_popover():
     at = run_app()
 
     controls = [m.groupdict() for m in INFO_CONTROL.finditer(page_text(at))]
-    names = [m.name for m in METHODS] + list(DEFINITIONS) + list(LAYERS.values()) + RISK_CONTROLS
+    names = [m.name for m in METHODS] + list(DEFINITIONS) + list(LAYERS.values())
+    names += RISK_CONTROLS + DATA_CONTROLS
     assert sorted(unescape(c["name"]) for c in controls) == sorted(names)
     for c in controls:
         assert c["state"] == c["state_id"] != c["tip"] == c["tip_id"]

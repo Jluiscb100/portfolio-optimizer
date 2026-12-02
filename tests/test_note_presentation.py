@@ -129,10 +129,12 @@ def walks(index: pd.DatetimeIndex, tickers: list[str]) -> pd.DataFrame:
 
 
 def removals_download(tickers, start, end):
-    """Good prices for most; one ticker empty, one late, one with gaps; data ends early."""
+    """Good prices for most; two tickers empty (one Yahoo knows, one a typo), one late, one with
+    gaps; data ends early."""
     index = business_days(start, end - timedelta(days=40))
     frame = walks(index, tickers)
     frame["NOPRICE"] = float("nan")
+    frame["TYPO"] = float("nan")
     frame.loc[index[: len(index) // 2], "LATE"] = float("nan")
     frame.loc[index[5::5], "GAPPY"] = float("nan")
     return frame
@@ -180,7 +182,18 @@ def scenarios() -> list[Scenario]:
     return [
         Scenario(
             "removals on the Yahoo path",
-            ["GOOD", "UNSURE", "NOTYPE", "UNKNOWN", "NOPRICE", "LATE", "GAPPY", "PESO", "INDEX"],
+            [
+                "GOOD",
+                "UNSURE",
+                "NOTYPE",
+                "UNKNOWN",
+                "NOPRICE",
+                "TYPO",
+                "LATE",
+                "GAPPY",
+                "PESO",
+                "INDEX",
+            ],
             start,
             end,
             removals_download,
@@ -190,10 +203,12 @@ def scenarios() -> list[Scenario]:
                 "UNSURE": (None, "EQUITY"),
                 "NOTYPE": ("USD", None),
                 "UNKNOWN": (None, None),
+                "TYPO": (None, None),
             },
             (
                 "REMOVED",
                 "REASON_NO_PRICES",
+                "TEXT_NO_ANSWER",
                 "REASON_NO_HISTORY",
                 "REASON_MISSING",
                 "REJECT_REASON",
@@ -255,8 +270,8 @@ def scenarios() -> list[Scenario]:
             start,
             end,
             failing_download,
-            {},
-            ("TEXT_YAHOO_NONE", "REMOVED", "REASON_NO_PRICES"),
+            {"ALSONOT": (None, None)},  # NOTSAVED is a symbol Yahoo knows; ALSONOT a typo
+            ("TEXT_YAHOO_NONE", "TEXT_NO_ANSWER", "REMOVED", "REASON_NO_PRICES"),
         ),
         Scenario(
             "every ticker rejected, for its currency or its type",

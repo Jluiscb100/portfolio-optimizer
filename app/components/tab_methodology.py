@@ -29,7 +29,6 @@ from labels import (
     METHODOLOGY_FORMULA,
     METHODOLOGY_GITHUB,
     METHODOLOGY_GITHUB_URL,
-    METHODOLOGY_NOT_SHOWN,
     METHODOLOGY_SECTION_MISSING,
     METHODOLOGY_SECTIONS,
     METHODOLOGY_UNAVAILABLE,
@@ -102,13 +101,11 @@ def parse(source: str) -> Document:
 
 
 def markdown(rows: list[str]) -> str:
-    """The lines as Streamlit should get them: paragraphs the tab never shows are left out, and
-    each one-line display formula is put on three lines so it renders as a block."""
+    """The lines as Streamlit should get them: each one-line display formula is put on three
+    lines so it renders as a block."""
     out = []
     for row in rows:
         bare = row.strip()
-        if bare in METHODOLOGY_NOT_SHOWN:
-            continue
         if len(bare) > 4 and bare[:2] == "$$" and bare[-2:] == "$$":
             out += ["$$", bare[2:-2].strip(), "$$"]
         else:
