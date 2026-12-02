@@ -7,24 +7,34 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-11-30, at the merge of Parts 5 and 6.
+Updated 2026-12-01 (owner's day; written 2 Dec 00:45 Mexico City time), on `wip/part-7c` at `075bf6b`, pushed, working tree clean.
 
-**State.** `main` holds Parts 1 to 6: the data layer (note kinds, asset types, mixed selections on stock trading days, the example on saved prices), the five methods, annualisation by asset type, the frontier, cloud, capital market line and target-risk code, the one-sentence answer, `docs/methodology.md`, and the app (control panel, answer card, method selector, comparison table, info controls, footer disclosures). Every part passed review; the last one is `docs/reviews/pre-merge-change-review.md`. The work branch `wip/parts-5-6` is merged and kept.
+**State.**
+- `main` holds Parts 1 to 6 and Part 7a and 7b (merge `4356fc0`): the minimum cut is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and the Comparison (frontier) and Weights tabs.
+- `wip/part-7c` is 6 commits ahead of `main`, checkpoints only, not reviewed. On it: the Comparison layers (random portfolios, capital market line), the target-volatility slider, the shared-point sign and the minor review items (app-builder entries of 1 Dec); the Methodology tab and the "Learn more" and footer links (opened in a new browser tab for now); the quant's top 3 weight passage and the frozen test windows (`tests/resources/frozen_windows.csv`).
+- Tests at the last checkpoint: 1 red, `tests/test_app_tabs.py::test_the_copy_document_quotes_the_labels_exactly` (37 labels found, 40 expected), because `docs/copy-7c.md` is still being written. Red tests are allowed on the work branch, not on `main`.
+- Not logged: what the "layer fixes in progress" of checkpoint `075bf6b` are (it touches `app/charts/frontier.py`, `app/components/tab_comparison.py`, `app/labels.py`, `app/assets/style.css`). Establish from the code before continuing.
+- Not logged: the result of the proof for step 3 (selection in the page address), which the orchestrator started on 1 Dec in a scratch folder outside the repo.
 
-**Whose turn.** The owner's: reboot the app on Streamlit Community Cloud after the merge (its file watcher is off). Then the orchestrator's.
+**Whose turn.** The owner's: review the on-screen wording in `docs/copy-7c.md`, one section at a time. Then the orchestrator's.
 
-**Next steps, in order.**
-1. After the reboot: check the deployed app in the browser (desktop and phone width), open the footer's methodology link, read the first Cloud build log, measure the first-load time on the Cloud, retake the six older screenshots in `docs/screenshots/`.
-2. Part 7, app-builder: tabs. Comparison (frontier with the method points, the cloud and the capital market line as layers, the target-risk slider computed on release with its plain time-limit message; say when `Frontier.unchecked_segments` is above 0), Weights, then Risk, Inputs, Data (pass `inputs.periods_per_year` to `asset_statistics`), Returns, Methodology (one section per method from `docs/methodology.md`, formulas collapsed). Switch on "Learn more" (`labels.METHODOLOGY_URL`) and point the footer link at the tab (`labels.FOOTER_METHODOLOGY_HREF`); remove the first sentence of `docs/methodology.md`. Every chart reads `selection.selected_methods()` and takes labels from `app/labels.py`. New branch for unreviewed work; full review; the fixed browser step.
-3. Alongside Part 7, low priority (quant, own review): the sentence names both methods when the top Sharpe ties at the displayed precision; the test gaps listed in the reviews (cache keys holding the asset types, `same_weights` tolerance, the sentence's inputs built with the types).
-4. Part 8: README with screenshots, final deploy, hand-checks.
+**Next steps, in order** (owner's order of 1 Dec, Decisions log).
+1. Finish the Comparison layers: the owner's review of `docs/copy-7c.md`, the three missing labels so the copy test passes, and the pending layer fixes.
+2. Quant: top 3 weight passage and the tests' date windows. Done on the branch.
+3. The selection in the page address (assets, period, dates, risk-free rate, cap, ticked methods, covariance estimator, open tab, the two layer checkboxes, the target-risk value; "Use the latest prices" stays out), so "Learn more" and the footer link open Methodology in the same browser tab, and a selection can be shared by link. Every address value goes through the same checks as typed input; an invalid one falls back to the default with the usual notice; the address stays clean on the ready-made example until the visitor changes something. Fix the landing position of the links (a small tested script that scrolls to the heading is allowed if Streamlit supports it reliably; otherwise the options go to the owner). Start with the proof on a throwaway page.
+4. Full review, then merge A: layers, Methodology tab, address state, links, the methodology fix. Reboot on the Cloud and the deployed check.
+5. Risk tab, merge B.
+6. Data tab, merge C, which also removes the temporary first sentence of `docs/methodology.md`.
+7. Inputs and Returns tabs, merge D.
+8. Part 8: README with screenshots, final deploy, hand-checks; merge E.
+
+Models: the strongest for the address state, the Risk charts and every review; mid-tier for the Data, Inputs and Returns builds. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
 
 **Known items.**
-- Part 8 (quant): tests that use fixed date windows of the saved prices (the earliest starts March 2017) become relative to the saved file's last date, so they never fall out of the ten-year file.
-- Accepted for v1: tabbing back onto an info button whose definition was left open shows it again; Escape while the pointer is over the button leaves it visible; on a phone the method bubble covers the table header while open; an asset whose type Yahoo cannot confirm counts as a stock or ETF for the calendar, with a note; ties at the displayed precision (until item 3); a chosen cap that becomes impossible after removing assets shows the warning and the slider is not moved.
+- Accepted for v1: tabbing back onto an info button whose definition was left open shows it again; Escape while the pointer is over the button leaves it visible; on a phone the method bubble covers the table header while open; an asset whose type Yahoo cannot confirm counts as a stock or ETF for the calendar, with a note; a chosen cap that becomes impossible after removing assets shows the warning and the slider is not moved.
 - For the owner after the minimum cut: with exactly two stocks, a stock with many real gaps loses those dates without being dropped (a fix changes stocks-only results).
-- For the owner's eye: on a phone the empty state has a centered heading over a left-aligned sentence; at about 1400 px with the sidebar open the table's fifth column scrolls 16 px inside its frame.
-- The saved prices and T-bill rate are refreshed by hand on the first Monday of each month (`scripts/refresh_snapshot.py`, `scripts/refresh_risk_free.py`); a scheduled job that opens a pull request is v2.
+- For the owner's eye: on a phone the empty state has a centered heading over a left-aligned sentence; at about 1400 px with the sidebar open the table's fifth column scrolls 16 px inside its frame (to be fixed with Part 7, per the owner's decision of 30 Nov; not checked since).
+- The saved prices and T-bill rate are refreshed by hand on the first Monday of each month (`scripts/refresh_snapshot.py`, `scripts/refresh_risk_free.py`; next: 7 Dec 2026); updating the pinned figures in `tests/test_example_figures.py` is part of the refresh. A scheduled job that opens a pull request is v2.
 - Hand-checks for the owner: a real phone (tap opens and closes a definition, the table scrolls sideways), the deployed URL from a clean browser, Yahoo reachable from the Cloud, the end date set to today during US market hours.
 
 **How to restart.**
