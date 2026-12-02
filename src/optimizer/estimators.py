@@ -162,14 +162,15 @@ def build_inputs(
     )
 
 
-def asset_statistics(
-    returns: pd.DataFrame, rf: float, periods_per_year: int = TRADING_DAYS
-) -> pd.DataFrame:
+def asset_statistics(returns: pd.DataFrame, rf: float, periods_per_year: int) -> pd.DataFrame:
     """Per-asset statistics for the Data tab, one row per asset.
 
-    mean and std are annualized (x periods_per_year and its square root): pass
-    `Inputs.periods_per_year`, so they are the numbers the methods use. min and max are the
-    worst and best single day, never annualized; cv = std / mean; sharpe = (mean - rf) / std.
+    mean and std are annualized (x periods_per_year and its square root); pass
+    `Inputs.periods_per_year`, which is why it has no default. std is always the sample
+    standard deviation (divisor n - 1), whatever covariance estimator the inputs use. min and
+    max are the worst and best single day, never annualized. cv = std / mean, and NaN (not
+    available) when the mean is zero or negative, where the ratio means nothing.
+    sharpe = (mean - rf) / std.
     """
     mean = returns.mean() * periods_per_year
     std = returns.std(ddof=1) * np.sqrt(periods_per_year)
@@ -179,7 +180,7 @@ def asset_statistics(
             "std": std,
             "min": returns.min(),
             "max": returns.max(),
-            "cv": std / mean,
+            "cv": (std / mean).where(mean > 0),
             "sharpe": (mean - rf) / std,
         }
     )

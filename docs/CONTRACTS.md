@@ -243,6 +243,47 @@ def one_sentence_answer(run: RunResult, inputs: Inputs, selected: Sequence[str] 
 
 Historical VaR and CVaR are a separate function, `historical_var_cvar(returns, weights, level=0.95)`, because they need the daily returns, which `Inputs` does not carry. Convention: one-day horizon, losses as positive numbers, historical method on the portfolio's daily simple returns.
 
+Portfolio daily returns, growth of 1 USD and maximum drawdown (merges B to D) live in `metrics.py`:
+
+```python
+def portfolio_returns(returns: pd.DataFrame, weights: pd.Series) -> pd.Series: ...
+# The portfolio's daily simple return on each date of `returns` (from daily_returns): sum_i w_i r_i,t.
+# Constant weights, i.e. rebalanced daily to the same weights. Weights matched to the columns by label.
+# Index: the dates of `returns`. historical_var_cvar uses this same series.
+
+def growth_of_one(prices: pd.DataFrame, weights: pd.Series) -> pd.Series: ...
+# What 1 USD invested on the first price date is worth on each price date, rebalanced daily to the same weights.
+# Index: every date of `prices`; exactly 1.0 on the first date, then the cumulative product of 1 + portfolio return.
+# The ending value shown on screen is growth.iloc[-1] (not a compound growth rate).
+
+@dataclass
+class Drawdown:
+    depth: float                          # largest fall from a peak, a positive fraction (0.25 = 25%); 0.0 if none
+    peak_date: pd.Timestamp | None        # last date at the peak value before the fall; None if no drawdown
+    trough_date: pd.Timestamp | None      # lowest point of that fall; None if no drawdown
+    recovery_date: pd.Timestamp | None    # first date after the trough at or above the peak; None if not recovered
+    recovered: bool                       # False: the period ends before the peak is reached again ("not yet recovered")
+    duration_days: int | None             # price dates from peak to recovery; None if not recovered; 0 if no drawdown
+    duration_calendar_days: int | None    # calendar days from peak to recovery; None if not recovered; 0 if no drawdown
+
+NO_DRAWDOWN = Drawdown(0.0, None, None, None, True, 0, 0)
+
+def max_drawdown(growth: pd.Series) -> Drawdown: ...
+# Of a value series such as growth_of_one. Drawdown on each date: 1 - W_t / max(W_s, s <= t); the maximum is the
+# deepest. Ties: the earliest trough of that depth; its peak is the last date at the peak value before the trough.
+# Recovery: the first later date whose value is at or above the peak. A series that never falls below an earlier
+# value gives NO_DRAWDOWN. The duration is that of the deepest drawdown, not the longest time under water. No rolling figures.
+```
+
+In `estimators.py`:
+
+```python
+def asset_statistics(returns: pd.DataFrame, rf: float, periods_per_year: int) -> pd.DataFrame: ...
+# periods_per_year is required (pass Inputs.periods_per_year). Columns mean, std, min, max, cv, sharpe, one row
+# per asset. std is always the sample standard deviation (n - 1), whatever covariance estimator the inputs use.
+# cv = std / mean, NaN (shown as "n/a") when the mean is zero or negative.
+```
+
 Adding a method in v2 means adding one file in `methods/` and registering its key and color here.
 
 ## Page address
