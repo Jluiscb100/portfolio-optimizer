@@ -7,17 +7,16 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-02, at the end of merge B, before it goes to `main`. A fresh orchestrator session starts here (owner's working rule 1: one session per part or merge).
+Updated 2026-12-02, after merge B went to `main`. A fresh orchestrator session starts here (owner's working rule 1: one session per part or merge).
 
 **State.**
-- `main` holds Parts 1 to 6, Part 7a and 7b, and merge A (Part 7c). The deployed check of merge A is done (Decisions log, 2 Dec).
-- Work branch `wip/merge-b` holds merge B, reviewed and green (1528 tests pass): the Risk tab (concentration with top 3, risk contribution dot plot with negative shares, correlation heatmap by estimator); typed-input notices visible under the asset box at phone width (M1, A1); Back leaves the app (the address is replaced, never added to the history; owner's final decision A); a partial Yahoo answer no longer drops a good link asset (`PriceData.unanswered`); the package for merges C and D (`portfolio_returns`, `growth_of_one`, `max_drawdown`, `asset_statistics` changes); the methodology passages for Risk.
+- `main` holds Parts 1 to 6, Part 7a and 7b, merge A (Part 7c, deployed check done) and merge B (`4f7ff03`, reviewed and green, 1528 tests pass): the Risk tab (concentration with top 3, risk contribution dot plot with negative shares, correlation heatmap by estimator); typed-input notices visible under the asset box at phone width (M1, A1); Back leaves the app (the address is replaced, never added to the history; owner's final decision A); a partial Yahoo answer no longer drops a good link asset (`PriceData.unanswered`); the package for merges C and D (`portfolio_returns`, `growth_of_one`, `max_drawdown`, `asset_statistics` changes); the methodology passages for Risk.
 - Reviews of merge B: `docs/reviews/merge-b-code.md` (PASS), `merge-b-browser.md` (FAIL on duplicate heading ids, fixed), `merge-b-change-review.md` (PASS at `073782b`).
 
-**Whose turn.** The owner's: the report before merge B was sent on 2 Dec; he answers the "Decisions for you" and says go. Then the orchestrator merges `wip/merge-b` into `main`, the owner reboots the app on the Cloud, and the orchestrator does the deployed check (including the Back hand-check below, the Risk tab at 390 px and the outer page's half of the history swap).
+**Whose turn.** The owner's: reboot the app on the Cloud (its file watcher is off). Then the orchestrator's: the deployed check of merge B (including the Back hand-check below, the Risk tab at 390 px and the outer page's half of the history swap).
 
 **Next steps, in order.**
-1. Merge B to `main` after the owner's go; reboot; deployed check.
+1. Deployed check of merge B after the owner's reboot. Work branch `wip/merge-b` is merged and kept; start merge C on a new branch `wip/merge-c`.
 2. Merge C, the Data tab (prices, returns, per-asset statistics with the sample volatility labelled, CSV download); it also removes the temporary first sentence of `docs/methodology.md` and `labels.METHODOLOGY_NOT_SHOWN`, and gives a typed ticker Yahoo knows but sent no prices for the note "NVDA: Yahoo Finance sent no prices this time. Try again later." (data layer; owner, 2 Dec). The package already serves `asset_statistics`.
 3. Merge D, Inputs (covariance, correlation again, expected returns) and Returns (growth of 1 USD "rebalanced daily to the same weights", ending value, maximum drawdown shown as a fall ("-25.0%") and the recovery time of that deepest fall per method, labelled exactly so and never "maximum drawdown duration", with its unit visible ("days with a price" for crypto-only), "not yet recovered"). The package already serves them.
 4. Merge E, Part 8: README with screenshots, final deploy, hand-checks.
