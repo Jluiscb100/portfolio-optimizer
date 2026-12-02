@@ -5,6 +5,8 @@ portfolio's volatility equals its target within TARGET_TOLERANCE (1e-6); its exp
 is within 1e-6 of PyPortfolioOpt's and of the two-asset closed form.
 """
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -50,6 +52,14 @@ SNAPSHOT = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True)
 
 def preset_inputs(cap, rf=0.04):
     return build_inputs(SNAPSHOT.iloc[-1255:], rf, cap)
+
+
+def hard_window_inputs():
+    # The review's hard window, a fixed calendar period (its data is the point), read from a
+    # frozen cut of the saved file that the monthly refresh never touches.
+    frozen = Path(__file__).parent / "resources" / "frozen_windows.csv"
+    prices = pd.read_csv(frozen, index_col=0, parse_dates=True, comment="#")
+    return build_inputs(prices.loc["2024-09-10":"2025-09-12"], 0.04153, 0.20)
 
 
 def built(inputs):
@@ -148,7 +158,7 @@ def furthest_left_of_the_drawn_line(frontier, cloud):
 # dots showed left of the line when it had 40 points equally spaced in return.
 DRAWN_LINE_CASES = (
     [lambda cap=cap: preset_inputs(cap) for cap in (1.0, 0.5, 0.30, 0.20, 0.15, 0.12, 0.11)]
-    + [lambda: build_inputs(SNAPSHOT.loc["2024-09-10":"2025-09-12"], 0.04153, 0.20)]
+    + [hard_window_inputs]
     + [lambda: make_inputs(seed=0), lambda: make_inputs(seed=2, cap=0.2)]
 )
 

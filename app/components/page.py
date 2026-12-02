@@ -7,9 +7,11 @@ from pathlib import Path
 import streamlit as st
 
 from charts.theme import CONFIG, METHOD_COLORS
-from labels import FOOTER_METHODOLOGY_HREF, learn_more_href
+from labels import FOOTER_DISCLAIMER, METHODOLOGY_GITHUB_URL
 
-STYLE = Path(__file__).resolve().parent.parent / "assets" / "style.css"
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+STYLE = ASSETS / "style.css"
+LANDING_SCRIPT = ASSETS / "anchor.js"
 
 OWNER_SITE = "https://jluiscb100.github.io/portfolio/"
 
@@ -34,16 +36,31 @@ def apply_styles() -> None:
     st.html(f"<style>{stylesheet()}</style>")
 
 
-def learn_more(section: str) -> str:
-    """A "Learn more" link to a Methodology section, or nothing while the tab does not exist."""
-    href = learn_more_href(section)
-    return f' <a class="po-learn" href="{escape(href)}">Learn more</a>' if href else ""
+def landing_script() -> None:
+    """The one script of the page (assets/anchor.js): it lands a link on its Methodology
+    heading. Drawn once per run, in a keyed container the stylesheet hides, so it takes no
+    room. The file is this app's own text and nothing from a visitor is put into it."""
+    with st.container(key="po-script"):
+        st.html(
+            f"<script>{LANDING_SCRIPT.read_text(encoding='utf-8')}</script>",
+            unsafe_allow_javascript=True,
+        )
+
+
+def learn_more(href: str | None) -> str:
+    """A "Learn more" link to a Methodology section, or nothing while the links are off. href
+    is the section's address for the current selection (address.methodology_links); it opens
+    in the same browser tab (Streamlit would open a link without a target in a new one)."""
+    if not href:
+        return ""
+    return f' <a class="po-learn" href="{escape(href)}" target="_self">Learn more</a>'
 
 
 def info_control(
-    name: str, definition: str, tip_id: str, section: str, opens_up: bool = False
+    name: str, definition: str, tip_id: str, href: str | None, opens_up: bool = False
 ) -> str:
-    """A small focusable info button with a one-line definition, for metrics and methods.
+    """A small focusable info button with a one-line definition, for metrics and methods;
+    href is its "Learn more" address, if any.
 
     Open and closed is the state of an empty native popover (`popover="auto"`) that the button
     targets, so the browser itself handles it with no JavaScript: a click, a tap, Enter or Space
@@ -62,7 +79,7 @@ def info_control(
         '<span aria-hidden="true">i</span></button>'
         f'<span class="po-info__open" id="{state_id}" popover="auto"></span>'
         f'<span class="po-info__tip" role="tooltip" id="{tip_id}">'
-        f"{escape(definition)}{learn_more(section)}</span></span>"
+        f"{escape(definition)}{learn_more(href)}</span></span>"
     )
 
 
@@ -134,20 +151,29 @@ def data_notes(notes) -> None:
         notice("Good to know", info, kind="info")
 
 
-def legend(methods: list[tuple[str, str]], line: str = "") -> None:
+def legend(
+    methods: list[tuple[str, str]],
+    first: list[tuple[str, str]] = (),
+    last: list[tuple[str, str]] = (),
+) -> None:
     """A chart's legend, drawn by the page so it wraps on a phone and matches the table's
-    headers: an optional entry for a line, then one colored dot per (method key, name)."""
-    items = []
-    if line:
-        items.append(
-            '<span class="po-legend__item"><span class="po-legend__line"></span>'
-            f"{escape(line)}</span>"
+    headers: one colored dot per (method key, name), between the entries for what is not a
+    method. Those are (mark, name), the mark being the stylesheet's drawing of the entry:
+    `line`, `ring`, `cloud`, `cml`, `cash`, `invested` (.po-legend__(mark))."""
+
+    def entry(mark: str, name: str) -> str:
+        return (
+            f'<span class="po-legend__item"><span class="po-legend__{mark}"></span>'
+            f"{escape(name)}</span>"
         )
+
+    items = [entry(mark, name) for mark, name in first]
     items += [
         f'<span class="po-legend__item po-method--{key}"><span class="po-dot"></span>'
         f"{escape(name)}</span>"
         for key, name in methods
     ]
+    items += [entry(mark, name) for mark, name in last]
     html(f'<div class="po-legend">{"".join(items)}</div>')
 
 
@@ -182,20 +208,25 @@ def nothing_usable(notes) -> None:
     data_notes(notes)
 
 
-def footer() -> None:
-    # Short form of the disclosures (docs/PLAN.md section 7). The full text goes in the
-    # Methodology tab in Part 7.
+def footer(methodology_href: str | None) -> None:
+    """Short form of the disclosures (docs/PLAN.md section 7). The full text is in the
+    Methodology tab: "methodology" opens it at Limitations in the same browser tab, at the
+    address given (address.methodology_links). Without one (the tabs are not drawn in this
+    run, or the links are off) it opens the public document, which holds the same full text,
+    in a new browser tab."""
+    if methodology_href:
+        methodology = f'<a href="{escape(methodology_href)}" target="_self">'
+    else:
+        methodology = f'<a href="{METHODOLOGY_GITHUB_URL}" target="_blank" rel="noopener">'
     html(
         '<div class="po-footer">'
-        "<p>For education only. This is not investment advice or a recommendation to buy or "
-        "sell any security, and the example stocks only illustrate the methods. The author "
+        f"<p>{FOOTER_DISCLAIMER} The author "
         "accepts no responsibility for how this tool is used or for decisions made with it. "
         "Results are hypothetical and computed on past data; past performance does not "
         "guarantee future results. Figures ignore fees, taxes and trading costs, include only "
         "assets that still trade today (survivorship bias), and rest on simplified model "
         "assumptions described in the "
-        f'<a href="{escape(FOOTER_METHODOLOGY_HREF)}" target="_blank" rel="noopener">'
-        "methodology</a>.</p>"
+        f"{methodology}methodology</a>.</p>"
         "<p>Prices from Yahoo Finance via yfinance (unofficial), which may contain errors or "
         f'delays. Made by <a href="{OWNER_SITE}" target="_blank" rel="noopener">'
         "Luis Cruz</a>.</p>"

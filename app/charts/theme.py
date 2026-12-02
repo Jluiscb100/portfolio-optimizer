@@ -79,10 +79,14 @@ pio.templates[TEMPLATE_NAME] = go.layout.Template(
             font=dict(color=SECONDARY),
             bgcolor="rgba(0,0,0,0)",
         ),
+        # The hover box: white, left-aligned, in the text face, with no pointer. Its rounded
+        # corners, padding and soft shadow are the stylesheet's (Plotly has no setting for
+        # them), which also replaces this border.
         hoverlabel=dict(
             bgcolor=SURFACE,
             bordercolor=LINE,
             align="left",
+            showarrow=False,
             font=dict(family=BODY_FONT, size=13, color=INK),
         ),
         hovermode="closest",
@@ -113,6 +117,25 @@ def percent_axis(low: float, high: float, ticks: int = 6) -> dict:
     return dict(
         range=[low, high], tick0=0, dtick=step, tickformat=".1%" if step < 0.01 else ".0%", **FIXED
     )
+
+
+# Thin dotted guides from the hovered point to both axes, so the box's point can be told
+# apart on a line and read off the scales. For a chart's xaxis and yaxis.
+SPIKES = dict(
+    showspikes=True,
+    spikemode="toaxis",
+    spikesnap="hovered data",
+    spikethickness=1,
+    spikedash="dot",
+    spikecolor=SECONDARY,
+)
+
+
+def hover_title(name: str, color: str = "") -> str:
+    """The first line of a hover box: the name in bold, after a dot in `color` when the box
+    belongs to a method (a mark, like the legend's; the name itself stays ink)."""
+    dot = f'<span style="color:{color}">●</span> ' if color else ""
+    return f"{dot}<b>{name}</b>"
 
 
 def hover_row(name: str, value: str) -> str:

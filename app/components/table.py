@@ -41,10 +41,14 @@ def highlighted(metric_key: str, cells: dict[str, float]) -> set[str]:
     return {key for key, value in cells.items() if metric.show(value) == shown}
 
 
-def info(metric_key: str, opens_up: bool) -> str:
+def info(metric_key: str, opens_up: bool, links: dict[str, str]) -> str:
     metric = METRICS[metric_key]
     return info_control(
-        metric.label, metric.definition, f"po-def-{metric_key}", metric.section, opens_up
+        metric.label,
+        metric.definition,
+        f"po-def-{metric_key}",
+        links.get(metric.section),
+        opens_up,
     )
 
 
@@ -63,14 +67,15 @@ def no_value() -> str:
     return f'<td class="po-table__none" aria-label="No result">{NO_VALUE}</td>'
 
 
-def table(selected: list[str], values: dict[str, dict[str, float]]) -> str:
+def table(selected: list[str], values: dict[str, dict[str, float]], links: dict[str, str]) -> str:
     methods = [m for m in METHODS if m.key in selected]
     head = head_row("Metric", methods)
     body = []
     for row, metric_key in enumerate(TABLE_ROWS):
         metric = METRICS[metric_key]
         # Bubbles in the lower half open upward, so every one stays inside the table's frame.
-        label = info(metric_key, opens_up=row >= len(TABLE_ROWS) // 2 + 1) + escape(metric.label)
+        opens_up = row >= len(TABLE_ROWS) // 2 + 1
+        label = info(metric_key, opens_up, links) + escape(metric.label)
         cells = {m.key: values[m.key][metric_key] for m in methods if m.key in values}
         marked = highlighted(metric_key, cells)
         tds = []
@@ -98,8 +103,9 @@ def method_note(method, text: str, failed: bool) -> str:
     )
 
 
-def render(run, tail, selected: list[str]) -> None:
-    """run is a RunResult, tail maps a method key to its (VaR, CVaR), selected the keys shown."""
+def render(run, tail, selected: list[str], links: dict[str, str]) -> None:
+    """run is a RunResult, tail maps a method key to its (VaR, CVaR), selected the keys shown,
+    links the "Learn more" address of each Methodology section (address.methodology_links)."""
     values = row_values(run, tail)
     by_key = {r.key: r for r in run.results}
     notes = []
@@ -111,7 +117,7 @@ def render(run, tail, selected: list[str]) -> None:
         elif by_key[method.key].note:
             notes.append(method_note(method, by_key[method.key].note, failed=False))
     html(
-        table(selected, values)
-        + f'<p class="po-table-note">{HIGHLIGHT_NOTE}{learn_more(HIGHLIGHT_SECTION)}</p>'
+        table(selected, values, links)
+        + f'<p class="po-table-note">{HIGHLIGHT_NOTE}{learn_more(links.get(HIGHLIGHT_SECTION))}</p>'
         + (f'<div class="po-method-notes">{"".join(notes)}</div>' if notes else "")
     )

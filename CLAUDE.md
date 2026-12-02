@@ -4,7 +4,7 @@
 
 Read this first. Everything below it is detail.
 
-**Status: the minimum cut is on `main` (1 Dec 2026).** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and the Comparison (efficient frontier) and Weights tabs; every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: Part 7c (Methodology tab; the cloud, capital market line and target-risk slider on the Comparison tab), then the Risk tab. The plan is `docs/PLAN.md`. Target: a working, deployed v1 by **30 Nov 2026**. If time runs short, ship the minimum cut defined in `docs/PLAN.md` section 9 rather than a broken full scope.
+**Status: merge A is on `main` (2 Dec 2026).** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and three tabs: Comparison (efficient frontier, random portfolios, capital market line, target-volatility slider), Weights and Methodology. The selection lives in the page address, so it can be shared by link. Every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: merge B (the Risk tab), then the Data tab, then Inputs and Returns, then Part 8. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
 
 ## What this is
 
@@ -47,6 +47,15 @@ The main session is the **orchestrator**: it assigns each part, runs the reviewe
 **The loop for each part:** assign, build, log evidence in `docs/STATUS.md`, reviewer checks against the part's success criteria and writes `docs/reviews/part-N-*.md`, findings go back to the owner of the file, repeat until PASS.
 
 **Model per task (dynamic).** The orchestrator chooses the model for each task it assigns, not per agent: the strongest available for deciding, planning, judging, deep reviews and ambiguous or high-risk work (the math, confidentiality); a mid-tier model for building what the plan and contracts already specify; the lightest for mechanical tasks (renaming, moving, searching, running commands). Log the choice in `docs/STATUS.md` when it is not the obvious one. Usage limits are real; spend the strongest model where judgment matters.
+
+**Working rules for sessions, tasks and limits (owner, 2 Dec 2026).**
+1. One orchestrator session per part or merge, resumed from "Resume here" in `docs/STATUS.md`, instead of one ever-growing session. When a part merges, close the session after updating "Resume here".
+2. Split work into small tasks, each ending in a checkpoint, so each task runs on the model it needs and a usage cut loses at most one small task.
+3. Run tasks in parallel when they touch different files and none needs another's result; one after another when they depend on each other or edit the same files. No fixed cap on agents: show the waves in the plan.
+4. Near the usage limit, finish what is running before starting anything new. If a task is cut, resume it on the same model.
+5. Bounded reviews: the change review looks only at what changed; the browser pass runs once, on the final version; screenshots only where there is a visual judgment.
+
+**Working without stopping (owner, 2 Dec 2026).** The orchestrator goes through the approved order without waiting for the owner. When something needs his decision, it takes the most conservative option, logs it in `docs/STATUS.md` as "pending owner decision" and continues. It stops only for a hard line or an owner sign-off gate. At a natural stopping point (the end of a part, or before a merge to `main`) it sends one report: what was done; "Decisions for you", numbered, each with a recommendation; the on-screen wording to review; the list of things to check by hand.
 
 **Two review levels.** A *change review* for small fixes: only the changed files and what they affect, plus lint, tests and the app starting; heavy checks once and only if relevant. A *full review* when closing a part, before release, or when the orchestrator judges it necessary. Any review of a change that touches what the screen shows includes a fixed step: start a fresh copy of the app and look at it in the browser, because the automated tests cannot see styling. If the reviewer has no browser, the orchestrator does this step before anything goes to `main`.
 

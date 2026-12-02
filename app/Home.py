@@ -11,7 +11,17 @@ for path in (str(APP_DIR), str(APP_DIR.parent / "src")):
         sys.path.insert(0, path)
 
 import cache  # noqa: E402
-from components import answer, page, selection, sidebar, table, tabs  # noqa: E402
+import labels  # noqa: E402
+from components import (  # noqa: E402
+    address,
+    answer,
+    page,
+    selection,
+    sidebar,
+    tab_comparison,
+    table,
+    tabs,
+)
 from optimizer.estimators import (  # noqa: E402
     TRADING_DAYS,
     InputError,
@@ -22,13 +32,69 @@ st.set_page_config(page_title="Portfolio Optimizer", layout="wide")
 page.apply_styles()
 
 
-def show_results(data_line_slot) -> None:
+def input_notices() -> None:
+    """What a link or the asset box held that could not be taken as given, said once. Asked
+    after the results are drawn: a chosen volatility can only be judged against its range."""
+    unusable, left_out = address.dropped(), sidebar.assets_left_out()
+    unchecked = sidebar.assets_unchecked()
+    about_link = [labels.link_dropped(unusable)] if unusable else []
+    about_link += [labels.link_assets_left_out(left_out)] if left_out else []
+    about_link += [labels.link_assets_unchecked(unchecked)] if unchecked else []
+    if about_link:
+        page.notice(labels.LINK_NOTICE_TITLE, about_link)
+    refused = sidebar.assets_refused()
+    if refused:
+        page.notice(labels.ASSETS_REFUSED_TITLE, labels.assets_refused(refused))
+    if sidebar.assets_cut():
+        page.notice(labels.ASSETS_LIMIT_TITLE, labels.assets_limit(sidebar.MAX_ASSETS))
+
+
+def no_answer_from_yahoo(data) -> bool:
+    """Whether Yahoo Finance gave nothing for the selection as a whole, by the data layer's
+    own signals: the saved data stood in for it (`source`), or there are no prices at all.
+    Then an asset without prices may be a good one that Yahoo did not answer for, so nothing
+    is treated as dropped for being unknown. A selection made only of mistyped or unsupported
+    assets looks the same and is treated the same."""
+    return data.source == "snapshot" or data.prices.empty
+
+
+def screen_link_assets() -> None:
+    """Before the controls are drawn: when this run's assets were read from the address, the
+    ones the data layer cannot use (unknown, no prices, any reason) are taken out of the
+    selection and only counted. A link's words are not the visitor's, so they are never put
+    on the page, as a tag in the asset box or in a note; the notes then come from the prices
+    of the assets kept. Assets the visitor types keep their notes by name.
+
+    When Yahoo gave no answer at all, nothing is taken out for good: the assets that cannot
+    be confirmed are held back from the page, counted and still unnamed, and the address
+    keeps the link's whole selection."""
+    if not sidebar.assets_by_link():
+        return
+    tickers, start, end, years = sidebar.chosen()
+    if not tickers or start >= end or sidebar.is_saved_example(tickers, years):
+        return
+    data = cache.prices(tuple(tickers), start, end)
+    if not data.dropped:
+        return
+    if no_answer_from_yahoo(data):
+        sidebar.hold_back(list(data.prices.columns))
+    else:
+        sidebar.leave_out(data.dropped)
+
+
+def show_results(data_line_slot) -> bool:
+    """Draws the results, or says why there are none. Returns whether the tabs were drawn."""
+    screen_link_assets()
     choice = sidebar.data_controls(cache.risk_free())
     dates_ok = choice.start < choice.end
     if choice.saved_example:
         data = cache.saved_example(choice.tickers, choice.years)
     elif choice.tickers and dates_ok:
         data = cache.prices(choice.tickers, choice.start, choice.end)
+        if not no_answer_from_yahoo(data):
+            # Yahoo answered and still dropped these: they stay in the asset box with their
+            # note, and out of the address and the links of this run.
+            sidebar.assets_dropped(data.dropped)
     else:
         data = None
     has_prices = data is not None and not data.prices.empty
@@ -45,13 +111,13 @@ def show_results(data_line_slot) -> None:
 
     if not choice.tickers:
         page.no_assets()
-        return
+        return False
     if not dates_ok:
         page.notice("Check the dates", "The start date must be before the end date.")
-        return
+        return False
     if not has_prices:
         page.nothing_usable(data.notes)
-        return
+        return False
 
     page.data_notes(data.notes)
 
@@ -61,37 +127,58 @@ def show_results(data_line_slot) -> None:
             model.cap.message,
             detail="Raise the max weight per asset to see the five portfolios.",
         )
-        return
+        return False
 
+    key = (data.prices, choice.rf, model.max_weight, model.covariance, types)
     try:
-        run, short_period, tail = cache.results(
-            data.prices, choice.rf, model.max_weight, model.covariance, types
-        )
+        run, short_period, tail = cache.results(*key)
     except InputError as error:
         page.notice("These prices cannot be used yet", str(error))
-        return
+        return False
 
+    # Every "Learn more" link carries the selection as it stands in this run, so the one value
+    # the results can still change, a chosen volatility outside its range, is settled first.
+    tab_comparison.settle_target(*key)
+    links = address.methodology_links()
     selected = selection.selected_methods()  # the ticked methods; the selector is drawn below
-    sentence = cache.answer(
-        data.prices, choice.rf, model.max_weight, model.covariance, types, tuple(selected)
-    )
+    sentence = cache.answer(*key, tuple(selected))
     answer.render(sentence, short_period)
     # The table stays above the tabs: it is what the selector filters first, and both tabs
     # are read against it.
-    table.render(run, tail, selection.render())
-    tabs.render(
-        tabs.View(data.prices, choice.rf, model.max_weight, model.covariance, types, run, selected)
-    )
+    table.render(run, tail, selection.render(links), links)
+    tabs.render(tabs.View(*key, run, selected, links))
+    return True
 
 
 # The frame is drawn before the results, so the short disclosure and the footer are on the page
 # in every state, also when the results stop on an unexpected error (Streamlit then adds its
 # own redacted error box at the end of the page). The data line is filled in above the
 # disclosure once the prices are known.
+#
+# The selection also lives in the page address (components/address.py): it is read into the
+# session before any widget is drawn, and written back after the last one.
+#
+# The footer's "methodology" link leads to the full disclosures, so it must reach them in every
+# state. The footer is first drawn with the link to the public document, in a new browser tab:
+# that is what stays when the tabs are not drawn in this run (no assets, the cap warning, wrong
+# dates, prices that cannot be used, an unexpected error), where a link to the Methodology tab
+# would reload a page without it. Once the tabs are drawn, the footer is drawn again in its
+# place with the link that opens that tab in the same browser tab, on the selection on screen.
+address.read()
 page.header()
 data_line_slot = st.container()
 page.educational_line()
 results_area = st.container()
-page.footer()
+footer_slot = st.empty()
+with footer_slot:
+    page.footer(None)
+page.landing_script()
 with results_area:
-    show_results(data_line_slot)
+    notices_slot = st.container()  # above the results, filled in after them
+    tabs_drawn = show_results(data_line_slot)
+    with notices_slot:
+        input_notices()
+address.write()
+if tabs_drawn:
+    with footer_slot:
+        page.footer(address.methodology_links().get(labels.FOOTER_SECTION))

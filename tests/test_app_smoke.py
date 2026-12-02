@@ -85,7 +85,8 @@ def latest_prices(at: AppTest) -> AppTest:
     return at.button(key="latest_button").click().run()
 
 
-SAVED = optimizer.data.load_snapshot(date(1900, 1, 1), date.today()).index[-1].date()
+# The saved prices' own last date, read from the whole file whatever today's date is.
+SAVED = optimizer.data.load_snapshot(pd.Timestamp.min, pd.Timestamp.max).index[-1].date()
 
 
 def example_prices(years: int = 5) -> pd.DataFrame:
@@ -321,15 +322,22 @@ def test_a_failed_method_shows_its_reason_and_the_others_their_numbers(monkeypat
     assert "<b>not bold</b>" not in text
 
 
-def test_a_ticker_with_html_is_escaped():
+def test_a_typed_entry_with_html_is_refused_and_never_shown():
     at = run_app()
 
     at.multiselect(key="assets").set_value(["<img src=x onerror=alert(1)>"]).run()
 
     assert not at.exception
+    # Typed entries are split on spaces, as an address's are: three entries. The middle one
+    # has the form of a ticker (like ES=F) and goes on to the data layer; the two with markup
+    # are left out and never shown, escaped or not.
+    assert at.multiselect(key="assets").value == ["SRC=X"]
+    assert "<img" not in str(NETWORK_CALLS).lower() and "alert" not in str(NETWORK_CALLS).lower()
     text = page_text(at)
-    assert "&lt;IMG SRC=X ONERROR=ALERT(1)&gt;" in text
-    assert "<IMG" not in text
+    assert "None of these tickers could be used" in text and "SRC=X removed" in text
+    assert "2 entries were left out because they do not look like ticker symbols" in text
+    for part in ["<img", "&lt;img", "onerror", "alert(1)"]:
+        assert part not in text.lower(), part
 
 
 def test_all_rejected_tickers_show_the_empty_state_and_their_notes(monkeypatch):
@@ -655,6 +663,11 @@ def test_every_class_in_the_markup_has_a_rule_and_every_rule_is_used(monkeypatch
     seen = set()
     at = run_app()  # header, data line, educational line, answer, table, notes, footer
     seen |= markup_classes(at)
+    for layer in LAYERS:  # the chart's layers: their legend marks and the target's cards
+        at.checkbox(key=f"layer-{layer}").check().run()
+    seen |= markup_classes(at)
+    at.slider(key="max_weight").set_value(10).run()  # a frontier of one point: the ring
+    seen |= markup_classes(at)
     at.slider(key="max_weight").set_value(5).run()  # alerts with a detail line, in both places
     seen |= markup_classes(at)
     at.multiselect(key="assets").set_value([]).run()  # empty state
@@ -694,6 +707,13 @@ METHOD_LINES = {
     "their volatility.",
 }
 HIGHLIGHT_NOTE = "Highlighted: the strongest value in each row among the methods shown."
+# The layer checkboxes beside the frontier chart (Comparison tab), each with an info control
+# like a method's: {layer: the control's name}. tests/test_app_tabs.py holds their wording.
+LAYERS = {
+    "cloud": "Random portfolios",
+    "line": "Capital market line",
+    "target": "Choose a volatility",
+}
 
 
 def one_sentence(text: str) -> bool:
@@ -721,9 +741,14 @@ def test_every_metric_row_has_an_info_control_with_its_definition():
         tip = re.search(
             rf'<span class="po-info__tip" role="tooltip" id="{tip_id}">(.*?)</span>', head
         )
-        assert tip and tip.group(1) == escape(definition)
+        assert tip and LEARN_MORE.sub("", tip.group(1)) == escape(definition)
         assert one_sentence(definition)
     assert "What do these numbers mean?" not in [e.label for e in at.expander]
+
+
+# The "Learn more" link a definition ends with (tests/test_app_methodology.py checks where it
+# goes); stripped here to compare the definition itself.
+LEARN_MORE = re.compile(r' <a class="po-learn" [^>]*>Learn more</a>')
 
 
 def method_info(at: AppTest, name: str) -> list[str]:
@@ -746,12 +771,18 @@ def test_every_method_has_its_own_info_control_outside_the_checkbox():
         assert info.startswith('<span class="po-info">')
         tip_id = re.search(r'aria-describedby="([^"]+)"', info).group(1)
         assert f'<span class="po-info__tip" role="tooltip" id="{tip_id}">{escape(line)}</span>' in (
-            info
+            LEARN_MORE.sub("", info)
         )
         assert one_sentence(line)
     ids = re.findall(r'id="(po-def-[^"]+)"', page_text(at))
     # Each control has two ids: its definition and its open state.
-    assert len(ids) == len(set(ids)) == 2 * (len(DEFINITIONS) + len(METHOD_LINES))
+    assert len(ids) == len(set(ids)) == 2 * (len(DEFINITIONS) + len(METHOD_LINES) + len(LAYERS))
+    # The layer checkboxes follow the same rule: a plain label, the info control beside it.
+    for layer, name in LAYERS.items():
+        box = at.checkbox(key=f"layer-{layer}")
+        assert box.label == name and not box.help
+        assert len(method_info(at, name)) == 1
+        assert method_info(at, name)[0].startswith('<span class="po-info">')
 
 
 def test_the_method_info_controls_do_not_change_the_selection():
@@ -765,28 +796,37 @@ def test_the_method_info_controls_do_not_change_the_selection():
     assert len(method_columns(at)) == 5
 
 
-def test_the_highlight_note_is_exact_and_has_no_link_without_the_methodology_tab():
+def test_the_highlight_note_is_exact_and_links_to_how_the_metrics_are_built():
     at = run_app()
 
-    assert f'<p class="po-table-note">{HIGHLIGHT_NOTE}</p>' in table_markup(at)
-    assert "Learn more" not in page_text(at)
+    assert (
+        f'<p class="po-table-note">{HIGHLIGHT_NOTE} <a class="po-learn" '
+        'href="?tab=methodology#the-metrics" target="_self">Learn more</a></p>'
+    ) in table_markup(at)
 
 
-def test_every_definition_and_the_note_link_to_methodology_once_the_tab_exists():
+def test_every_definition_and_the_note_link_to_the_methodology_tab():
     at = run_app()
-    sys.modules["labels"].METHODOLOGY_URL = "#methodology"
-
-    at.run()
 
     markup = table_markup(at)
     tips = re.findall(r'<span class="po-info__tip"[^>]*>(.*?)</span></span>', markup)
     assert len(tips) == len(DEFINITIONS)
-    assert all('<a class="po-learn" href="#methodology#' in tip for tip in tips)
+    assert all('<a class="po-learn" href="?tab=methodology#' in tip for tip in tips)
     note = re.search(r'<p class="po-table-note">(.*?)</p>', markup).group(1)
     assert note.startswith(HIGHLIGHT_NOTE) and "Learn more" in note
     names = {m.key: m.name for m in METHODS}
     for key in METHOD_LINES:
-        assert '<a class="po-learn" href="#methodology#' in method_info(at, names[key])[0]
+        assert '<a class="po-learn" href="?tab=methodology#' in method_info(at, names[key])[0]
+
+
+def test_the_links_stay_off_while_the_methodology_address_is_unset():
+    at = run_app()
+    sys.modules["labels"].METHODOLOGY_URL = None
+
+    at.run()
+
+    assert "Learn more" not in page_text(at)
+    assert f'<p class="po-table-note">{HIGHLIGHT_NOTE}</p>' in table_markup(at)
 
 
 INFO_CONTROL = re.compile(
@@ -805,13 +845,16 @@ def test_every_info_control_opens_and_closes_through_a_native_popover():
     at = run_app()
 
     controls = [m.groupdict() for m in INFO_CONTROL.finditer(page_text(at))]
-    names = {m.name for m in METHODS} | set(DEFINITIONS)
+    names = {m.name for m in METHODS} | set(DEFINITIONS) | set(LAYERS.values())
     assert sorted(unescape(c["name"]) for c in controls) == sorted(names)
     for c in controls:
         assert c["state"] == c["state_id"] != c["tip"] == c["tip_id"]
     # Every popover is targeted by exactly one button, and nothing else on the page is one.
     assert page_text(at).count("popover=") == page_text(at).count("popovertarget=") == len(names)
-    assert "<script" not in page_text(at) + "".join(e.proto.body for e in at.get("html"))
+    # No script has a part in it: the page's only one lands a link on its heading
+    # (tests/test_app_links.py holds that it is the file app/assets/anchor.js and nothing else).
+    plain = [e.proto.body for e in at.get("html") if not e.proto.unsafe_allow_javascript]
+    assert "<script" not in page_text(at) + "".join(plain)
 
 
 def test_the_bubble_shows_on_hover_or_while_its_popover_is_open_and_never_on_focus_alone():
@@ -1061,11 +1104,21 @@ def test_an_empty_selection_arriving_in_state_goes_back_to_all_five():
 # The frame of the page: the educational line and the footer in every state (A6 and the
 # owner's footer sentence).
 
+# The owner's approved disclaimer of 2 Dec: "Educational content. Not investment advice, and it
+# does not consider your particular situation. Any securities named are used only to
+# illustrate the method." The footer's opening holds each idea, the last two in his words.
+FOOTER_OPENING = (
+    "<p>For education only. This is not investment advice or a recommendation to buy or sell "
+    "any security, and it does not consider your particular situation. Any securities named "
+    "are used only to illustrate the method. The author accepts no responsibility"
+)
 FOOTER_SENTENCE = (
     "Figures ignore fees, taxes and trading costs, include only assets that still trade today "
     "(survivorship bias), and rest on simplified model assumptions described in the "
-    '<a href="https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md" '
-    'target="_blank" rel="noopener">methodology</a>.'
+    "{link}methodology</a>."
+)
+METHODOLOGY_ON_GITHUB = (
+    "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
 )
 
 
@@ -1080,11 +1133,22 @@ def check_frame(at: AppTest) -> None:
     assert educational_before(at, "po-footer")
     assert "po-footer" in at.main.markdown[-1].value
     text = footer(at)
-    assert FOOTER_SENTENCE in text
+    if len(at.tabs):
+        # The link opens the Methodology tab at Limitations in this browser tab; the selection
+        # it carries with it depends on the state (tests/test_app_links.py).
+        found = re.search(r'described in the <a href="(\?[^"]*tab=methodology#limitations)"', text)
+        assert found is not None
+        link = f'<a href="{found.group(1)}" target="_self">'
+    else:
+        # No tabs in this run, so no Methodology tab to open: the public document, which holds
+        # the full disclosures, in a new browser tab.
+        link = f'<a href="{METHODOLOGY_ON_GITHUB}" target="_blank" rel="noopener">'
+    sentence = FOOTER_SENTENCE.format(link=link)
+    assert sentence in text
+    assert text.startswith('<div class="po-footer">' + FOOTER_OPENING)
     # After the earlier disclosures, before the data source.
-    assert text.index("guarantee future results.") < text.index(FOOTER_SENTENCE)
-    assert text.index(FOOTER_SENTENCE) < text.index("Prices from Yahoo Finance")
-    assert "Learn more" not in page_text(at)
+    assert text.index("guarantee future results.") < text.index(sentence)
+    assert text.index(sentence) < text.index("Prices from Yahoo Finance")
 
 
 @pytest.mark.parametrize(
@@ -1128,16 +1192,20 @@ def test_the_frame_stays_after_an_unexpected_error(monkeypatch):
     check_frame(at)
 
 
-def test_the_footer_link_is_set_in_one_place_apart_from_the_methodology_tab():
+def test_the_footer_link_opens_the_methodology_tab_at_limitations():
     at = run_app()
     labels = sys.modules["labels"]
 
-    assert labels.METHODOLOGY_URL is None  # no "Learn more" links yet
-    assert labels.FOOTER_METHODOLOGY_HREF == (
+    assert labels.METHODOLOGY_URL == "?tab=methodology"  # the "Learn more" links' address too
+    links = sys.modules["components.address"].methodology_links({})  # the example
+    assert links[labels.FOOTER_SECTION] == "?tab=methodology#limitations"
+    assert labels.METHODOLOGY_GITHUB_URL == (
         "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
     )
     assert footer(at).count("<a ") == 2
-    assert footer(at).count('target="_blank" rel="noopener"') == 2
+    # The methodology in this browser tab; the owner's site, which leaves the app, in a new one.
+    assert footer(at).count('target="_self"') == 1
+    assert footer(at).count('target="_blank" rel="noopener"') == 1
 
 
 # Escaping of text that reaches markup.

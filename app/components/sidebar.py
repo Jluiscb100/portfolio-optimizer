@@ -19,10 +19,28 @@ from optimizer.data import DEFAULT_PRESET
 from optimizer.estimators import annualization_note
 
 PRESET_NAME = "Diversified US large caps"
-PERIODS = {"3 years": 3, "5 years": 5, "10 years": 10, "Exact dates": None}
+EXACT_DATES = "Exact dates"
+PERIODS = {"3 years": 3, "5 years": 5, "10 years": 10, EXACT_DATES: None}
+DEFAULT_PERIOD = "5 years"
 COVARIANCE = {"sample": "Sample", "ledoit_wolf": "Ledoit-Wolf (shrinkage)"}
 EARLIEST = date(1980, 1, 1)
-CAP_MIN, CAP_STEP = 5, 1  # the cap slider, in whole percent
+RF_MIN, RF_MAX, RF_STEP = 0.0, 10.0, 0.05  # the risk-free slider, in percent
+CAP_MIN, CAP_MAX, CAP_STEP = 5, 100, 1  # the cap slider, in whole percent
+# The most assets one selection can hold, typed or from the page address: the first ones are
+# kept and a notice says so. The one place this number lives.
+MAX_ASSETS = 30
+ASSETS_CUT = "assets_cut"  # session key: the assets just given were over the limit
+ASSETS_REFUSED = "assets_refused"  # session key: how many entries just given were not tickers
+ASSETS_BY_LINK = "assets_by_link"  # session key: this run's assets were read from the address
+ASSETS_LEFT_OUT = "assets_left_out"  # session key: how many of a link's assets had no prices
+ASSETS_UNUSED = "assets_unused"  # session key: assets in the box that the data layer dropped
+ASSETS_HELD_BACK = "assets_held_back"  # session key: a link's assets while Yahoo gave no answer
+ASSETS_UNCHECKED = "assets_unchecked"  # session key: how many of them are not shown
+# What a ticker may look like, typed or from the page address (`looks_like_ticker`). The length
+# leaves room for the longest symbols of the assets this app takes: crypto ones, which can
+# carry a name, a number and "-USD" (about 16 characters). A judgment, in one place.
+TICKER_MAX = 20
+TICKER_MARKS = ".-="  # between the letters and digits of real symbols: BRK.B, BTC-USD, ES=F
 
 
 def lowest_cap_on_slider(min_cap: float) -> int:
@@ -57,8 +75,173 @@ def years_back(end: date, years: int) -> date:
     return (pd.Timestamp(end) - pd.DateOffset(years=years)).date()
 
 
+def entries(given: list[str]) -> list[str]:
+    """What was given, typed or in the page address, as separate entries: split on spaces and
+    commas, each one once."""
+    return list(dict.fromkeys(" ".join(given).replace(",", " ").split()))
+
+
+def looks_like_ticker(symbol: str) -> bool:
+    """Whether an entry has the shape of a Yahoo Finance symbol: at most TICKER_MAX plain
+    (ASCII) characters; letters and digits, in groups joined by single TICKER_MARKS, so it
+    starts and ends with a letter or a digit; at least one letter; and one "^" in front at
+    most (an index, ^GSPC). AAPL, BRK-B, BRK.B, BTC-USD, 7203.T, ES=F and EURUSD=X pass.
+
+    A check of the form only: it says nothing about what the asset is or whether it exists,
+    which stay the data layer's checks. It is here because an entry that fails it is not
+    looked up and not shown: a page address is text from anyone."""
+    body = symbol.removeprefix("^")
+    groups = "".join("." if mark in TICKER_MARKS else mark for mark in body).split(".")
+    return (
+        symbol.isascii()
+        and len(symbol) <= TICKER_MAX
+        and all(group.isalnum() for group in groups)
+        and any(character.isalpha() for character in body)
+    )
+
+
+def clean_tickers(given: list[str]) -> list[str]:
+    """Tickers in the form the app holds them, typed or from the page address: the entries
+    that look like a ticker, upper case, no duplicates. Whether a ticker exists stays the
+    data layer's check."""
+    return list(dict.fromkeys(e.upper() for e in entries(given) if looks_like_ticker(e)))
+
+
+def not_tickers(given: list[str]) -> int:
+    """How many of the entries given do not look like a ticker. Only the count is kept: the
+    entries themselves are never looked up, stored or shown."""
+    return sum(not looks_like_ticker(e) for e in entries(given))
+
+
+def hold_assets(tickers: list[str], refused: int = 0) -> None:
+    """Put a selection in the asset box: the first MAX_ASSETS, remembering whether any were
+    left out, and how many entries were refused as not tickers, so the page can say so. What
+    was known about the selection before it (unused or held-back assets) goes with it."""
+    st.session_state["assets"] = tickers[:MAX_ASSETS]
+    forget_what_was_dropped()
+    st.session_state[ASSETS_CUT] = len(tickers) > MAX_ASSETS
+    st.session_state[ASSETS_REFUSED] = refused
+
+
+def take_assets(given: list[str]) -> None:
+    """What was typed in the asset box, or the text of an address, becomes the selection:
+    one path for both."""
+    hold_assets(clean_tickers(given), not_tickers(given))
+
+
+def assets_typed() -> None:
+    """The asset box changed: what was typed goes through the same steps as an address."""
+    take_assets(st.session_state["assets"])
+
+
+def assets_cut() -> bool:
+    """Whether the assets just given were over the limit; asked once, then forgotten."""
+    return st.session_state.pop(ASSETS_CUT, False)
+
+
+def assets_refused() -> int:
+    """How many entries just given were not tickers; asked once, then forgotten."""
+    return st.session_state.pop(ASSETS_REFUSED, 0)
+
+
+def assets_arrived_by_link(arrived: bool) -> None:
+    """Said by the address when it has just been read: whether it held the assets. Words in
+    a link are someone else's, so what the data layer cannot use of them is never named."""
+    st.session_state[ASSETS_BY_LINK] = arrived
+
+
+def assets_by_link() -> bool:
+    """Whether this run's assets were read from the address; asked once, then forgotten, so
+    the same assets on a later run are the visitor's own."""
+    return st.session_state.pop(ASSETS_BY_LINK, False)
+
+
+def leave_out(dropped: list[str]) -> None:
+    """Take the assets the data layer could not use out of a link's selection, before the
+    asset box is drawn, keeping only their number for the notice."""
+    st.session_state["assets"] = [t for t in st.session_state["assets"] if t not in dropped]
+    st.session_state[ASSETS_LEFT_OUT] = len(dropped)
+
+
+def assets_left_out() -> int:
+    """How many of a link's assets were left out for lack of usable prices; asked once."""
+    return st.session_state.pop(ASSETS_LEFT_OUT, 0)
+
+
+def hold_back(confirmed: list[str]) -> None:
+    """Yahoo Finance gave no answer for a link's selection as a whole, so nothing in it can be
+    told from a mistyped ticker or from a stranger's word. Before the asset box is drawn, the
+    box keeps the assets that could be confirmed (the saved data has them) and the rest are
+    held back: not shown and not dropped, so the address keeps the link's whole selection and
+    opening it again later brings it back. Only their number is kept for the notice."""
+    link = st.session_state["assets"]
+    st.session_state["assets"] = [t for t in link if t in confirmed]
+    st.session_state[ASSETS_HELD_BACK] = link
+    st.session_state[ASSETS_UNCHECKED] = len(link) - len(st.session_state["assets"])
+
+
+def assets_unchecked() -> int:
+    """How many of a link's assets are held back because Yahoo gave no answer; asked once."""
+    return st.session_state.pop(ASSETS_UNCHECKED, 0)
+
+
+def assets_held_back() -> list[str]:
+    """The link's whole selection while part of it is held back, for the address; else empty."""
+    return st.session_state.get(ASSETS_HELD_BACK, [])
+
+
+def assets_dropped(dropped: list[str]) -> None:
+    """Said by the page once Yahoo has answered for the selection: the assets in the box that
+    the data layer dropped in this run. They stay in the box, with the note that names them,
+    but are not part of the selection the address and the app's links carry."""
+    st.session_state[ASSETS_UNUSED] = list(dropped)
+
+
+def assets_used() -> list[str]:
+    """The assets in the box without the ones the data layer dropped: what the address and
+    the app's own links carry."""
+    unused = st.session_state.get(ASSETS_UNUSED, [])
+    return [t for t in st.session_state["assets"] if t not in unused]
+
+
+def forget_what_was_dropped() -> None:
+    """A new selection: what was unused or held back belonged to the one before."""
+    st.session_state.pop(ASSETS_UNUSED, None)
+    st.session_state.pop(ASSETS_HELD_BACK, None)
+
+
+def chosen() -> tuple[list[str], date, date, int | None]:
+    """The assets and the period the controls hold, readable before they are drawn: tickers,
+    start, end, and the quick period in years (None for exact dates). Every starting value is
+    put in the session here, so the widgets below open on the same ones."""
+    today = date.today()
+    tickers = st.session_state.setdefault("assets", list(DEFAULT_PRESET))
+    years = PERIODS[st.session_state.setdefault("period", DEFAULT_PERIOD)]
+    if years is None:
+        start = st.session_state.setdefault("start", default_start(today))
+        return tickers, start, st.session_state.setdefault("end", today), None
+    return tickers, years_back(today, years), today, years
+
+
+def is_saved_example(tickers: list[str], years: int | None) -> bool:
+    """The example on a quick period opens on its saved prices, with no network call."""
+    example = sorted(tickers) == sorted(DEFAULT_PRESET)
+    return example and years is not None and not st.session_state.get("latest")
+
+
 def back_to_example() -> None:
     st.session_state["assets"] = list(DEFAULT_PRESET)
+    forget_what_was_dropped()
+
+
+def default_start(today: date) -> date:
+    """Where the "From" date box starts: the default quick period back from today."""
+    return years_back(today, PERIODS[DEFAULT_PERIOD])
+
+
+def default_rf(risk_free) -> float:
+    """Where the risk-free slider starts, in percent: the saved rate (a RiskFreeRate)."""
+    return round(risk_free.rate * 100, 2)
 
 
 def use_latest() -> None:
@@ -67,7 +250,12 @@ def use_latest() -> None:
 
 
 def data_controls(risk_free) -> DataChoice:
-    """Assets, period and risk-free rate. risk_free is a RiskFreeRate."""
+    """Assets, period and risk-free rate. risk_free is a RiskFreeRate.
+
+    Every starting value is put in the session before its widget is drawn, never passed to
+    the widget, so a selection read from the page address (components/address.py) is set the
+    same way.
+    """
     today = date.today()
     with st.sidebar:
         st.header("Your portfolio")
@@ -77,6 +265,7 @@ def data_controls(risk_free) -> DataChoice:
             "Assets",
             options=list(dict.fromkeys(DEFAULT_PRESET + st.session_state["assets"])),
             key="assets",
+            on_change=assets_typed,
             accept_new_options=True,
             placeholder="Type a ticker, then press Enter",
             help=(
@@ -94,10 +283,10 @@ def data_controls(risk_free) -> DataChoice:
                 on_click=back_to_example,
             )
 
+        st.session_state.setdefault("period", DEFAULT_PERIOD)
         period = st.segmented_control(
             "Period",
             options=list(PERIODS),
-            default="5 years",
             required=True,
             key="period",
             help=(
@@ -108,10 +297,11 @@ def data_controls(risk_free) -> DataChoice:
         )
         years = PERIODS[period]
         if years is None:
+            st.session_state.setdefault("start", default_start(today))
+            st.session_state.setdefault("end", today)
             left, right = st.columns(2)
             start = left.date_input(
                 "From",
-                value=years_back(today, 5),
                 min_value=EARLIEST,
                 max_value=today,
                 key="start",
@@ -119,7 +309,6 @@ def data_controls(risk_free) -> DataChoice:
             )
             end = right.date_input(
                 "To",
-                value=today,
                 min_value=EARLIEST,
                 max_value=today,
                 key="end",
@@ -130,7 +319,7 @@ def data_controls(risk_free) -> DataChoice:
             start = years_back(today, years)
 
         # The example opens on its saved prices, so the first view never waits on the network.
-        saved_example = is_example and years is not None and not st.session_state.get("latest")
+        saved_example = is_saved_example(tickers, years)
         if saved_example:
             st.button(
                 "Use the latest prices",
@@ -143,12 +332,12 @@ def data_controls(risk_free) -> DataChoice:
                 ),
             )
 
+        st.session_state.setdefault("rf", default_rf(risk_free))
         rf_percent = st.slider(
             "Risk-free rate",
-            min_value=0.0,
-            max_value=10.0,
-            value=round(risk_free.rate * 100, 2),
-            step=0.05,
+            min_value=RF_MIN,
+            max_value=RF_MAX,
+            step=RF_STEP,
             format="%.2f%%",
             key="rf",
             help=(
@@ -184,7 +373,7 @@ def model_controls(n_assets: int | None, periods_per_year: int) -> ModelChoice:
         cap_percent = st.slider(
             "Max weight per asset",
             min_value=CAP_MIN,
-            max_value=100,
+            max_value=CAP_MAX,
             step=CAP_STEP,
             format="%d%%",
             key="max_weight",
