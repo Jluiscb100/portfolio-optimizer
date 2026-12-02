@@ -131,7 +131,8 @@ def _no_prices(ticker: str, looked_up: tuple[str, ...]) -> Note:
 
 
 def _missing(prices: pd.Series, dates: pd.Index) -> float:
-    return prices.loc[dates].isna().mean()
+    """Share of `dates` without a price; nothing to measure against counts as none missing."""
+    return prices.loc[dates].isna().mean() if len(dates) else 0.0
 
 
 def clean(

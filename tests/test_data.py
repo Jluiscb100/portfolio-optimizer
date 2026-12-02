@@ -344,7 +344,16 @@ def test_n6_snapshot_path_orders_dropped_and_notes(monkeypatch):
     ]
 
 
-def test_r3_kept_tickers_with_no_common_date_give_the_empty_result(monkeypatch):
+def test_two_voters_with_no_date_to_measure_one_against_keep_the_one_with_prices():
+    idx = pd.date_range("2020-01-01", periods=28)  # four full weeks
+    raw = pd.DataFrame({"A": 100.0, "B": 100.0}, index=idx)
+    raw.loc[idx.day_of_week >= 5, "A"] = np.nan  # A has weekday prices only
+    raw.loc[idx.day_of_week < 5, "B"] = np.nan  # B has weekend prices only
+    prices, dropped, _ = clean(raw, ["A", "B"], date(2020, 1, 1))
+    assert dropped == ["B"] and list(prices.columns) == ["A"] and len(prices) == 20
+
+
+def test_r3_two_voters_that_each_miss_half_the_others_dates_are_both_removed(monkeypatch):
     idx = pd.bdate_range("2020-01-01", periods=40)
     raw = pd.DataFrame(100.0, index=idx, columns=["A", "B"])
     raw.iloc[::2, 0] = np.nan
