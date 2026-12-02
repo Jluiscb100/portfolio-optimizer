@@ -7,16 +7,16 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-02, after merge C went to `main` and its deployed check passed, and after the two-voter fix was reviewed on its own branch.
+Updated 2026-12-02: merge C and the two-voter fix are on `main` (`c631465`, full suite 1604 passed on the merge, pushed). A fresh orchestrator session starts merge D here.
 
 **State.**
 - `main` (`7d088fa`) holds everything up to merge C (Data tab), deployed and checked on the Cloud (Decisions log, 2 Dec).
-- `wip/two-voters` (`72ae577` plus the status commit, pushed) holds the two-voter fix in `src/optimizer/data.py`, reviewed (`docs/reviews/two-voters-change-review.md`, PASS), its lows fixed, full suite 1604 passed, ruff clean. It waits for the owner's go to `main`.
+- The two-voter fix in `src/optimizer/data.py` (reviewed, `docs/reviews/two-voters-change-review.md`, PASS) is merged into `main` as `c631465`. Work branches `wip/merge-c` and `wip/two-voters` are merged and kept.
 
-**Whose turn.** The owner's: go for the two-voter fix to `main`, and the one-asset decision below. Then the orchestrator merges it (no reboot needed beyond the usual one after a merge to `main`) and, in a fresh session, starts merge D.
+**Whose turn.** The owner reboots the app after `c631465`. Then the orchestrator, in a fresh session: a quick deployed look (AAPL + 900901.SS gives the note and AAPL at 100%) and merge D on a new branch `wip/merge-d`.
 
 **Next steps, in order.**
-1. On the owner's go: merge `wip/two-voters` into `main` (lint and full suite on the merge), push, owner reboots.
+1. Done: the two-voter fix on `main`; the owner reboots.
 2. Merge D on a new branch `wip/merge-d`: Inputs and Returns (drawdown labels per the Decisions log); the one-day move note (INFO, +100% or more or -50% or less on the cleaned prices, one note per asset with its largest move, the owner's wording as a model, one methodology sentence; data-engineer, after the two-voter fix is on `main`); C1 (scroll the selected tab into view at phone width); C2 (the Ledoit-Wolf sentence names Inputs and the coefficient of variation); with a single asset the cap does not apply and the frontier text reads "With one asset there is only one portfolio, so the chart has a single point." (owner, 2 Dec); the layers stay as they are (he looks again in merge E). Measure "Learn more" on the Cloud again after it (owner: at every merge).
 3. Merge E, Part 8: README short but complete (what the app is, screenshots, methodology link, limits), final deploy, hand-checks.
 
