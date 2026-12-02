@@ -86,3 +86,19 @@ def test_the_sidebar_copy_shows_on_phones_only():
     assert "display: none" in css[hidden : css.index("}", hidden)]
     phone = css.index("@media (max-width: 640px)", hidden)
     assert ".st-key-po-phone-notes" in css[phone : css.index("@supports", phone)]
+
+
+WRAPPER = '[data-testid="stLayoutWrapper"]:has(> .st-key-po-phone-notes)'
+
+
+def test_on_desktop_the_hidden_copy_leaves_no_gap_under_the_box():
+    # Streamlit wraps the keyed container in a layout wrapper, a flex item of the sidebar's
+    # column: hidden inside, it still took the column's 16px gap (merge B review, M2). The
+    # wrapper is hidden above 640 px and shown again below.
+    css = STYLE_FILE.read_text(encoding="utf-8")
+    phone = css.index("@media (max-width: 640px) {")
+    rule = css.index(WRAPPER + " {")
+    assert rule < phone and "display: none" in css[rule : css.index("}", rule)]
+    again = css.index(WRAPPER + " {", phone)
+    assert again < css.index("@supports", phone)
+    assert "display: flex" in css[again : css.index("}", again)]

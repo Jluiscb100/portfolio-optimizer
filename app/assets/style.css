@@ -195,6 +195,12 @@
   display: none;
 }
 
+/* Its layout wrapper too: a flex item of the sidebar's column, it would keep the column's
+   16px gap under the box with nothing in it. */
+[data-testid="stLayoutWrapper"]:has(> .st-key-po-phone-notes) {
+  display: none;
+}
+
 /* The one-sentence answer: the most important line on the page, in the text face; justified
    like body text where its line is long enough. The card carries the sentence's font size, so
    its container query measures in it. */
@@ -1121,8 +1127,20 @@
 /* Phone width (about 390px; Streamlit collapses the sidebar). The table scrolls inside its
    own frame (see .po-table-wrap). */
 @media (max-width: 640px) {
+  [data-testid="stLayoutWrapper"]:has(> .st-key-po-phone-notes) {
+    display: flex;
+  }
+
   .st-key-po-phone-notes {
     display: block;
+  }
+
+  /* The heatmap's figures: at this width a cell is about 20px wide with 10 assets, too small
+     for "0.53", so they are left out and a tap on a cell says it (merge B review, R1). Plotly
+     draws each figure in a g.heatmap-label and redraws them on every relayout; this rule
+     holds through each redraw. */
+  .st-key-po-chart-correlation g.heatmap-label {
+    display: none;
   }
 
   .st-key-po-phone-notes .po-notice {
@@ -1182,7 +1200,8 @@
   margin: 1.1rem 0 0.35rem;
 }
 
-.stMainBlockContainer .po-risk-head h3 {
+/* The title is not an h3 (see components/tab_risk.py `heading`): no id, no anchor link. */
+.stMainBlockContainer .po-risk-head .po-risk-title {
   font-family: "Space Grotesk", Inter, sans-serif;
   font-size: 1.15rem;
   font-weight: 600;
@@ -1190,10 +1209,6 @@
   margin: 0;
   padding: 0;
   line-height: 1.3;
-}
-
-.po-risk-head [data-testid="stHeaderActionElements"] {
-  display: none;
 }
 
 .po-risk-head .po-info {

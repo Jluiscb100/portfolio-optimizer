@@ -231,7 +231,7 @@ The code measures it with variance, because variance adds up neatly across asset
 
 $$RC_i = \frac{w_i (\Sigma w)_i}{w^\top \Sigma w}, \qquad \sum_i RC_i = 1$$
 
-This is the same quantity that risk parity equalizes (see Risk parity: formula). Shares of volatility instead of variance would not add up in this way.
+This is the same quantity that risk parity equalizes (see Risk parity: formula). Measured as shares of volatility instead, each asset's share is exactly the same number. What does not add up is each asset's own weighted volatility, because the portfolio's volatility is lower than the sum of those figures unless all assets move perfectly together.
 
 ### Correlation
 

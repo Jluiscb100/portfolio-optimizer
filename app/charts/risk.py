@@ -3,7 +3,7 @@ heatmap.
 
 Every number comes from the package (`PortfolioResult.risk_contribution`, `metrics.correlation`)
 and is printed with the table's formatters. Nothing is computed here beyond where the axes
-start and end.
+start and end, and whether a heatmap cell's figure is written in ink or white.
 
 Risk contribution is a dot plot, one row per asset and one dot per method in its color, on a
 single axis with a line at zero. It reads the same at 2 assets and at 30, with 1 method or 5:
@@ -101,9 +101,12 @@ def contribution(assets: list[str], results: list, names: dict[str, str]) -> go.
                     [percent(share), percent(weight)]
                     for share, weight in zip(shares[result.key], weights, strict=True)
                 ],
-                hovertemplate=GAP.join(
+                # The method's name on its own line, its two figures under it: the box stays
+                # narrow enough for a phone (merge B review, R2).
+                hovertemplate=escape(names[result.key])
+                + "<br>"
+                + GAP.join(
                     [
-                        escape(names[result.key]),
                         hover_row(CONTRIBUTION_HOVER_RISK, "%{customdata[0]}"),
                         hover_row(CONTRIBUTION_HOVER_WEIGHT, "%{customdata[1]}"),
                     ]
@@ -136,6 +139,7 @@ def contribution(assets: list[str], results: list, names: dict[str, str]) -> go.
             gridcolor=LINE_LIGHT,
             tickfont=dict(color=INK),
             fixedrange=True,
+            spikecolor=SECONDARY,  # the hovered row's guide; Plotly's own grey otherwise
         ),
     )
     return fig
@@ -145,9 +149,33 @@ def contribution(assets: list[str], results: list, names: dict[str, str]) -> go.
 CORRELATION_SCALE = [[0.0, BLUE], [0.5, SURFACE], [1.0, VIOLET]]
 CORRELATION_DECIMALS = 2
 TEXT_UP_TO = 12  # assets; with more, the cells are too small for a figure and hover says it
+# At phone width the cells are too small for a figure whatever the count: the stylesheet hides
+# the figures there (.st-key-po-chart-correlation g.heatmap-label) and hover says them.
 CELL_HEIGHT = 22
 MIN_HEIGHT = 340
 MAX_HEIGHT = 700
+
+
+def rgb(color: str) -> np.ndarray:
+    return np.array([int(color[i : i + 2], 16) for i in (1, 3, 5)], dtype=float)
+
+
+def luminance(channels: np.ndarray) -> float:
+    """WCAG relative luminance of an RGB color with channels from 0 to 255."""
+    c = channels / 255
+    c = np.where(c <= 0.03928, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return float(c @ [0.2126, 0.7152, 0.0722])
+
+
+def figure_color(value: float) -> str:
+    """Ink or white for a cell's figure, whichever contrasts more with the cell's color on
+    CORRELATION_SCALE (Plotly would pick its own grey for light cells)."""
+    v = min(max(value, -1.0), 1.0)
+    end = rgb(BLUE) if v < 0 else rgb(VIOLET)
+    cell = luminance(rgb(SURFACE) + abs(v) * (end - rgb(SURFACE)))
+    on_ink = (cell + 0.05) / (luminance(rgb(INK)) + 0.05)
+    on_white = (luminance(rgb(SURFACE)) + 0.05) / (cell + 0.05)
+    return INK if on_ink >= on_white else SURFACE
 
 
 def correlation(corr: pd.DataFrame) -> go.Figure:
@@ -172,9 +200,17 @@ def correlation(corr: pd.DataFrame) -> go.Figure:
             meta={"kind": "correlation"},
             xgap=2,
             ygap=2,
-            text=shown if few else None,
+            text=[
+                [
+                    f'<span style="color:{figure_color(v)}">{t}</span>'
+                    for v, t in zip(row, row_shown, strict=True)
+                ]
+                for row, row_shown in zip(corr.to_numpy(), shown, strict=True)
+            ]
+            if few
+            else None,
             texttemplate="%{text}" if few else None,
-            textfont=dict(size=12),
+            textfont=dict(size=12, color=INK),
             customdata=pairs,
             hovertemplate=(
                 hover_title(CORRELATION_PAIR.format(a="%{customdata[0]}", b="%{customdata[1]}"))

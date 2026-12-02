@@ -169,7 +169,7 @@ def test_each_concentration_row_and_block_has_a_definition_and_its_methodology_l
         "concentration"
     )
     for title in [labels.CONCENTRATION_TITLE, labels.CONTRIBUTION_TITLE, labels.CORRELATION_TITLE]:
-        assert f"<h3>{title}</h3>" in markup
+        assert f'<div class="po-risk-title" role="heading" aria-level="3">{title}</div>' in markup
     # The comparison table keeps its rows: top 3 is shown in the Risk tab only.
     assert "top3_weight" not in labels.TABLE_ROWS
 
@@ -217,6 +217,25 @@ def test_only_a_failed_method_selected_still_draws_the_tab(monkeypatch):
     assert all(cells == [NO_RESULT[0]] for cells in rows.values())
     assert chart(at, "risk") is None and risk_legend(at) == []
     assert chart(at, "correlation") is not None  # the assets' correlation needs no method
+    # The risk card says why it has no dots, as the comparison table does (review B2): no
+    # intro about dots, one line, and the method's own reason as the table's note gives it.
+    labels = sys.modules["labels"]
+    markup = unescape(risk_markup(at))
+    assert labels.CONTRIBUTION_INTRO not in markup
+    assert markup.count(labels.CONTRIBUTION_NONE) == 1
+    failure = re.findall(
+        r'<p class="po-method-note po-method--(\w+) po-method-note--failure">', markup
+    )
+    assert failure == ["max_sharpe"] and "Test reason." in markup
+
+
+def test_a_failed_method_beside_a_drawn_one_keeps_the_intro_and_no_empty_line(monkeypatch):
+    fail_max_sharpe(monkeypatch)
+    at = run_app()
+
+    labels = sys.modules["labels"]
+    markup = unescape(risk_markup(at))
+    assert labels.CONTRIBUTION_INTRO in markup and labels.CONTRIBUTION_NONE not in markup
 
 
 # Risk contribution.
@@ -361,7 +380,48 @@ def test_thirty_assets_stay_readable():
     assert dot_plot.layout.height == risk.FRAME_HEIGHT + risk.ROW_HEIGHT * 30
 
     few = risk.correlation(correlation(inputs.cov.iloc[:4, :4]))
-    assert few.data[0].text[0][0] == "1.00"  # a figure in every cell of a small matrix
+    assert re.sub(r"<[^>]+>", "", few.data[0].text[0][0]) == "1.00"  # a figure in each cell
+
+
+def test_the_heatmap_figures_are_ink_or_white_whichever_reads_better_on_the_cell():
+    run_app()
+    risk = sys.modules["charts.risk"]
+    values = [-1.0, -0.5, -0.1, 0.0, 0.3, 0.6, 0.8, 1.0]
+    assets = [f"A{i}" for i in range(len(values))]
+    corr = pd.DataFrame(np.eye(len(values)), index=assets, columns=assets)
+    corr.iloc[0] = values
+    heat = risk.correlation(corr).data[0]
+
+    assert heat.textfont.color == "#1A1A24"  # never Plotly's own grey
+    colors = [re.match(r'<span style="color:(#[0-9A-F]{6})">', t).group(1) for t in heat.text[0]]
+    assert set(colors) <= {"#1A1A24", "#FFFFFF"}
+    # Near white cells in ink; full violet in white; full blue (light enough) in ink.
+    assert colors[2:6] == ["#1A1A24"] * 4
+    assert colors[-1] == "#FFFFFF" and colors[0] == "#1A1A24"
+    # Whichever is chosen reads at 4.5:1 or more on its cell, at these values.
+    for value, color in zip(values, colors, strict=True):
+        end = risk.rgb("#3A8DF2" if value < 0 else "#820AD1")
+        cell = risk.luminance(risk.rgb("#FFFFFF") + abs(value) * (end - risk.rgb("#FFFFFF")))
+        text = risk.luminance(risk.rgb(color))
+        assert (max(cell, text) + 0.05) / (min(cell, text) + 0.05) >= 4.5, value
+
+
+def test_the_heatmap_figures_are_left_out_at_phone_width():
+    css = STYLE_FILE.read_text(encoding="utf-8")
+    phone = css[css.index("@media (max-width: 640px) {") :]
+    assert re.search(r"\.st-key-po-chart-correlation g\.heatmap-label \{\s*display: none;", phone)
+    assert ".heatmap-label" not in css[: css.index("@media (max-width: 640px) {")]
+
+
+def test_the_hover_box_is_narrow_and_its_guide_is_from_the_palette():
+    at = run_app()
+    figure = chart(at, "risk")
+
+    for trace in dots(figure).values():
+        name, figures = trace["hovertemplate"].removesuffix("<extra></extra>").split("<br>")
+        assert name == NAMES[trace["meta"]["key"]]  # the name alone on the first line
+        assert "Risk" in figures and "Weight" in figures
+    assert figure["layout"]["yaxis"]["spikecolor"] == "#6B6878"
 
 
 def test_asset_names_are_escaped_in_the_risk_tab():

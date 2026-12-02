@@ -288,6 +288,9 @@ CONTRIBUTION_INTRO = (
     "shares add up to 100%. Hover over or tap a row to compare an asset's share of the risk "
     "with its share of the money."
 )
+# Instead of the intro when no ticked method has a result: the card has no dots, and the
+# methods' own reasons follow, as under the comparison table.
+CONTRIBUTION_NONE = "No method you ticked has a result here."
 CONTRIBUTION_AXIS = "Share of risk"
 CONTRIBUTION_HOVER_RISK = "Risk"  # in the hover box, before the share of risk
 CONTRIBUTION_HOVER_WEIGHT = "Weight"  # and before the weight

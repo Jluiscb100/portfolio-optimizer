@@ -15,7 +15,7 @@ import streamlit as st
 import cache
 from charts import risk as risk_chart
 from components import page
-from components.table import head_row, no_value
+from components.table import head_row, method_note, no_value
 from labels import (
     CONCENTRATION_HELP,
     CONCENTRATION_REGION,
@@ -25,6 +25,7 @@ from labels import (
     CONTRIBUTION_HEDGE,
     CONTRIBUTION_HELP,
     CONTRIBUTION_INTRO,
+    CONTRIBUTION_NONE,
     CONTRIBUTION_REGION,
     CONTRIBUTION_TABLE,
     CONTRIBUTION_TITLE,
@@ -45,11 +46,18 @@ from optimizer.metrics import correlation
 
 
 def heading(title: str, definition: str, block: str, links: dict[str, str]) -> str:
-    """A block's heading with its info control: the one-line definition and "Learn more"."""
+    """A block's heading with its info control: the one-line definition and "Learn more".
+
+    Not an h3: Streamlit gives every markdown heading an id from its text, and these titles
+    are also Methodology headings, so a link to that section would find this one first, in its
+    hidden tab. A heading role keeps it a heading for assistive technology, with no id."""
     info = page.info_control(
         title, definition, f"po-def-risk-{block}", links.get(RISK_SECTIONS[block])
     )
-    return f'<div class="po-risk-head"><h3>{escape(title)}</h3>{info}</div>'
+    return (
+        f'<div class="po-risk-head"><div class="po-risk-title" role="heading" aria-level="3">'
+        f"{escape(title)}</div>{info}</div>"
+    )
 
 
 def concentration_table(methods, by_key: dict, links: dict[str, str]) -> str:
@@ -131,11 +139,18 @@ def render(view) -> None:
     )
 
     with st.container(key="po-chart-risk"):
-        page.html(
-            heading(CONTRIBUTION_TITLE, CONTRIBUTION_HELP, "contribution", view.links)
-            + f'<p class="po-risk-intro">{escape(CONTRIBUTION_INTRO)}</p>'
-        )
-        if drawn:
+        top = heading(CONTRIBUTION_TITLE, CONTRIBUTION_HELP, "contribution", view.links)
+        if not drawn:  # every ticked method failed: say so, with each one's reason (review B2)
+            reasons = "".join(
+                method_note(m, view.run.failures[m.key], failed=True) for m in methods
+            )
+            page.html(
+                top
+                + f'<p class="po-risk-intro">{escape(CONTRIBUTION_NONE)}</p>'
+                + f'<div class="po-method-notes">{reasons}</div>'
+            )
+        else:
+            page.html(top + f'<p class="po-risk-intro">{escape(CONTRIBUTION_INTRO)}</p>')
             names = {m.key: m.name for m in methods}
             page.legend([(r.key, names[r.key]) for r in drawn])
             page.chart(risk_chart.contribution(assets, drawn, names), "risk", CONTRIBUTION_ALT)

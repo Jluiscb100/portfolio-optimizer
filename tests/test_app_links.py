@@ -279,6 +279,39 @@ def test_a_session_opened_on_a_link_shows_the_same_selection_with_methodology_op
     assert check_links(landed) == mine | {"tab": "methodology"}
 
 
+# Every heading Streamlit draws from markdown gets an id: its `data-anchor`, or else one made
+# from its text (also with anchor=False, which only hides the link icon). A heading elsewhere
+# with the id of a Methodology heading comes first in the page, so a link to that section lands
+# on it, hidden in its own tab, and not on the Methodology heading (merge B review, B1).
+HEADING_TAG = re.compile(r"<h([1-6])\b([^>]*)>(.*?)</h\1>", re.S)
+HEADING_LINE = re.compile(r"^#{1,6} +(.+)$", re.M)
+
+
+def heading_ids(markup: str) -> list[str]:
+    """The id Streamlit gives each heading in this markdown."""
+    slug = sys.modules["labels"].methodology_anchor
+    ids = [slug(text) for text in HEADING_LINE.findall(markup)]
+    for _, attrs, inner in HEADING_TAG.findall(markup):
+        given = re.search(r'data-anchor="([^"]+)"', attrs)
+        ids.append(given.group(1) if given else slug(unescape(re.sub(r"<[^>]+>", "", inner))))
+    return ids
+
+
+def test_no_heading_outside_the_methodology_tab_takes_the_id_of_a_methodology_heading():
+    at = run_app()
+    tabs = {t.label: t for t in at.tabs}
+
+    ours = [i for m in tabs["Methodology"].markdown for i in heading_ids(m.value)]
+    assert "concentration" in ours and len(ours) == len(set(ours))
+    everywhere = [i for m in at.main.markdown for i in heading_ids(m.value)]
+    assert [i for i in ours if everywhere.count(i) != 1] == []
+    # The other tabs draw no heading at all, so none can ever take one of these ids.
+    for label in ["Comparison", "Weights", "Risk"]:
+        tab = tabs[label]
+        assert [i for m in tab.markdown for i in heading_ids(m.value)] == [], label
+        assert not (tab.title or tab.header or tab.subheader), label
+
+
 def test_use_the_latest_prices_is_the_one_thing_a_link_does_not_carry():
     at = run_app()
     at.button(key="latest_button").click().run()
