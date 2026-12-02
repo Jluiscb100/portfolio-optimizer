@@ -329,8 +329,10 @@ def test_a_ticker_with_html_is_escaped():
 
     assert not at.exception
     text = page_text(at)
-    assert "&lt;IMG SRC=X ONERROR=ALERT(1)&gt;" in text
-    assert "<IMG" not in text
+    # Typed tickers are split on spaces, as an address's are: three tickers, each escaped.
+    assert at.multiselect(key="assets").value == ["<IMG", "SRC=X", "ONERROR=ALERT(1)>"]
+    assert "&lt;IMG " in text and "ONERROR=ALERT(1)&gt; " in text
+    assert "<IMG" not in text and "ALERT(1)>" not in text
 
 
 def test_all_rejected_tickers_show_the_empty_state_and_their_notes(monkeypatch):

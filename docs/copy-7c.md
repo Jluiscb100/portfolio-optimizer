@@ -64,3 +64,22 @@ The tab's body is `docs/methodology.md`; only the tab's own words are listed her
 | Formula | Label of the collapsed block under each method |
 | The methodology could not be loaded just now. | In the tab when the document cannot be read |
 | This part of the methodology could not be found just now. | Under a method's heading when its section is missing from the document |
+
+## Page address
+
+The selection is kept in the page address, so it can be shared by link. A value in a link that cannot be used falls back to the default, with one notice above the results that names the controls and never repeats the value. `{names}` is filled in from the control names below (for example "the period and the risk-free rate") and `{limit}` with the most assets the app takes (30). Each notice is shown once: it is gone at the visitor's next action.
+
+| Text | Where it appears |
+|---|---|
+| A note on this link | Title of the notice when a link holds a value that cannot be used |
+| The link's value for {names} could not be used, so the default is shown. | Body of that notice for one value |
+| The link's values for {names} could not be used, so the defaults are shown. | Body of that notice for two or more values |
+| the period | In `{names}`: an unknown period |
+| the start date | In `{names}`: a "from" that is not a date, is outside the date box's limits, or is not before the end date |
+| the end date | In `{names}`: the same for "to" |
+| the risk-free rate | In `{names}`: a rate that is not a number, is outside the slider, or is between two of its steps |
+| the max weight per asset | In `{names}`: a cap that is not a whole percent inside the slider |
+| the methods to compare | In `{names}`: an unknown method, or none |
+| the covariance estimator | In `{names}`: an unknown estimator |
+| Too many assets | Title of the notice when more assets are given than the limit, typed or in a link |
+| This app compares up to {limit} assets at a time, so only the first {limit} are used. | Body of that notice |

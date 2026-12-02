@@ -377,6 +377,41 @@ def frontier_alt(cloud: bool, line: bool, target: bool) -> str:
     return " ".join([FRONTIER_ALT, *(text for shown, text in extra if shown)])
 
 
+# The page address (components/address.py) and the asset limit. A link is untrusted text, so a
+# notice names the control a value was for and never repeats the value. One sentence for all
+# the values a link got wrong, shown once, on the page the link opened.
+LINK_NOTICE_TITLE = "A note on this link"
+LINK_ONE_DROPPED = "The link's value for {names} could not be used, so the default is shown."
+LINK_SEVERAL_DROPPED = "The link's values for {names} could not be used, so the defaults are shown."
+# How the sentence names each control, by its parameter in the address.
+LINK_CONTROLS = {
+    "period": "the period",
+    "from": "the start date",
+    "to": "the end date",
+    "rf": "the risk-free rate",
+    "cap": "the max weight per asset",
+    "methods": "the methods to compare",
+    "cov": "the covariance estimator",
+}
+
+
+def link_dropped(params: list[str]) -> str:
+    controls = [LINK_CONTROLS[param] for param in params]
+    template = LINK_ONE_DROPPED if len(controls) == 1 else LINK_SEVERAL_DROPPED
+    return template.format(names=name_list(controls))
+
+
+# More assets than the limit, typed or in a link; `assets_limit` fills in the number.
+ASSETS_LIMIT_TITLE = "Too many assets"
+ASSETS_LIMIT = (
+    "This app compares up to {limit} assets at a time, so only the first {limit} are used."
+)
+
+
+def assets_limit(limit: int) -> str:
+    return ASSETS_LIMIT.format(limit=limit)
+
+
 # Methodology tab, Part 7c (components/tab_methodology.py). Its text is docs/methodology.md, read
 # when the tab is drawn; only the tab's own words are here, and the headings it looks up.
 METHODOLOGY_FORMULA = "Formula"  # the collapsed block under each method

@@ -1,6 +1,7 @@
 """Which methods the page shows: one piece of state for the table now and the charts later.
 
-The selection lives in a plain session key, SELECTION_KEY, that only this module writes.
+The selection lives in a plain session key, SELECTION_KEY, that only this module writes
+(`choose()` is how the page address sets it, components/address.py).
 Streamlit forgets a keyed widget's value after any run that does not draw it (the cap warning,
 wrong dates, an empty selection...), so the checkboxes are not the store: each run they are set
 from SELECTION_KEY before they are drawn, and a tick or untick writes back to it in the
@@ -38,6 +39,13 @@ def selected_methods() -> list[str]:
     if not chosen:
         chosen = st.session_state[SELECTION_KEY] = [m.key for m in METHODS]
     return [m.key for m in METHODS if m.key in chosen]
+
+
+def choose(method_keys: list[str] | None) -> None:
+    """Set the selection from outside the checkboxes; None means all five."""
+    st.session_state[SELECTION_KEY] = [
+        m.key for m in METHODS if method_keys is None or m.key in method_keys
+    ]
 
 
 def toggled(method_key: str) -> None:

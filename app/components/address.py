@@ -1,0 +1,259 @@
+"""The page address: the visitor's selection as query parameters, so a selection can be shared
+by link and survives a reload.
+
+The app owns the address (Streamlit's own binding of widgets to it is not used: it takes an
+invalid value in silence and a number off the slider's steps as it comes). Each run of Home.py:
+
+1. `read()`, before any widget: when the address is not the one this session last wrote (a
+   first load with parameters, Back or Forward), every value is parsed and checked and the
+   controls' session keys are set from it. An absent parameter means the default; so does one
+   that cannot be used, and its name is kept for a notice (`dropped()`).
+2. The widgets are drawn as always, from those keys.
+3. `write()`, after the widgets: the query for the selection now on screen is written once, if
+   it differs, keeping every parameter this app does not own.
+
+PARAMS is the one table. A parameter is its name, how its text is parsed, how its value is
+written, and how it is read from and put into the session; adding one is adding a row. A value
+at its default is left out, so the ready-made example has a clean address. The address only
+selects inputs: every number on screen is still computed by the package from them.
+
+An address is untrusted text. A parser returns a value its control could have produced or
+raises ValueError; a number must be on its slider's own steps, so the cached results are keyed
+exactly as when the slider gave it. No raw value is ever shown, and the tickers go on to the
+data layer's checks like typed ones.
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+import streamlit as st
+
+import cache
+from components import selection, sidebar
+from optimizer.data import DEFAULT_PRESET
+from optimizer.methods import METHODS
+
+WRITTEN = "po-address"  # session key: this app's parameters as the session last wrote them
+DROPPED = "po-address-dropped"  # session key: names of the parameters a read could not use
+
+
+@dataclass(frozen=True)
+class Param:
+    name: str  # as written in the address
+    parse: Callable[[str], object]  # the value for a text, or ValueError
+    show: Callable[[object], str]  # the text for a value
+    get: Callable[[], object]  # the value on screen now, or None when the address leaves it out
+    put: Callable[[object], None]  # set the control; None means its default
+
+
+# Parsers. Each takes the raw text and gives back a value the control could have produced.
+
+
+def on_grid(raw: str, low: float, high: float, step: float) -> Decimal:
+    """A number a slider with these limits and step can give, written in plain digits with at
+    most one point: no sign, no exponent, no spaces, and nothing rounded on the way in."""
+    if not (raw.isascii() and raw.replace(".", "", 1).isdigit()):
+        raise ValueError
+    value, low, high, step = (Decimal(str(n)) for n in (raw, low, high, step))
+    if not low <= value <= high or (value - low) % step:
+        raise ValueError
+    return value
+
+
+def parse_rf(raw: str) -> float:
+    return float(on_grid(raw, sidebar.RF_MIN, sidebar.RF_MAX, sidebar.RF_STEP))
+
+
+def parse_cap(raw: str) -> int:
+    return int(on_grid(raw, sidebar.CAP_MIN, sidebar.CAP_MAX, sidebar.CAP_STEP))
+
+
+PERIOD_CODES = {
+    label: f"{years}y" if years else "dates" for label, years in sidebar.PERIODS.items()
+}
+
+
+def parse_period(raw: str) -> str:
+    """The period's label on screen for its code in the address ("3y", "dates")."""
+    periods = [label for label, code in PERIOD_CODES.items() if code == raw]
+    if not periods:
+        raise ValueError
+    return periods[0]
+
+
+def parse_date(raw: str) -> date:
+    day = date.fromisoformat(raw)  # ValueError for anything that is not a date
+    if not sidebar.EARLIEST <= day <= date.today():  # the date boxes' own limits
+        raise ValueError
+    return day
+
+
+def parse_methods(raw: str) -> list[str]:
+    """The ticked methods, in the order of METHODS: every key known, and at least one."""
+    known = [m.key for m in METHODS]
+    asked = set(raw.replace(",", " ").split())
+    if not asked or not asked <= set(known):
+        raise ValueError
+    return [key for key in known if key in asked]
+
+
+def parse_covariance(raw: str) -> str:
+    if raw not in sidebar.COVARIANCE:
+        raise ValueError
+    return raw
+
+
+# The controls' session keys: what is on screen now, and how a value from the address is set.
+
+
+def keyed(key: str, default: Callable[[], object]):
+    """get and put for a control whose session key holds its value and whose default is fixed
+    for the visit."""
+
+    def get():
+        value = st.session_state[key]
+        return None if value == default() else value
+
+    def put(value) -> None:
+        st.session_state[key] = default() if value is None else value
+
+    return get, put
+
+
+def get_assets():
+    tickers = st.session_state["assets"]
+    return None if tickers == DEFAULT_PRESET else tickers
+
+
+def put_assets(tickers) -> None:
+    sidebar.hold_assets(list(DEFAULT_PRESET) if tickers is None else tickers)
+
+
+def dated(key: str):
+    """get and put for a date box, which exists only on exact dates. With nothing put, the box
+    opens on its own default; its date is always written, so a link means the same days
+    whenever it is opened."""
+
+    def get():
+        exact = st.session_state["period"] == sidebar.EXACT_DATES
+        return st.session_state[key] if exact else None
+
+    def put(day) -> None:
+        if day is None:
+            st.session_state.pop(key, None)
+        else:
+            st.session_state[key] = day
+
+    return get, put
+
+
+def get_cap():
+    """The cap only once the visitor has chosen one; until then it follows the number of
+    assets (sidebar.model_controls)."""
+    return st.session_state["max_weight"] if st.session_state.get("cap_chosen") else None
+
+
+def put_cap(percent) -> None:
+    st.session_state["cap_chosen"] = percent is not None
+    if percent is not None:
+        st.session_state["max_weight"] = percent
+
+
+def get_methods():
+    chosen = selection.selected_methods()
+    return None if len(chosen) == len(METHODS) else chosen
+
+
+DATES = ("from", "to")  # read only on exact dates
+
+PARAMS = [
+    Param("assets", lambda raw: sidebar.clean_tickers([raw]), " ".join, get_assets, put_assets),
+    Param(
+        "period",
+        parse_period,
+        PERIOD_CODES.get,
+        *keyed("period", lambda: sidebar.DEFAULT_PERIOD),
+    ),
+    Param("from", parse_date, date.isoformat, *dated("start")),
+    Param("to", parse_date, date.isoformat, *dated("end")),
+    Param(
+        "rf",
+        parse_rf,
+        "{:g}".format,
+        *keyed("rf", lambda: sidebar.default_rf(cache.risk_free())),
+    ),
+    Param("cap", parse_cap, str, get_cap, put_cap),
+    Param("methods", parse_methods, " ".join, get_methods, selection.choose),
+    Param(
+        "cov", parse_covariance, str, *keyed("covariance", lambda: next(iter(sidebar.COVARIANCE)))
+    ),
+]
+
+
+def parse(params: Mapping[str, str]) -> tuple[dict[str, object], list[str]]:
+    """The usable values by parameter name, and the names of those that could not be used.
+
+    The dates are read only on exact dates, and must be in order by the app's own rule (start
+    before end); a date left out counts as the date box's default.
+    """
+    found, unusable = {}, []
+
+    def exact() -> bool:
+        return found.get("period") == sidebar.EXACT_DATES
+
+    for param in PARAMS:  # the period comes before the dates
+        if param.name not in params or (param.name in DATES and not exact()):
+            continue
+        try:
+            found[param.name] = param.parse(params[param.name])
+        except ValueError:
+            unusable.append(param.name)
+    if exact():
+        today = date.today()
+        if found.get("from", sidebar.default_start(today)) >= found.get("to", today):
+            unusable += [name for name in DATES if found.pop(name, None)]
+    return found, unusable
+
+
+def query(selection_now: dict[str, object]) -> dict[str, str]:
+    """The address's parameters for a selection, in the table's order."""
+    return {p.name: p.show(selection_now[p.name]) for p in PARAMS if p.name in selection_now}
+
+
+def owned() -> dict[str, list[str]]:
+    """This app's parameters as the address has them now."""
+    return {p.name: st.query_params.get_all(p.name) for p in PARAMS if p.name in st.query_params}
+
+
+def read() -> None:
+    """Step 1, before any widget. A clean address on a first load needs no reading."""
+    incoming = owned()
+    if incoming == st.session_state.get(WRITTEN, {}):
+        return
+    found, unusable = parse({name: values[-1] for name, values in incoming.items()})
+    for param in PARAMS:
+        param.put(found.get(param.name))
+    st.session_state[DROPPED] = unusable
+
+
+def dropped() -> list[str]:
+    """Names of the parameters the read of this run could not use; asked once, then forgotten."""
+    return st.session_state.pop(DROPPED, [])
+
+
+def on_screen() -> dict[str, object]:
+    """The selection the controls hold now, by parameter name, without the defaults. Asked
+    after the controls are drawn."""
+    return {p.name: value for p in PARAMS if (value := p.get()) is not None}
+
+
+def write() -> None:
+    """Step 3, after the widgets: one message to the browser, and only when something changed."""
+    mine = {name: [shown] for name, shown in query(on_screen()).items()}
+    if mine != owned():
+        names = {p.name for p in PARAMS}
+        foreign = {k: st.query_params.get_all(k) for k in st.query_params if k not in names}
+        st.query_params.from_dict(foreign | mine)
+    st.session_state[WRITTEN] = mine

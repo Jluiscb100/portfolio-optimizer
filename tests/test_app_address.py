@@ -1,0 +1,718 @@
+"""The selection in the page address (app/components/address.py), offline.
+
+Driven with AppTest: `at.query_params` is the address the page opens on before a run, and the
+address the app wrote after it. Yahoo is replaced as in the smoke tests, so any selection but
+the example on a quick period comes from the saved prices of the example's tickers.
+"""
+
+import sys
+from datetime import date, timedelta
+from html import escape
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+import optimizer.data
+from optimizer.data import DEFAULT_PRESET
+from optimizer.methods import METHODS
+from test_app_methodology import opening_index
+from test_app_smoke import (
+    HOME,
+    METHOD_NAMES,
+    SAVED,
+    column_names,
+    method_columns,
+    no_network,  # noqa: F401  (autouse: no Yahoo, fresh app modules and caches for every test)
+    one_sentence,
+    page_text,
+    run_app,
+    table_markup,
+    ticked,
+)
+
+KEYS = [m.key for m in METHODS]
+DEFAULT_RF = round(optimizer.data.saved_risk_free().rate * 100, 2)
+LINK_TITLE = "A note on this link"
+LIMIT_TITLE = "Too many assets"
+LIMIT_SENTENCE = "This app compares up to 30 assets at a time, so only the first 30 are used."
+
+
+def open_at(params: dict) -> AppTest:
+    """A first load of the page on an address with these parameters."""
+    at = AppTest.from_file(str(HOME), default_timeout=60)
+    for name, value in params.items():
+        at.query_params[name] = value
+    return at.run()
+
+
+def notices(at: AppTest, title: str) -> list[str]:
+    return [m.value for m in at.markdown if "po-notice" in m.value and escape(title) in m.value]
+
+
+def input_notices(at: AppTest) -> list[str]:
+    """The notices about a link or the asset limit (the data layer's own notes are not these)."""
+    return notices(at, LINK_TITLE) + notices(at, LIMIT_TITLE)
+
+
+def link_sentence(*controls: str) -> str:
+    if len(controls) == 1:
+        return f"The link's value for {controls[0]} could not be used, so the default is shown."
+    names = f"{', '.join(controls[:-1])} and {controls[-1]}"
+    return f"The link's values for {names} could not be used, so the defaults are shown."
+
+
+def everything_shown(at: AppTest) -> str:
+    """All the text and markup the page sends: main area, sidebar and raw HTML elements."""
+    parts = [m.value for m in at.markdown] + [m.value for m in at.sidebar.markdown]
+    parts += [e.proto.body for e in at.get("html")]
+    parts += [c.value for c in at.caption] + [c.value for c in at.sidebar.caption]
+    return "\n".join(parts)
+
+
+def period(at: AppTest) -> str:
+    return at.button_group[0].value
+
+
+def controls(at: AppTest) -> dict:
+    """The selection as the controls show it."""
+    return {
+        "assets": at.multiselect(key="assets").value,
+        "period": period(at),
+        "rf": at.slider(key="rf").value,
+        "cap": at.slider(key="max_weight").value,
+        "methods": ticked(at),
+        "cov": at.radio(key="covariance").value,
+    }
+
+
+DEFAULTS = {
+    "assets": list(DEFAULT_PRESET),
+    "period": "5 years",
+    "rf": DEFAULT_RF,
+    "cap": 30,
+    "methods": KEYS,
+    "cov": "sample",
+}
+
+
+def address() -> object:
+    """The app's address module, as the last run of the app imported it."""
+    return sys.modules["components.address"]
+
+
+# The ready-made example has a clean address.
+
+
+def test_the_example_has_no_parameters():
+    at = run_app()
+
+    assert not at.exception
+    assert dict(at.query_params) == {}
+    assert controls(at) == DEFAULTS
+    assert "po-notice" not in page_text(at)
+
+    at.run()  # and a rerun writes nothing either
+    assert dict(at.query_params) == {}
+
+
+# Address to controls and results.
+
+THREE = ["AAPL", "MSFT", "KO"]
+EXACT = {"period": "dates", "from": (SAVED - timedelta(days=400)).isoformat(), "to": str(SAVED)}
+
+
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        ({"assets": "AAPL MSFT KO"}, {"assets": THREE, "cap": 38}),
+        ({"period": "3y"}, {"period": "3 years"}),
+        ({"period": "10y"}, {"period": "10 years"}),
+        ({"period": "5y"}, {}),  # the default, spelled out
+        (EXACT, {"period": "Exact dates"}),
+        ({"rf": "2.5"}, {"rf": 2.5}),
+        ({"rf": "4.35"}, {"rf": 4.35}),
+        ({"rf": "0"}, {"rf": 0.0}),
+        ({"rf": "10"}, {"rf": 10.0}),
+        ({"cap": "20"}, {"cap": 20}),
+        ({"cap": "100"}, {"cap": 100}),
+        ({"methods": "equal_weight max_sharpe"}, {"methods": ["equal_weight", "max_sharpe"]}),
+        ({"methods": "risk_parity"}, {"methods": ["risk_parity"]}),
+        ({"cov": "ledoit_wolf"}, {"cov": "ledoit_wolf"}),
+    ],
+    ids=lambda value: " ".join(f"{k}={v}" for k, v in value.items()) if "cap" not in value else "",
+)
+def test_a_parameter_sets_its_control_and_stays_in_the_address(params, expected):
+    at = open_at(params)
+
+    assert not at.exception
+    assert not at.warning  # Streamlit's own warning for a widget given a value twice
+    assert controls(at) == DEFAULTS | expected
+    assert input_notices(at) == []
+    assert len(method_columns(at)) == len(expected.get("methods", KEYS))
+    canonical = {k: v for k, v in params.items() if (k, v) != ("period", "5y")}
+    assert dict(at.query_params) == canonical
+
+
+def test_the_dates_of_an_address_fill_the_date_boxes():
+    at = open_at(EXACT)
+
+    assert at.date_input(key="start").value == SAVED - timedelta(days=400)
+    assert at.date_input(key="end").value == SAVED
+    start, end = SAVED - timedelta(days=400), SAVED
+    assert f"to <strong>{end.day} {end:%b %Y}</strong>" in page_text(at)
+    assert start < end and len(method_columns(at)) == 5
+
+
+def test_a_number_from_the_address_is_the_number_the_slider_gives():
+    # The cached results are keyed on these values: the same type and the same float.
+    at = open_at({"rf": "2.50", "cap": "020"})
+
+    rf, cap = at.slider(key="rf").value, at.slider(key="max_weight").value
+    assert (rf, type(rf)) == (2.5, float) and (cap, type(cap)) == (20, int)
+    assert dict(at.query_params) == {"rf": "2.5", "cap": "20"}  # written in one form
+
+
+@pytest.mark.parametrize(
+    "written", ["aapl,msft,ko", " aapl  MSFT,ko ", "AAPL MSFT KO AAPL msft", "AAPL,MSFT, KO,"]
+)
+def test_assets_are_read_in_any_case_with_spaces_or_commas_and_no_duplicates(written):
+    at = open_at({"assets": written})
+
+    assert at.multiselect(key="assets").value == THREE
+    assert at.query_params["assets"] == "AAPL MSFT KO"
+    assert len(method_columns(at)) == 5 and input_notices(at) == []
+
+
+def test_a_cap_from_the_address_is_a_chosen_cap():
+    at = open_at({"cap": "60"})
+
+    at.multiselect(key="assets").set_value(THREE).run()  # the default for three would be 38
+
+    assert at.slider(key="max_weight").value == 60
+    assert dict(at.query_params) == {"assets": "AAPL MSFT KO", "cap": "60"}
+
+
+def test_a_cap_below_one_over_n_is_handled_as_a_typed_one():
+    at = open_at({"cap": "5"})
+
+    assert not at.exception
+    assert at.slider(key="max_weight").value == 5
+    assert notices(at, LINK_TITLE) == []  # a valid value: the app's own cap warning speaks
+    assert "cannot be met with 10 assets" in page_text(at)
+    assert method_columns(at) == []
+    assert dict(at.query_params) == {"cap": "5"}
+
+
+def test_an_empty_selection_can_be_shared_too():
+    at = open_at({"assets": ""})
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == []
+    assert "Pick at least one asset" in page_text(at)
+    assert dict(at.query_params) == {"assets": ""}
+
+
+def test_dates_without_exact_dates_are_not_read():
+    at = open_at({"period": "3y", "from": "not a date", "to": "2020-01-01"})
+
+    assert not at.exception
+    assert period(at) == "3 years" and "po-notice" not in page_text(at)
+    assert dict(at.query_params) == {"period": "3y"}
+
+
+def test_a_repeated_parameter_counts_once():
+    at = open_at({"rf": ["2", "3"]})
+
+    assert not at.exception
+    assert at.slider(key="rf").value == 3.0
+    assert dict(at.query_params) == {"rf": "3"}
+
+
+# A control change to the written address.
+
+
+def test_each_control_writes_its_parameter_and_a_default_takes_it_out():
+    at = run_app()
+
+    at.multiselect(key="assets").set_value(["aapl", " msft", "KO"]).run()
+    assert dict(at.query_params) == {"assets": "AAPL MSFT KO"}  # typed lower case, normalised
+    assert at.multiselect(key="assets").value == THREE
+
+    at.button_group[0].set_value("3 years").run()
+    assert at.query_params["period"] == "3y"
+    at.slider(key="rf").set_value(4.35).run()
+    assert at.query_params["rf"] == "4.35"
+    at.slider(key="rf").set_value(3.0).run()
+    assert at.query_params["rf"] == "3"
+    at.slider(key="max_weight").set_value(45).run()
+    assert at.query_params["cap"] == "45"
+    at.checkbox(key="pick-equal_weight").uncheck().run()
+    at.checkbox(key="pick-max_sharpe").uncheck().run()
+    assert at.query_params["methods"] == "min_variance risk_parity inverse_volatility"
+    at.radio(key="covariance").set_value("ledoit_wolf").run()
+    assert dict(at.query_params) == {
+        "assets": "AAPL MSFT KO",
+        "period": "3y",
+        "rf": "3",
+        "cap": "45",
+        "methods": "min_variance risk_parity inverse_volatility",
+        "cov": "ledoit_wolf",
+    }
+    assert not at.exception
+
+    # Back to each default by hand. The cap stays: once chosen, it is the visitor's.
+    at.multiselect(key="assets").set_value(list(DEFAULT_PRESET)).run()
+    at.button_group[0].set_value("5 years").run()
+    at.slider(key="rf").set_value(DEFAULT_RF).run()
+    at.checkbox(key="pick-equal_weight").check().run()
+    at.checkbox(key="pick-max_sharpe").check().run()
+    at.radio(key="covariance").set_value("sample").run()
+    assert dict(at.query_params) == {"cap": "45"}
+
+
+def test_exact_dates_are_always_written_with_both_days():
+    at = run_app()
+
+    at.button_group[0].set_value("Exact dates").run()
+
+    today = date.today()
+    start = at.date_input(key="start").value
+    assert dict(at.query_params) == {"period": "dates", "from": str(start), "to": str(today)}
+
+    at.date_input(key="start").set_value(SAVED - timedelta(days=400)).run()
+    assert at.query_params["from"] == str(SAVED - timedelta(days=400))
+
+    at.button_group[0].set_value("10 years").run()
+    assert dict(at.query_params) == {"period": "10y"}
+
+
+def test_the_preset_in_another_order_is_a_selection_of_its_own():
+    at = run_app()
+
+    at.multiselect(key="assets").set_value(list(reversed(DEFAULT_PRESET))).run()
+
+    assert at.query_params["assets"] == " ".join(reversed(DEFAULT_PRESET))
+
+
+def test_use_the_latest_prices_never_reaches_the_address():
+    at = run_app()
+
+    at.button(key="latest_button").click().run()
+    assert at.session_state["latest"] is True
+    assert dict(at.query_params) == {}
+
+    at.slider(key="rf").set_value(2.0).run()
+    assert dict(at.query_params) == {"rf": "2"}
+
+    # And an address cannot switch it on: the parameter is not the app's.
+    other = open_at({"latest": "1"})
+    assert "latest" not in other.session_state
+    assert [b for b in other.button if b.key == "latest_button"]
+    assert "the example's saved prices" in page_text(other)
+
+
+# Values that cannot be used: the default, a notice that names the control, no exception.
+
+FUTURE = str(date.today() + timedelta(days=1))
+SCRIPT = "<script>alert(1)</script>"
+
+
+@pytest.mark.parametrize(
+    ("params", "named"),
+    [
+        ({"period": "7y"}, ["the period"]),
+        ({"period": "5 years"}, ["the period"]),
+        ({"period": SCRIPT}, ["the period"]),
+        ({"period": "dates", "from": "2023-02-30"}, ["the start date"]),
+        ({"period": "dates", "from": "yesterday"}, ["the start date"]),
+        ({"period": "dates", "from": "1979-12-31"}, ["the start date"]),
+        ({"period": "dates", "to": FUTURE}, ["the end date"]),
+        ({"period": "dates", "to": "2024-13-01"}, ["the end date"]),
+        (
+            {"period": "dates", "from": "2024-06-01", "to": "2023-06-01"},
+            ["the start date", "the end date"],
+        ),
+        (
+            {"period": "dates", "from": "2024-06-01", "to": "2024-06-01"},
+            ["the start date", "the end date"],
+        ),
+        ({"period": "dates", "to": "1990-01-01"}, ["the end date"]),  # before the default start
+        ({"rf": "4.33"}, ["the risk-free rate"]),
+        ({"rf": "10.05"}, ["the risk-free rate"]),
+        ({"rf": "-1"}, ["the risk-free rate"]),
+        ({"rf": "abc"}, ["the risk-free rate"]),
+        ({"rf": "nan"}, ["the risk-free rate"]),
+        ({"rf": "1e0"}, ["the risk-free rate"]),
+        ({"rf": "2_0"}, ["the risk-free rate"]),
+        ({"rf": ""}, ["the risk-free rate"]),
+        ({"cap": "abc"}, ["the max weight per asset"]),
+        ({"cap": "4"}, ["the max weight per asset"]),
+        ({"cap": "101"}, ["the max weight per asset"]),
+        ({"cap": "30.5"}, ["the max weight per asset"]),
+        ({"cap": "9" * 5000}, ["the max weight per asset"]),
+        ({"methods": "equal_weight bogus"}, ["the methods to compare"]),
+        ({"methods": "Equal weight"}, ["the methods to compare"]),
+        ({"methods": ""}, ["the methods to compare"]),
+        ({"methods": " , "}, ["the methods to compare"]),
+        ({"cov": "bogus"}, ["the covariance estimator"]),
+        ({"cov": "Sample"}, ["the covariance estimator"]),
+        (
+            {"period": "x", "rf": "x", "cap": "x", "methods": "x", "cov": SCRIPT},
+            [
+                "the period",
+                "the risk-free rate",
+                "the max weight per asset",
+                "the methods to compare",
+                "the covariance estimator",
+            ],
+        ),
+    ],
+    ids=lambda value: (
+        "&".join(f"{k}={v[:12]}" for k, v in value.items()) if isinstance(value, dict) else ""
+    ),
+)
+def test_an_unusable_value_falls_back_to_the_default_with_a_notice(params, named):
+    at = open_at(params)
+
+    assert not at.exception and not at.warning
+    shown = notices(at, LINK_TITLE)
+    assert len(shown) == 1
+    assert f"<p>{escape(link_sentence(*named))}</p>" in shown[0]
+    assert "po-notice--alert" in shown[0]
+    # Everything but a valid "period=dates" is back on its default, and out of the address.
+    exact = params.get("period") == "dates"
+    assert controls(at) == DEFAULTS | ({"period": "Exact dates"} if exact else {})
+    if exact:
+        start = at.date_input(key="start").value
+        assert dict(at.query_params) == {
+            "period": "dates",
+            "from": str(start),
+            "to": str(date.today()),
+        }
+        assert start < date.today()
+    else:
+        assert dict(at.query_params) == {}
+        assert len(method_columns(at)) == 5
+    # The notice names the control and never repeats the value, and no markup gets through.
+    for name, value in params.items():
+        if (name, value) != ("period", "dates") and len(value.strip(" ,")) > 2:
+            assert value not in shown[0] and escape(value) not in shown[0], name
+    sent = everything_shown(at)
+    assert "<script" not in sent.lower() and "alert(1)" not in sent.lower()
+
+
+def test_usable_values_are_kept_beside_an_unusable_one():
+    at = open_at({"assets": "AAPL MSFT KO", "rf": "2.5", "cap": "abc", "cov": "ledoit_wolf"})
+
+    assert not at.exception
+    assert len(notices(at, LINK_TITLE)) == 1
+    assert escape(link_sentence("the max weight per asset")) in page_text(at)
+    assert controls(at) == DEFAULTS | {
+        "assets": THREE,
+        "rf": 2.5,
+        "cap": 38,
+        "cov": "ledoit_wolf",
+    }
+    assert dict(at.query_params) == {"assets": "AAPL MSFT KO", "rf": "2.5", "cov": "ledoit_wolf"}
+
+
+def test_the_link_notice_is_said_once():
+    at = open_at({"rf": "abc"})
+    assert len(notices(at, LINK_TITLE)) == 1
+
+    at.run()
+
+    assert notices(at, LINK_TITLE) == []
+    assert dict(at.query_params) == {}
+
+
+def test_a_script_tag_as_a_ticker_goes_to_the_data_layers_checks_and_is_escaped():
+    at = open_at({"assets": SCRIPT})
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == ["<SCRIPT>ALERT(1)</SCRIPT>"]
+    assert notices(at, LINK_TITLE) == []  # a ticker is the data layer's to judge
+    assert "None of these tickers could be used" in page_text(at)
+    assert "&lt;SCRIPT&gt;ALERT(1)&lt;/SCRIPT&gt; removed" in page_text(at)
+    assert "<script" not in everything_shown(at).lower()
+
+
+# The asset limit, for an address and for typed input alike.
+
+MANY = [f"T{i:03d}" for i in range(200)]
+
+
+def test_two_hundred_assets_in_an_address_become_the_first_thirty():
+    at = open_at({"assets": " ".join(MANY)})
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == MANY[:30]
+    shown = notices(at, LIMIT_TITLE)
+    assert len(shown) == 1 and f"<p>{LIMIT_SENTENCE}</p>" in shown[0]
+    assert notices(at, LINK_TITLE) == []
+    assert at.query_params["assets"] == " ".join(MANY[:30])
+
+    at.run()
+    assert notices(at, LIMIT_TITLE) == []  # said once
+
+
+def test_thirty_assets_are_within_the_limit():
+    at = open_at({"assets": " ".join(MANY[:30])})
+
+    assert at.multiselect(key="assets").value == MANY[:30]
+    assert notices(at, LIMIT_TITLE) == []
+
+
+def test_typed_assets_over_the_limit_become_the_first_thirty():
+    at = run_app()
+
+    at.multiselect(key="assets").set_value(MANY[:31]).run()
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == MANY[:30]
+    shown = notices(at, LIMIT_TITLE)
+    assert len(shown) == 1 and f"<p>{LIMIT_SENTENCE}</p>" in shown[0]
+    assert at.query_params["assets"] == " ".join(MANY[:30])
+
+
+def test_the_limit_is_one_number_in_one_place():
+    run_app()
+    sidebar = sys.modules["components.sidebar"]
+
+    assert sidebar.MAX_ASSETS == 30
+    assert sys.modules["labels"].assets_limit(sidebar.MAX_ASSETS) == LIMIT_SENTENCE
+    # Nowhere else: the sentence takes the number, and the address module and Home ask for it.
+    assert "30" not in sys.modules["labels"].ASSETS_LIMIT
+    for name in ["Home.py", "components/address.py"]:
+        assert "30" not in (HOME.parent / name).read_text(encoding="utf-8"), name
+
+
+# Parameters the app does not own.
+
+
+def test_foreign_parameters_are_kept():
+    at = open_at({"utm_source": "newsletter", "tab": "methodology", "rf": "2.5", "x": ["1", "2"]})
+    assert not at.exception
+    kept = {"utm_source": "newsletter", "tab": "methodology", "x": ["1", "2"]}
+    assert dict(at.query_params) == kept | {"rf": "2.5"}
+
+    at.slider(key="max_weight").set_value(40).run()
+    assert dict(at.query_params) == kept | {"rf": "2.5", "cap": "40"}
+
+    at.slider(key="rf").set_value(DEFAULT_RF).run()
+    assert dict(at.query_params) == kept | {"cap": "40"}
+
+
+def test_the_tab_parameter_still_opens_the_methodology_tab():
+    at = open_at({"tab": "methodology", "cap": "abc"})  # a write happens: the cap is dropped
+
+    assert not at.exception
+    assert dict(at.query_params) == {"tab": "methodology"}
+    assert opening_index(at) == 2
+
+
+# A shared address gives the same page as the same selection made by hand.
+
+
+def test_a_shared_address_gives_the_same_results_as_the_selection_made_by_hand():
+    mine = run_app()
+    mine.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO", "JPM", "XOM"]).run()
+    mine.button_group[0].set_value("3 years").run()
+    mine.slider(key="rf").set_value(2.35).run()
+    mine.slider(key="max_weight").set_value(45).run()
+    mine.checkbox(key="pick-risk_parity").uncheck().run()
+    mine.radio(key="covariance").set_value("ledoit_wolf").run()
+    assert not mine.exception and len(method_columns(mine)) == 4
+    shared = dict(mine.query_params)
+    assert set(shared) == {"assets", "period", "rf", "cap", "methods", "cov"}
+
+    theirs = open_at(shared)
+
+    assert not theirs.exception and input_notices(theirs) == []
+    assert controls(theirs) == controls(mine)
+    assert table_markup(theirs) == table_markup(mine) != ""
+    answer = [m.value for m in mine.markdown if "po-answer__text" in m.value]
+    assert [m.value for m in theirs.markdown if "po-answer__text" in m.value] == answer != []
+    assert dict(theirs.query_params) == shared
+
+
+def test_shared_exact_dates_give_the_same_results():
+    mine = run_app()
+    mine.button_group[0].set_value("Exact dates").run()
+    mine.date_input(key="end").set_value(SAVED)
+    mine.date_input(key="start").set_value(SAVED - timedelta(days=500)).run()
+    assert len(method_columns(mine)) == 5
+
+    theirs = open_at(dict(mine.query_params))
+
+    assert table_markup(theirs) == table_markup(mine) != ""
+    assert [m.value for m in theirs.markdown if "po-meta" in m.value] == [
+        m.value for m in mine.markdown if "po-meta" in m.value
+    ]
+
+
+# Back and Forward: the browser hands the session an address it did not just write.
+
+
+def test_back_and_forward_restore_the_earlier_selection():
+    at = run_app()
+    at.button(key="latest_button").click().run()
+    at.slider(key="rf").set_value(2.0).run()
+    first = dict(at.query_params)
+    at.slider(key="max_weight").set_value(45).run()
+    at.checkbox(key="pick-max_sharpe").uncheck().run()
+    at.multiselect(key="assets").set_value(THREE).run()
+    last = dict(at.query_params)
+    assert first == {"rf": "2"} and set(last) == {"rf", "cap", "methods", "assets"}
+
+    def go_to(params: dict) -> None:  # what Back or Forward does: same session, another address
+        for name in list(at.query_params):
+            del at.query_params[name]
+        for name, value in params.items():
+            at.query_params[name] = value
+        at.run()
+
+    go_to(first)
+    assert not at.exception
+    assert controls(at) == DEFAULTS | {"rf": 2.0}  # the cap follows the assets again
+    assert dict(at.query_params) == first
+
+    go_to({})  # back to where the visit started
+    assert controls(at) == DEFAULTS
+    assert dict(at.query_params) == {}
+    assert at.session_state["latest"] is True  # not in the address, so kept for the visit
+    assert column_names(at) == METHOD_NAMES
+
+    go_to(last)  # forward again
+    assert controls(at) == DEFAULTS | {
+        "assets": THREE,
+        "rf": 2.0,
+        "cap": 45,
+        "methods": [k for k in KEYS if k != "max_sharpe"],
+    }
+    assert dict(at.query_params) == last
+    assert input_notices(at) == []
+
+
+# The parser and the formatter on their own.
+
+
+def test_parse_gives_values_the_controls_could_have_produced():
+    run_app()
+    found, unusable = address().parse(
+        {
+            "assets": "aapl,msft  ko AAPL",
+            "period": "dates",
+            "from": "2020-01-02",
+            "to": "2024-12-31",
+            "rf": "4.350",
+            "cap": "25",
+            "methods": "max_sharpe,equal_weight max_sharpe",
+            "cov": "ledoit_wolf",
+            "tab": "methodology",  # not the app's: not read
+        }
+    )
+
+    assert unusable == []
+    assert found == {
+        "assets": ["AAPL", "MSFT", "KO"],
+        "period": "Exact dates",
+        "from": date(2020, 1, 2),
+        "to": date(2024, 12, 31),
+        "rf": 4.35,
+        "cap": 25,
+        "methods": ["equal_weight", "max_sharpe"],
+        "cov": "ledoit_wolf",
+    }
+    assert address().query(found) == {
+        "assets": "AAPL MSFT KO",
+        "period": "dates",
+        "from": "2020-01-02",
+        "to": "2024-12-31",
+        "rf": "4.35",
+        "cap": "25",
+        "methods": "equal_weight max_sharpe",
+        "cov": "ledoit_wolf",
+    }
+
+
+def test_parse_reports_names_and_never_raises():
+    run_app()
+    hostile = ["", " ", "x", SCRIPT, "nan", "inf", "-0", "1e309", "٣", "²", "\x00", "9" * 9000]
+
+    for param in address().PARAMS:
+        for raw in hostile:
+            found, unusable = address().parse({"period": "dates", param.name: raw})
+            assert set(unusable) <= {"period", "from", "to", "rf", "cap", "methods", "cov"}
+            assert set(found) | set(unusable) >= ({param.name} if param.name != "period" else set())
+    assert address().parse({}) == ({}, [])
+    assert address().parse({"assets": ""}) == ({"assets": []}, [])
+    assert address().parse({"assets": " ".join(MANY)})[0]["assets"] == MANY  # the limit is put
+
+
+def test_every_value_of_the_two_sliders_round_trips_exactly():
+    run_app()
+    sidebar = sys.modules["components.sidebar"]
+    params = {p.name: p for p in address().PARAMS}
+
+    steps = round((sidebar.RF_MAX - sidebar.RF_MIN) / sidebar.RF_STEP)
+    for step in range(steps + 1):
+        value = round(sidebar.RF_MIN + step * sidebar.RF_STEP, 2)  # as the slider gives it
+        written = params["rf"].show(value)
+        assert params["rf"].parse(written) == value
+        assert written == written.strip() and "e" not in written
+    for value in range(sidebar.CAP_MIN, sidebar.CAP_MAX + 1, sidebar.CAP_STEP):
+        assert params["cap"].parse(params["cap"].show(value)) == value
+    for bad in ["4.33", "4.351", "0.049999999999", "10.05", "-0.05", "+1", " 1", "1 ", "1,5", "."]:
+        with pytest.raises(ValueError):
+            params["rf"].parse(bad)
+    for bad in ["4", "101", "30.5", "3e1", "0x1E", "", "thirty"]:
+        with pytest.raises(ValueError):
+            params["cap"].parse(bad)
+
+
+def test_every_period_estimator_and_method_has_a_code_that_round_trips():
+    run_app()
+    sidebar = sys.modules["components.sidebar"]
+    params = {p.name: p for p in address().PARAMS}
+
+    codes = [params["period"].show(label) for label in sidebar.PERIODS]
+    assert codes == ["3y", "5y", "10y", "dates"]
+    assert [params["period"].parse(code) for code in codes] == list(sidebar.PERIODS)
+    for key in sidebar.COVARIANCE:
+        assert params["cov"].parse(params["cov"].show(key)) == key
+    for count in range(1, len(KEYS) + 1):
+        chosen = KEYS[:count]
+        assert params["methods"].parse(params["methods"].show(chosen)) == chosen
+    assert [p.name for p in address().PARAMS] == [
+        "assets",
+        "period",
+        "from",
+        "to",
+        "rf",
+        "cap",
+        "methods",
+        "cov",
+    ]
+
+
+# The wording.
+
+
+def test_the_notice_sentences_are_plain_single_sentences():
+    run_app()
+    labels = sys.modules["labels"]
+
+    assert labels.LINK_NOTICE_TITLE == LINK_TITLE and labels.ASSETS_LIMIT_TITLE == LIMIT_TITLE
+    assert labels.link_dropped(["rf"]) == link_sentence("the risk-free rate")
+    assert labels.link_dropped(["period", "from", "cov"]) == link_sentence(
+        "the period", "the start date", "the covariance estimator"
+    )
+    for sentence in [
+        labels.link_dropped(["rf"]),
+        labels.link_dropped(["rf", "cap"]),
+        LIMIT_SENTENCE,
+    ]:
+        assert one_sentence(sentence)
+    # Every parameter that can be unusable has a name for the notice (assets never are).
+    assert set(labels.LINK_CONTROLS) == {p.name for p in address().PARAMS} - {"assets"}

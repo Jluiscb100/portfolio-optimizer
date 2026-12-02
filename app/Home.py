@@ -11,7 +11,8 @@ for path in (str(APP_DIR), str(APP_DIR.parent / "src")):
         sys.path.insert(0, path)
 
 import cache  # noqa: E402
-from components import answer, page, selection, sidebar, table, tabs  # noqa: E402
+import labels  # noqa: E402
+from components import address, answer, page, selection, sidebar, table, tabs  # noqa: E402
 from optimizer.estimators import (  # noqa: E402
     TRADING_DAYS,
     InputError,
@@ -22,7 +23,17 @@ st.set_page_config(page_title="Portfolio Optimizer", layout="wide")
 page.apply_styles()
 
 
+def input_notices() -> None:
+    """What a link or the asset box held that could not be taken as given, said once."""
+    unusable = address.dropped()
+    if unusable:
+        page.notice(labels.LINK_NOTICE_TITLE, labels.link_dropped(unusable))
+    if sidebar.assets_cut():
+        page.notice(labels.ASSETS_LIMIT_TITLE, labels.assets_limit(sidebar.MAX_ASSETS))
+
+
 def show_results(data_line_slot) -> None:
+    input_notices()
     choice = sidebar.data_controls(cache.risk_free())
     dates_ok = choice.start < choice.end
     if choice.saved_example:
@@ -88,6 +99,10 @@ def show_results(data_line_slot) -> None:
 # in every state, also when the results stop on an unexpected error (Streamlit then adds its
 # own redacted error box at the end of the page). The data line is filled in above the
 # disclosure once the prices are known.
+#
+# The selection also lives in the page address (components/address.py): it is read into the
+# session before any widget is drawn, and written back after the last one.
+address.read()
 page.header()
 data_line_slot = st.container()
 page.educational_line()
@@ -95,3 +110,4 @@ results_area = st.container()
 page.footer()
 with results_area:
     show_results(data_line_slot)
+address.write()

@@ -19,10 +19,17 @@ from optimizer.data import DEFAULT_PRESET
 from optimizer.estimators import annualization_note
 
 PRESET_NAME = "Diversified US large caps"
-PERIODS = {"3 years": 3, "5 years": 5, "10 years": 10, "Exact dates": None}
+EXACT_DATES = "Exact dates"
+PERIODS = {"3 years": 3, "5 years": 5, "10 years": 10, EXACT_DATES: None}
+DEFAULT_PERIOD = "5 years"
 COVARIANCE = {"sample": "Sample", "ledoit_wolf": "Ledoit-Wolf (shrinkage)"}
 EARLIEST = date(1980, 1, 1)
-CAP_MIN, CAP_STEP = 5, 1  # the cap slider, in whole percent
+RF_MIN, RF_MAX, RF_STEP = 0.0, 10.0, 0.05  # the risk-free slider, in percent
+CAP_MIN, CAP_MAX, CAP_STEP = 5, 100, 1  # the cap slider, in whole percent
+# The most assets one selection can hold, typed or from the page address: the first ones are
+# kept and a notice says so. The one place this number lives.
+MAX_ASSETS = 30
+ASSETS_CUT = "assets_cut"  # session key: the assets just given were over the limit
 
 
 def lowest_cap_on_slider(min_cap: float) -> int:
@@ -57,8 +64,43 @@ def years_back(end: date, years: int) -> date:
     return (pd.Timestamp(end) - pd.DateOffset(years=years)).date()
 
 
+def clean_tickers(given: list[str]) -> list[str]:
+    """Tickers in the form the app holds them, typed or from the page address: split on
+    spaces and commas, upper case, no duplicates. Whether a ticker exists stays the data
+    layer's check."""
+    pieces = " ".join(given).replace(",", " ").split()
+    return list(dict.fromkeys(piece.upper() for piece in pieces))
+
+
+def hold_assets(tickers: list[str]) -> None:
+    """Put a selection in the asset box: the first MAX_ASSETS, remembering whether any were
+    left out so the page can say so."""
+    st.session_state["assets"] = tickers[:MAX_ASSETS]
+    st.session_state[ASSETS_CUT] = len(tickers) > MAX_ASSETS
+
+
+def assets_typed() -> None:
+    """The asset box changed: what was typed goes through the same two steps as an address."""
+    hold_assets(clean_tickers(st.session_state["assets"]))
+
+
+def assets_cut() -> bool:
+    """Whether the assets just given were over the limit; asked once, then forgotten."""
+    return st.session_state.pop(ASSETS_CUT, False)
+
+
 def back_to_example() -> None:
     st.session_state["assets"] = list(DEFAULT_PRESET)
+
+
+def default_start(today: date) -> date:
+    """Where the "From" date box starts: the default quick period back from today."""
+    return years_back(today, PERIODS[DEFAULT_PERIOD])
+
+
+def default_rf(risk_free) -> float:
+    """Where the risk-free slider starts, in percent: the saved rate (a RiskFreeRate)."""
+    return round(risk_free.rate * 100, 2)
 
 
 def use_latest() -> None:
@@ -67,7 +109,12 @@ def use_latest() -> None:
 
 
 def data_controls(risk_free) -> DataChoice:
-    """Assets, period and risk-free rate. risk_free is a RiskFreeRate."""
+    """Assets, period and risk-free rate. risk_free is a RiskFreeRate.
+
+    Every starting value is put in the session before its widget is drawn, never passed to
+    the widget, so a selection read from the page address (components/address.py) is set the
+    same way.
+    """
     today = date.today()
     with st.sidebar:
         st.header("Your portfolio")
@@ -77,6 +124,7 @@ def data_controls(risk_free) -> DataChoice:
             "Assets",
             options=list(dict.fromkeys(DEFAULT_PRESET + st.session_state["assets"])),
             key="assets",
+            on_change=assets_typed,
             accept_new_options=True,
             placeholder="Type a ticker, then press Enter",
             help=(
@@ -94,10 +142,10 @@ def data_controls(risk_free) -> DataChoice:
                 on_click=back_to_example,
             )
 
+        st.session_state.setdefault("period", DEFAULT_PERIOD)
         period = st.segmented_control(
             "Period",
             options=list(PERIODS),
-            default="5 years",
             required=True,
             key="period",
             help=(
@@ -108,10 +156,11 @@ def data_controls(risk_free) -> DataChoice:
         )
         years = PERIODS[period]
         if years is None:
+            st.session_state.setdefault("start", default_start(today))
+            st.session_state.setdefault("end", today)
             left, right = st.columns(2)
             start = left.date_input(
                 "From",
-                value=years_back(today, 5),
                 min_value=EARLIEST,
                 max_value=today,
                 key="start",
@@ -119,7 +168,6 @@ def data_controls(risk_free) -> DataChoice:
             )
             end = right.date_input(
                 "To",
-                value=today,
                 min_value=EARLIEST,
                 max_value=today,
                 key="end",
@@ -143,12 +191,12 @@ def data_controls(risk_free) -> DataChoice:
                 ),
             )
 
+        st.session_state.setdefault("rf", default_rf(risk_free))
         rf_percent = st.slider(
             "Risk-free rate",
-            min_value=0.0,
-            max_value=10.0,
-            value=round(risk_free.rate * 100, 2),
-            step=0.05,
+            min_value=RF_MIN,
+            max_value=RF_MAX,
+            step=RF_STEP,
             format="%.2f%%",
             key="rf",
             help=(
@@ -184,7 +232,7 @@ def model_controls(n_assets: int | None, periods_per_year: int) -> ModelChoice:
         cap_percent = st.slider(
             "Max weight per asset",
             min_value=CAP_MIN,
-            max_value=100,
+            max_value=CAP_MAX,
             step=CAP_STEP,
             format="%d%%",
             key="max_weight",
