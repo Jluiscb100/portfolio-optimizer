@@ -33,6 +33,8 @@ REASON_NO_PRICES = "no prices returned."
 REASON_NO_HISTORY = "no full history: first price on {first}, window starts {start}."
 REASON_MISSING = "no price on {missing:.1%} of the trading days (limit {limit:.0%})."
 REASON_NOT_SAVED = "the saved data only covers the example portfolio."
+# A ticker Yahoo knows (its lookup answered) but whose price download had nothing in it
+TEXT_NO_ANSWER = "{ticker}: Yahoo Finance sent no prices this time. Try again later."
 REJECT_REASON = "only US-dollar assets in this version; other currencies are coming."
 REJECT_TYPE_REASON = (
     "only stocks, ETFs and crypto quoted in US dollars in this version; indices, futures, "
@@ -114,6 +116,13 @@ def _removed(ticker: str, reason: str) -> Note:
     return Note(WARNING, REMOVED.format(ticker=ticker, reason=reason))
 
 
+def _no_prices(ticker: str, looked_up: tuple[str, ...]) -> Note:
+    """Yahoo's download had nothing for the ticker; if its lookup answered, Yahoo knows it."""
+    if ticker in looked_up:
+        return Note(WARNING, TEXT_NO_ANSWER.format(ticker=ticker))
+    return _removed(ticker, REASON_NO_PRICES)
+
+
 def clean(
     raw: pd.DataFrame,
     tickers: list[str],
@@ -121,6 +130,7 @@ def clean(
     unsaved: tuple[str, ...] = (),
     crypto: tuple[str, ...] = (),
     unknown: tuple[str, ...] = (),
+    looked_up: tuple[str, ...] = (),
 ) -> tuple[pd.DataFrame, list[str], list[Note]]:
     """Apply the data quality rules. Returns (prices, dropped, notes).
 
@@ -128,21 +138,22 @@ def clean(
     that reason instead of "no prices returned". `crypto` lists the crypto tickers, which do
     not set the calendar unless every ticker is crypto. `unknown` lists tickers whose type could
     not be looked up: they vote like stocks, but do not by themselves justify saying that crypto
-    was read on the stock calendar.
+    was read on the stock calendar. `looked_up` lists tickers Yahoo's lookup answered for, on
+    Yahoo data only: one of them with no prices gets "try again later" instead.
     """
     raw = raw.reindex(columns=tickers).sort_index()
     dropped, notes, eligible = [], [], []
     for t in tickers:  # rule 1, and tickers with no prices at all
         first = raw[t].first_valid_index()
         if first is None:
-            reason = REASON_NOT_SAVED if t in unsaved else REASON_NO_PRICES
+            note = _removed(t, REASON_NOT_SAVED) if t in unsaved else _no_prices(t, looked_up)
         elif first.date() > start + timedelta(days=START_TOLERANCE_DAYS):
-            reason = REASON_NO_HISTORY.format(first=first.date(), start=start)
+            note = _removed(t, REASON_NO_HISTORY.format(first=first.date(), start=start))
         else:
             eligible.append(t)
             continue
         dropped.append(t)
-        notes.append(_removed(t, reason))
+        notes.append(note)
     voters = [t for t in eligible if t not in crypto] or eligible
     calendar = raw.index[raw[voters].notna().sum(axis=1) * 2 > len(voters)]
     for t in eligible:  # rule 2, against the reference calendar
@@ -183,11 +194,12 @@ def _package(
     notes: list[Note],
     unsaved: tuple[str, ...] = (),
     types: dict[str, str] | None = None,
+    looked_up: tuple[str, ...] = (),
 ) -> PriceData:
     types = types or {}
     crypto = tuple(t for t, q in types.items() if q == "cryptocurrency")
     unknown = tuple(t for t in tickers if not types.get(t))
-    prices, dropped, clean_notes = clean(raw, tickers, start, unsaved, crypto, unknown)
+    prices, dropped, clean_notes = clean(raw, tickers, start, unsaved, crypto, unknown, looked_up)
     notes = notes + clean_notes
     if prices.empty:
         notes.append(Note(WARNING, TEXT_NO_USABLE))
@@ -318,7 +330,8 @@ def get_prices(
     if not tickers:
         return PriceData(pd.DataFrame(), "yahoo", start, end, rejected, reject_notes)
     types = {t: q.lower() for t, (_, q) in clean_info.items() if q}
-    result = _prices_for(tickers, start, end, snapshot_path, types)
+    looked_up = tuple(t for t in tickers if any(clean_info[t]))  # Yahoo knows the symbol
+    result = _prices_for(tickers, start, end, snapshot_path, types, looked_up)
     removed = set(rejected + result.dropped)
     result.dropped = [t for t in requested if t in removed]
     no_answer = set(result.unanswered)  # _prices_for lists every ticker with no Yahoo prices
@@ -344,13 +357,14 @@ def _prices_for(
     end: date,
     snapshot_path: Path = SNAPSHOT_PATH,
     types: dict[str, str] | None = None,
+    looked_up: tuple[str, ...] = (),
 ) -> PriceData:
     try:
         raw = download_yahoo(tickers, start, end)
     except Exception:  # any download failure means "use the snapshot"
         raw = pd.DataFrame()
     if not raw.dropna(how="all").empty:
-        result = _package(raw, tickers, start, end, "yahoo", [], types=types)
+        result = _package(raw, tickers, start, end, "yahoo", [], types=types, looked_up=looked_up)
         result.unanswered = [t for t in tickers if t not in raw.columns or raw[t].isna().all()]
         return result
 
@@ -358,7 +372,7 @@ def _prices_for(
     known = [t for t in tickers if t in saved.columns]
     if not known:  # nothing to fall back on: a typo or a ticker outside the example portfolio
         notes = [Note(WARNING, TEXT_YAHOO_NONE)]
-        notes += [_removed(t, REASON_NO_PRICES) for t in tickers]
+        notes += [_no_prices(t, looked_up) for t in tickers]
         return PriceData(pd.DataFrame(), "yahoo", start, end, tickers, notes, unanswered=tickers)
 
     notes = [Note(WARNING, TEXT_FALLBACK)]

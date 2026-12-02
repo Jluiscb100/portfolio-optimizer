@@ -83,6 +83,19 @@ def info_control(
     )
 
 
+def block_heading(title: str, definition: str, tip_id: str, href: str | None) -> str:
+    """A tab block's heading with its info control: the one-line definition and "Learn more".
+
+    Not an h3: Streamlit gives every markdown heading an id from its text, and these titles
+    are also Methodology headings, so a link to that section would find this one first, in its
+    hidden tab. A heading role keeps it a heading for assistive technology, with no id."""
+    info = info_control(title, definition, tip_id, href)
+    return (
+        f'<div class="po-block-head"><div class="po-block-title" role="heading" aria-level="3">'
+        f"{escape(title)}</div>{info}</div>"
+    )
+
+
 def header() -> None:
     html(
         '<div class="po-header"><h1>Portfolio Optimizer</h1>'

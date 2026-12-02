@@ -4,7 +4,7 @@
 
 Read this first. Everything below it is detail.
 
-**Status: merge B is on `main` (2 Dec 2026).** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and four tabs: Comparison (efficient frontier, random portfolios, capital market line, target-volatility slider), Weights, Risk (concentration, risk contribution, correlation) and Methodology. The selection lives in the page address, so it can be shared by link. Every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: the Data tab (merge C), then Inputs and Returns (merge D), then Part 8. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
+**Status: merge C is reviewed on `wip/merge-c` and waits for the owner's go (2 Dec 2026); `main` holds merge B.** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and four tabs: Comparison, Weights, Risk and Methodology; merge C adds the Data tab (per-asset statistics, daily prices and returns, CSV downloads). The selection lives in the page address, so it can be shared by link. Every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: merge C to `main` on the owner's go, then Inputs and Returns (merge D), then Part 8. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
 
 ## What this is
 

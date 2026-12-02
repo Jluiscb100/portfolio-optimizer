@@ -196,6 +196,7 @@ def test_f3_programming_error_is_not_an_outage(monkeypatch, fixture_prices):
 
 
 def test_f3_partial_answer_is_not_an_outage(monkeypatch, fixture_prices):
+    lookup_only(monkeypatch, {"AAPL"})  # ZZZZ is a typo: its lookup fails too
     monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices[["AAPL"]])
     result = get_prices(["AAPL", "ZZZZ"], START, END, snapshot_path=FIXTURE)
     assert result.source == "yahoo"
@@ -316,6 +317,7 @@ def test_n3_dates_outside_the_calendar_are_counted_and_named():
 
 
 def test_n4_nothing_requested_in_saved_data_is_not_presented_as_saved_results(monkeypatch):
+    lookup_only(monkeypatch, set())  # a typo: the lookup fails too
     monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
     result = get_prices(["ZZZZQQ"], START, END, snapshot_path=FIXTURE)
     assert result.source == "yahoo" and result.prices.shape == (0, 0)
@@ -459,7 +461,7 @@ def test_u1_unconfirmed_currency_note_only_for_kept_tickers(monkeypatch, fixture
     result = get_prices(["AAPL", "MSFT", "ZZZZ"], START, END)
     assert result.dropped == ["ZZZZ"]
     assert texts(result.notes) == [
-        "ZZZZ removed: no prices returned.",
+        "ZZZZ: Yahoo Finance sent no prices this time. Try again later.",  # its type is known
         "Could not confirm that AAPL is quoted in US dollars.",
     ]
 
@@ -1167,3 +1169,66 @@ def test_saved_prices_has_no_unanswered():
     from optimizer.data import saved_prices
 
     assert saved_prices(["AAPL"], 1).unanswered == []
+
+
+# --- the note for a ticker Yahoo knows but sent no prices for (owner, 2 Dec) ---
+
+NO_ANSWER_NVDA = "NVDA: Yahoo Finance sent no prices this time. Try again later."
+
+
+def test_no_answer_note_in_a_partial_answer(monkeypatch, fixture_prices):
+    lookup_only(monkeypatch, {"AAPL", "NVDA"})
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices[["AAPL"]])
+    result = get_prices(["AAPL", "NVDA", "ZZZZQQ"], START, END, snapshot_path=FIXTURE)
+    assert result.source == "yahoo"
+    assert result.dropped == ["NVDA", "ZZZZQQ"] and result.unanswered == ["NVDA"]
+    assert texts(result.notes) == [
+        NO_ANSWER_NVDA,
+        "ZZZZQQ removed: no prices returned.",  # the lookup failed too: maybe a typo
+    ]
+    assert [n.kind for n in result.notes] == [data.WARNING, data.WARNING]
+
+
+def test_no_answer_note_for_an_empty_column_and_a_type_only_lookup(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"NVDA": None})  # the lookup gave the type, not the currency
+
+    frame = fixture_prices[["AAPL"]].copy()
+    frame["NVDA"] = np.nan
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: frame)
+    result = get_prices(["AAPL", "NVDA"], START, END)
+    assert texts(result.notes) == [NO_ANSWER_NVDA]
+    assert result.notes[0].kind == data.WARNING
+
+
+def test_no_answer_note_when_yahoo_sends_nothing_and_nothing_is_saved(monkeypatch):
+    lookup_only(monkeypatch, {"NVDA"})
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["NVDA", "ZZZZQQ"], START, END, snapshot_path=FIXTURE)
+    assert result.prices.empty and result.source == "yahoo"
+    assert result.dropped == ["NVDA", "ZZZZQQ"] and result.unanswered == ["NVDA"]
+    assert texts(result.notes) == [
+        data.TEXT_YAHOO_NONE,
+        NO_ANSWER_NVDA,
+        "ZZZZQQ removed: no prices returned.",
+    ]
+    assert {n.kind for n in result.notes} == {data.WARNING}
+
+
+def test_saved_data_stands_in_keeps_the_not_saved_reason(monkeypatch):
+    # The shown prices come from the saved data, so the reason NVDA is absent is that file.
+    lookup_only(monkeypatch, {"AAPL", "NVDA"})
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL", "NVDA"], START, END, snapshot_path=FIXTURE)
+    assert result.source == "snapshot" and result.unanswered == ["NVDA"]
+    assert texts(result.notes) == [
+        data.TEXT_FALLBACK,
+        "NVDA removed: the saved data only covers the example portfolio.",
+    ]
+
+
+def test_saved_data_with_no_prices_in_the_window_keeps_no_prices_returned(monkeypatch):
+    lookup_only(monkeypatch, {"AAPL"})
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL"], date(2021, 1, 1), date(2021, 6, 30), snapshot_path=FIXTURE)
+    assert "AAPL removed: no prices returned." in texts(result.notes)
+    assert not any("Try again later" in t for t in texts(result.notes))

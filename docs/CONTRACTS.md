@@ -40,6 +40,7 @@ portfolio-optimizer/
 │  │  ├─ tab_comparison.py   frontier, layers, target-volatility slider and cards, points table
 │  │  ├─ tab_weights.py      weights heatmap table
 │  │  ├─ tab_risk.py         concentration table, risk contribution dot plot, correlation heatmap
+│  │  ├─ tab_data.py         per-asset statistics (sample volatility), daily prices and returns, three CSV downloads
 │  │  └─ tab_methodology.py  the Methodology tab, drawn from docs/methodology.md
 │  └─ charts/
 │     ├─ theme.py            Plotly theme and the method colors
@@ -71,7 +72,7 @@ class PriceData:
     notes: list[Note]           # plain-English messages the app can show
     asset_types: dict[str, str] # kept tickers in column order: "equity", "etf", "cryptocurrency", or "unknown" if
                                 # the lookup failed; saved data is "equity"; {} for the empty result
-    unanswered: list[str]       # subset of `dropped`, request order, default []: tickers Yahoo returned no prices for
+    unanswered: list[str]       # subset of `dropped`, request order, default []: tickers Yahoo returned no prices for; each one's note is `TEXT_NO_ANSWER` ("NVDA: Yahoo Finance sent no prices this time. Try again later.", a warning) when the prices shown are Yahoo's or there are none; when the saved data stands in, the note says why it is not in the saved data
                                 # in this download although it knows the symbol (its lookup answered with a currency
                                 # or a type), so a passing failure is likely, not a ticker that does not exist.
                                 # Never lists tickers rejected for type or currency, nor tickers dropped for poor
@@ -328,7 +329,7 @@ In a state without results the tabs are not drawn: there the footer's link opens
 
 Stable, because addresses and shared links name them.
 
-- Tabs, in order: Comparison, Weights, Risk, Methodology (`app/components/tabs.py`). Data, Inputs and Returns join as each is built; a tab that is not ready is not listed. In the address a tab is its name in lower case, so renaming a tab breaks the links that name it.
+- Tabs, in order: Comparison, Weights, Risk, Data, Methodology (`app/components/tabs.py`). Inputs and Returns join in merge D (final order: Comparison, Weights, Risk, Inputs, Data, Returns, Methodology); a tab that is not ready is not listed. In the address a tab is its name in lower case, so renaming a tab breaks the links that name it.
 - Every heading of `docs/methodology.md` the tab draws gets the anchor `labels.methodology_anchor(heading)`: lower case, each run of characters that is not a letter or a digit becomes one hyphen, none at either end ("1-day VaR (95%)" gives `1-day-var-95`). Renaming a heading changes its anchor: the links the app builds follow it (through the keys below), links already shared no longer land on it.
 - Every "Learn more" link and the footer's link are built from one table of section keys (`labels.METHODOLOGY_SECTIONS`); a test checks that every key names a heading the document has.
 

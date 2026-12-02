@@ -1,10 +1,10 @@
 """On-screen metric labels, and one-line definitions of the metrics and methods, in one place.
 
-For Part 7 (the Data tab): `optimizer.estimators.asset_statistics` must receive
-`inputs.periods_per_year` (365 for a crypto-only selection, else 252), so its per-asset figures
-are annualized like the ones the methods use; build the inputs with `cache.inputs_for`.
+The Data tab passes `annualization_factor` of the selection's types (365 for a crypto-only
+selection, else 252), the rule the inputs apply, to `optimizer.estimators.asset_statistics`,
+so its per-asset figures are annualized like the ones the methods use.
 
-The comparison table, the method selector, and the Risk and Methodology tabs of Part 7 take
+The comparison table, the method selector, and the Risk, Data and Methodology tabs take
 their words from here, so they cannot drift apart. Method display names come from the package
 (`METHODS[i].name`); only their definitions live here. Every entry carries the key of its
 Methodology section, for the "Learn more" links.
@@ -580,8 +580,119 @@ METHODOLOGY_SECTION_MISSING = "This part of the methodology could not be found j
 # The document's heading for the disclosures, and the plan's, which the tab falls back to.
 METHODOLOGY_DISCLOSURES = "Disclosures"
 PLAN_DISCLOSURES = "7. Disclosures"
-# Paragraphs of the document the tab never shows: a temporary note written for readers of the
-# file on GitHub while the tab was being built (the owner wants it gone once the tab ships).
-METHODOLOGY_NOT_SHOWN = (
-    "Some sections describe charts and tabs that arrive in the next version of the app.",
+
+
+# Data tab, merge C (components/tab_data.py). Two blocks, each with a heading and an info control
+# that links to its Methodology section: the statistics of each asset, and the daily prices and
+# returns. Each column of the statistics table has its own info control in a row of keys above
+# the table. Three CSV files, one per table.
+TAB_DATA = "Data"
+DATA_INTRO = (
+    "The numbers behind every tab, for the dates on screen: each asset on its own, then the "
+    "daily prices and returns they come from, ready to download."
 )
+DATA_SECTIONS = {"statistics": "asset-statistics", "series": "returns-and-inputs"}
+METHODOLOGY_SECTIONS.update(
+    {
+        "asset-statistics": "Statistics for each asset",
+        "returns-and-inputs": "Returns and inputs",
+    }
+)
+
+STATS_TITLE = "Statistics for each asset"
+STATS_HELP = "Each asset measured on its own over the dates you chose, before any portfolio."
+STATS_KEYS = "What the columns mean"  # before the row of info controls above the table
+STATS_FIRST_COLUMN = "Asset"
+STATS_REGION = "Statistics for each asset on its own"  # the table's name
+
+
+@dataclass(frozen=True)
+class Column:
+    label: str  # the column's header and its info control's name
+    definition: str  # one sentence
+    is_percent: bool
+    decimals: int
+
+
+# The statistics table's columns, by the package's names (optimizer.estimators.asset_statistics),
+# in order. The volatility's label says it is the sample one (owner's decision of 2 Dec).
+STATS_COLUMNS = {
+    "mean": Column("Average return", METRICS["expected_return"].definition, True, 1),
+    "std": Column(
+        "Volatility (sample)",
+        "How much the asset's value swings in a year, always the sample measure, whichever "
+        "estimator you chose.",
+        True,
+        1,
+    ),
+    "min": Column(
+        "Worst day",
+        "The asset's lowest return on a single day of the period, not annualized.",
+        True,
+        2,
+    ),
+    "max": Column(
+        "Best day",
+        "The asset's highest return on a single day of the period, not annualized.",
+        True,
+        2,
+    ),
+    "cv": Column(
+        "Coefficient of variation",
+        "Volatility for each unit of average return; n/a when the average return is zero or "
+        "negative.",
+        False,
+        2,
+    ),
+    "sharpe": Column("Sharpe", METRICS["sharpe"].definition, False, SHARPE_DECIMALS),
+}
+NOT_AVAILABLE = "n/a"  # a coefficient of variation with a mean of zero or below (owner, 2 Dec)
+STATS_NOTE = (
+    "Average return and volatility are annualized; the worst and best day are single-day "
+    "returns. The volatility here is always the sample one."
+)
+# Under the table while Ledoit-Wolf is chosen, after the note above.
+STATS_LEDOIT_WOLF = (
+    "You chose Ledoit-Wolf under More options: the portfolios and the Risk tab's correlation "
+    "use it, while the volatility and Sharpe columns here keep the sample volatility."
+)
+
+SERIES_TITLE = "Daily prices and returns"
+SERIES_HELP = (
+    "Adjusted closing prices, which include dividends and splits, and the simple return from "
+    "one trading day to the next."
+)
+SERIES_INTRO = (
+    "Each return is the change from one trading day's price to the next, so the returns start "
+    "one day after the prices."
+)
+PRICES_TABLE = "Daily prices (adjusted closes)"  # the expanders
+RETURNS_TABLE = "Daily returns"
+DATE_COLUMN = "Date"
+
+# The downloads: one CSV file per table, named for what it holds and the dates of the prices.
+DOWNLOAD_STATS = "Download the statistics (CSV)"
+DOWNLOAD_PRICES = "Download the prices (CSV)"
+DOWNLOAD_RETURNS = "Download the returns (CSV)"
+FILE_NAMES = {
+    "statistics": "asset-statistics-{start}-to-{end}.csv",
+    "prices": "daily-prices-{start}-to-{end}.csv",
+    "returns": "daily-returns-{start}-to-{end}.csv",
+}
+# The statistics file's header, by the package's names; plus the risk-free rate the Sharpe used.
+CSV_ASSET = "asset"
+CSV_DATE = "date"
+CSV_STATS_COLUMNS = {
+    "mean": "average_return_annualized",
+    "std": "volatility_sample_annualized",
+    "min": "worst_day",
+    "max": "best_day",
+    "cv": "coefficient_of_variation",
+    "sharpe": "sharpe",
+}
+CSV_RISK_FREE = "risk_free_rate"
+
+
+def file_name(table: str, start, end) -> str:
+    """start and end are dates; written as 2026-11-30."""
+    return FILE_NAMES[table].format(start=f"{start:%Y-%m-%d}", end=f"{end:%Y-%m-%d}")

@@ -125,12 +125,13 @@ def test_four_tabs_in_order_and_no_other():
     at = run_app()
 
     assert not at.exception
-    assert [t.label for t in at.tabs] == ["Comparison", "Weights", "Risk", "Methodology"]
+    assert [t.label for t in at.tabs] == ["Comparison", "Weights", "Risk", "Data", "Methodology"]
     labels, tabs = sys.modules["labels"], sys.modules["components.tabs"]
     assert [name for name, _ in tabs.TABS] == [
         labels.TAB_COMPARISON,
         labels.TAB_WEIGHTS,
         labels.TAB_RISK,
+        labels.TAB_DATA,
         labels.TAB_METHODOLOGY,
     ]
     assert opening_index(at) == 0  # Comparison first, as before
@@ -139,8 +140,9 @@ def test_four_tabs_in_order_and_no_other():
 @pytest.mark.parametrize(
     ("value", "index"),
     [
-        ("methodology", 3),
-        ("Methodology", 3),
+        ("methodology", 4),
+        ("Methodology", 4),
+        ("data", 3),
         ("risk", 2),
         ("weights", 1),
         ("comparison", 0),
@@ -270,15 +272,16 @@ def test_the_eight_disclosures_are_drawn_in_full_and_open():
     check_disclosures(tab())
 
 
-def test_the_temporary_sentence_is_never_shown(tmp_path):
-    # With the file as it is (the sentence may or may not still be there), then without it.
-    assert TEMPORARY not in text_of(tab())
-
-    copy = tmp_path / "methodology.md"
-    copy.write_text(DOC.read_text(encoding="utf-8").replace(TEMPORARY, ""), encoding="utf-8")
-    at = tab(DOC=copy)
+def test_the_temporary_sentence_is_gone_and_the_page_opens_on_what_it_explains():
+    # Merge C took the sentence out of the document, and the tab's filter for it with it.
+    assert TEMPORARY not in DOC.read_text(encoding="utf-8")
+    at = tab()
     assert TEMPORARY not in text_of(at)
-    assert "This page explains how every number in the app is built." in text_of(at)
+    assert "next version" not in text_of(at)
+    assert at.markdown[0].value.startswith(
+        "This page explains how every number in the app is built."
+    )
+    assert not hasattr(sys.modules["labels"], "METHODOLOGY_NOT_SHOWN")
 
 
 def test_the_text_comes_from_the_file(tmp_path):
@@ -312,7 +315,7 @@ def test_no_sentence_of_the_document_is_written_in_the_tabs_code():
         if len(s.strip()) > 40 and "$" not in s
     ]
     assert long_doc_sentences
-    copied = [s for s in long_doc_sentences if s in app and s != TEMPORARY]
+    copied = [s for s in long_doc_sentences if s in app]
     assert not copied
 
 
@@ -393,6 +396,8 @@ def every_key() -> dict[str, str]:
     keys |= {f"layer {k}": s for k, s in getattr(labels, "LAYER_SECTIONS", {}).items()}
     # The Risk tab's block headings (merge B); its concentration rows are metrics above.
     keys |= {f"risk {k}": s for k, s in getattr(labels, "RISK_SECTIONS", {}).items()}
+    # The Data tab's block headings (merge C); its six column keys link to its statistics block.
+    keys |= {f"data {k}": s for k, s in getattr(labels, "DATA_SECTIONS", {}).items()}
     return keys
 
 
@@ -448,10 +453,11 @@ def test_every_bubble_the_note_and_the_footer_link_to_their_section_in_the_same_
     found = link_targets(markup)
     assert len(set(found)) >= 7 + 5 + 1  # seven metrics, five methods, the note
     # Only the two metrics that both the comparison table and the Risk tab's concentration
-    # block show have two bubbles, each with the same link.
+    # block show have two bubbles, each with the same link; and the Data tab's statistics block
+    # has seven, its heading's and one for each of its six columns.
     twice = sorted(h.split("#")[1] for h in set(found) if found.count(h) > 1)
-    assert twice == ["effective-n", "largest-weight"]
-    assert len(found) == len(set(found)) + 2
+    assert twice == ["effective-n", "largest-weight", "statistics-for-each-asset"]
+    assert len(found) == len(set(found)) + 2 + 6
     assert set(found) == expected
     assert markup.count('class="po-learn"') == markup.count(
         'class="po-learn" href="?tab=methodology#'
@@ -497,7 +503,7 @@ def test_following_a_link_opens_the_methodology_tab_and_leaves_the_selection_as_
     opened = run_app(**{k: v[0] for k, v in parse_qs(address.query).items()})
 
     assert not opened.exception
-    assert opening_index(opened) == 3 and opening_index(at) == 0
+    assert opening_index(opened) == 4 and opening_index(at) == 0
     assert f'data-anchor="{address.fragment}"' in text_of(opened)
     assert selection(opened) == before
     assert before == {

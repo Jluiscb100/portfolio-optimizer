@@ -302,7 +302,7 @@ def test_the_tabs_are_the_listed_ones_and_the_table_is_above_them():
     labels, tabs = sys.modules["labels"], sys.modules["components.tabs"]
     listed = [name for name, _ in tabs.TABS]
     assert [t.label for t in at.tabs] == listed  # no tab that is not in the list
-    assert listed == ["Comparison", "Weights", "Risk", "Methodology"]
+    assert listed == ["Comparison", "Weights", "Risk", "Data", "Methodology"]
     assert listed[:2] == [labels.TAB_COMPARISON, labels.TAB_WEIGHTS]
     text = page_text(at).lower()
     assert "coming soon" not in text

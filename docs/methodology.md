@@ -1,7 +1,5 @@
 # Methodology
 
-Some sections describe charts and tabs that arrive in the next version of the app.
-
 This page explains how every number in the app is built. It starts with the five methods, one section each, and then covers the data, each metric, the charts, the limits and the disclosures. Each part begins in plain words; the formulas come after, for readers who want them.
 
 You pick a set of assets and a period. The app gets their daily prices from Yahoo Finance (the ready-made example opens on a saved copy of them, see Data), measures how each asset behaved over that period (its average return, how much it moved, and how the assets moved together) and builds five portfolios from those measurements, each with a different rule. It does not forecast, it does not simulate possible futures, and it does not tell you what to buy. Everything on the screen describes the period you chose.
@@ -243,7 +241,21 @@ The heatmap is computed from the covariance estimator you chose (sample or Ledoi
 
 ### Statistics for each asset
 
-The Data tab shows each asset on its own: its annualized average return and volatility, its worst and best single day, the coefficient of variation (volatility divided by average return) and its own Sharpe ratio.
+The Data tab shows each asset on its own, for the dates you chose: its average return and volatility, its worst and best single day, the coefficient of variation and its own Sharpe ratio. It also shows the daily prices (adjusted closes) and the daily returns, and lets you download them, together with these statistics, as CSV files.
+
+The average return and the volatility are annualized with the same number of periods per year $A$ as everywhere else in the app. With $r_t$ the daily return of one asset over $T$ days and $\bar r$ their mean:
+
+$$\mu = A \,\bar r \qquad \sigma = \sqrt{A}\,\sqrt{\frac{1}{T-1}\sum_{t=1}^{T}(r_t - \bar r)^2}$$
+
+The volatility here is always the sample one (divisor $T - 1$), even when you choose Ledoit-Wolf for the methods, because this tab describes the data as it is, before any estimator is applied. The screen labels it as the sample volatility, so it can differ slightly from the volatility the methods use.
+
+The worst and best day are the lowest and highest single-day simple returns in the period. They are not annualized.
+
+The coefficient of variation is the volatility divided by the average return, how much an asset moved for each unit of return it delivered. When the average return is zero or negative the ratio means nothing, so the screen shows "n/a" instead.
+
+$$\mathrm{CV} = \frac{\sigma}{\mu} \quad (\mu > 0) \qquad \mathrm{Sharpe} = \frac{\mu - r_f}{\sigma}$$
+
+Each asset's Sharpe ratio uses the same risk-free rate $r_f$ as the portfolios, so the two can be compared directly.
 
 ## The efficient frontier
 
