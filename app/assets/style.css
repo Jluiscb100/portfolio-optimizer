@@ -189,6 +189,12 @@
   padding-left: 1.1rem;
 }
 
+/* The copy of the asset box's notices under the box: for phone widths only, where the sidebar
+   covers the page. Above 640px the notice is in the main area and this copy stays hidden. */
+.st-key-po-phone-notes {
+  display: none;
+}
+
 /* The one-sentence answer: the most important line on the page, in the text face; justified
    like body text where its line is long enough. The card carries the sentence's font size, so
    its container query measures in it. */
@@ -1115,6 +1121,18 @@
 /* Phone width (about 390px; Streamlit collapses the sidebar). The table scrolls inside its
    own frame (see .po-table-wrap). */
 @media (max-width: 640px) {
+  .st-key-po-phone-notes {
+    display: block;
+  }
+
+  .st-key-po-phone-notes .po-notice {
+    margin: 0.25rem 0 0.5rem;
+  }
+
+  .st-key-po-phone-notes .po-notice p {
+    text-align: left;
+  }
+
   .po-header {
     padding: 1.2rem 1.25rem;
     border-radius: 16px;

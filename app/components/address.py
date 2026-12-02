@@ -35,9 +35,11 @@ shown. The tickers kept go on to the data layer's checks, and here a link differ
 input: a word with a ticker's shape is still someone else's word, so the assets of a link that
 the data layer drops are taken out of the selection before anything is drawn and only counted
 (Home.py, `screen_link_assets`), where a typed one is named with the reason. A typed asset
-that was dropped stays in the asset box but is not written into the address or a link. When
-Yahoo gave no answer for the selection as a whole, nothing is dropped: the address keeps
-every asset, and a link's unconfirmed ones are held back from the page, still unnamed.
+that was dropped stays in the asset box but is not written into the address or a link. An
+asset Yahoo did not answer for is not dropped: when Yahoo gave no answer for the selection as
+a whole, every asset, and in a partial answer each one Yahoo knows but sent no prices for
+(`PriceData.unanswered`). The address keeps them; a link's are held back from the page, still
+unnamed, and a typed one is named in the data notes as before.
 """
 
 from collections.abc import Callable, Mapping

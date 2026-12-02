@@ -581,6 +581,37 @@ def test_the_script_is_one_instance_lets_go_on_input_and_has_a_time_limit():
     assert source.count("setInterval(") == 1 and source.count("clearInterval(timer)") == 1
 
 
+def test_the_script_makes_every_address_write_replace_the_current_history_entry():
+    # Streamlit writes the address with history.pushState and, on the Cloud, the outer page
+    # pushes an entry of its own; the script turns both into replaceState, once per document,
+    # so Back leaves the app (owner's decision, merge B).
+    source = SCRIPT_FILE.read_text(encoding="utf-8")
+    first = source[: source.index("if (window.poAnchor)")]
+    assert "from adding history entries" in first and "Back leaves the app" in first
+
+    # The swap itself, verbatim, right after the one-instance guard: this page, and the outer
+    # page only when there is one and the browser lets the frame reach it.
+    swap = """  window.poAnchor = true;
+  // Every address write replaces the current history entry; nothing else of the history changes.
+  const replaceOnly = (h) => {
+    h.pushState = function (s, t, u) {
+      return h.replaceState(s, t, u);
+    };
+  };
+  replaceOnly(window.history);
+  try {
+    if (window.parent !== window) replaceOnly(window.parent.history);
+  } catch {
+"""
+    assert source.count(swap) == 1
+    code = source[source.index("if (window.poAnchor)") :]  # past the header comment
+    assert code.count("pushState") == 1 and code.count("replaceState") == 1
+    assert code.count("window.parent") == 2 and code.count("replaceOnly") == 3
+    # Nothing else of the history: no navigation, no reading of past entries.
+    for word in ["history.back", "history.go", "history.forward", "history.length", ".state"]:
+        assert word not in source, word
+
+
 def test_the_script_depends_on_one_attribute_of_streamlit_and_streamlit_still_has_it():
     # The script stops early once the app is idle, which it reads from this attribute of the
     # app's root element. If Streamlit renames it, this test says so (the script would then

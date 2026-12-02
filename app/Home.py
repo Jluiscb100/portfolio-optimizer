@@ -32,9 +32,11 @@ st.set_page_config(page_title="Portfolio Optimizer", layout="wide")
 page.apply_styles()
 
 
-def input_notices() -> None:
+def input_notices(box_notes, typed: bool) -> None:
     """What a link or the asset box held that could not be taken as given, said once. Asked
-    after the results are drawn: a chosen volatility can only be judged against its range."""
+    after the results are drawn: a chosen volatility can only be judged against its range.
+    What typing in the asset box caused is also drawn under the box (box_notes), for phone
+    widths, where the sidebar covers the page; a link's notices are in the main area only."""
     unusable, left_out = address.dropped(), sidebar.assets_left_out()
     unchecked = sidebar.assets_unchecked()
     about_link = [labels.link_dropped(unusable)] if unusable else []
@@ -45,8 +47,14 @@ def input_notices() -> None:
     refused = sidebar.assets_refused()
     if refused:
         page.notice(labels.ASSETS_REFUSED_TITLE, labels.assets_refused(refused))
+        if typed:
+            with box_notes:
+                page.notice(labels.ASSETS_REFUSED_TITLE, labels.assets_refused(refused))
     if sidebar.assets_cut():
         page.notice(labels.ASSETS_LIMIT_TITLE, labels.assets_limit(sidebar.MAX_ASSETS))
+        if typed:
+            with box_notes:
+                page.notice(labels.ASSETS_LIMIT_TITLE, labels.assets_limit(sidebar.MAX_ASSETS))
 
 
 def no_answer_from_yahoo(data) -> bool:
@@ -58,16 +66,26 @@ def no_answer_from_yahoo(data) -> bool:
     return data.source == "snapshot" or data.prices.empty
 
 
+def dropped_for_good(data) -> list[str]:
+    """The assets the data layer dropped that are not a passing failure: none when Yahoo gave
+    no answer for the selection as a whole, else the dropped ones without those Yahoo knows
+    but sent no prices for in this download (`unanswered`)."""
+    if no_answer_from_yahoo(data):
+        return []
+    return [t for t in data.dropped if t not in data.unanswered]
+
+
 def screen_link_assets() -> None:
     """Before the controls are drawn: when this run's assets were read from the address, the
-    ones the data layer cannot use (unknown, no prices, any reason) are taken out of the
-    selection and only counted. A link's words are not the visitor's, so they are never put
-    on the page, as a tag in the asset box or in a note; the notes then come from the prices
-    of the assets kept. Assets the visitor types keep their notes by name.
+    ones the data layer cannot use (unknown, no full history, any reason) are taken out of
+    the selection and only counted. A link's words are not the visitor's, so they are never
+    put on the page, as a tag in the asset box or in a note; the notes then come from the
+    prices of the assets kept. Assets the visitor types keep their notes by name.
 
-    When Yahoo gave no answer at all, nothing is taken out for good: the assets that cannot
-    be confirmed are held back from the page, counted and still unnamed, and the address
-    keeps the link's whole selection."""
+    An asset Yahoo did not answer for is not taken out for good: when Yahoo gave no answer at
+    all, every asset the saved data cannot confirm, and in a partial answer every asset Yahoo
+    knows but sent no prices for. These are held back from the page, counted and still
+    unnamed, and the address keeps them."""
     if not sidebar.assets_by_link():
         return
     tickers, start, end, years = sidebar.chosen()
@@ -78,23 +96,36 @@ def screen_link_assets() -> None:
         return
     if no_answer_from_yahoo(data):
         sidebar.hold_back(list(data.prices.columns))
-    else:
-        sidebar.leave_out(data.dropped)
+        return
+    gone = dropped_for_good(data)
+    if gone:
+        sidebar.leave_out(gone)
+    if data.unanswered:
+        sidebar.hold_back([t for t in tickers if t not in data.unanswered])
 
 
-def show_results(data_line_slot) -> bool:
-    """Draws the results, or says why there are none. Returns whether the tabs were drawn."""
+def show_results(data_line_slot, box_slot: dict, typed: bool) -> bool:
+    """Draws the results, or says why there are none. Returns whether the tabs were drawn.
+    The asset box's container goes into box_slot for the notices asked for afterwards."""
     screen_link_assets()
     choice = sidebar.data_controls(cache.risk_free())
+    box_slot["notes"] = choice.box_notes
+
+    def data_notes(notes) -> None:
+        page.data_notes(notes)
+        if typed:  # the notes about what was just typed are also drawn under the box
+            with choice.box_notes:
+                page.data_notes(notes)
+
     dates_ok = choice.start < choice.end
     if choice.saved_example:
         data = cache.saved_example(choice.tickers, choice.years)
     elif choice.tickers and dates_ok:
         data = cache.prices(choice.tickers, choice.start, choice.end)
-        if not no_answer_from_yahoo(data):
-            # Yahoo answered and still dropped these: they stay in the asset box with their
-            # note, and out of the address and the links of this run.
-            sidebar.assets_dropped(data.dropped)
+        # Yahoo answered and still dropped these: they stay in the asset box with their note,
+        # and out of the address and the links of this run. An asset Yahoo did not answer
+        # for is named in the notes too, but stays in the address and the links.
+        sidebar.assets_dropped(dropped_for_good(data))
     else:
         data = None
     has_prices = data is not None and not data.prices.empty
@@ -116,10 +147,10 @@ def show_results(data_line_slot) -> bool:
         page.notice("Check the dates", "The start date must be before the end date.")
         return False
     if not has_prices:
-        page.nothing_usable(data.notes)
+        page.nothing_usable(data.notes, data_notes)
         return False
 
-    page.data_notes(data.notes)
+    data_notes(data.notes)
 
     if not model.cap.feasible:
         page.notice(
@@ -165,6 +196,7 @@ def show_results(data_line_slot) -> bool:
 # would reload a page without it. Once the tabs are drawn, the footer is drawn again in its
 # place with the link that opens that tab in the same browser tab, on the selection on screen.
 address.read()
+typed_now = sidebar.assets_typed_now()
 page.header()
 data_line_slot = st.container()
 page.educational_line()
@@ -175,9 +207,10 @@ with footer_slot:
 page.landing_script()
 with results_area:
     notices_slot = st.container()  # above the results, filled in after them
-    tabs_drawn = show_results(data_line_slot)
+    box_slot: dict = {}
+    tabs_drawn = show_results(data_line_slot, box_slot, typed_now)
     with notices_slot:
-        input_notices()
+        input_notices(box_slot["notes"], typed_now)
 address.write()
 if tabs_drawn:
     with footer_slot:

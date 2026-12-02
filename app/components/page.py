@@ -198,14 +198,15 @@ def no_assets() -> None:
     )
 
 
-def nothing_usable(notes) -> None:
-    """Empty state when tickers were chosen but none survived; the notes say why."""
+def nothing_usable(notes, say_notes=None) -> None:
+    """Empty state when tickers were chosen but none survived; the notes say why. say_notes
+    draws them (data_notes unless the page wants them also drawn elsewhere)."""
     empty_state(
         "None of these tickers could be used",
         "The notes below say why for each one. Change the selection or the dates, or go back "
         "to the ready-made example.",
     )
-    data_notes(notes)
+    (say_notes or data_notes)(notes)
 
 
 def footer(methodology_href: str | None) -> None:
