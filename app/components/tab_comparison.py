@@ -64,7 +64,7 @@ from labels import (
     prints_as_zero,
     shared_point,
 )
-from optimizer.frontier import target_risk_range
+from optimizer.frontier import asset_points, target_risk_range
 from optimizer.methods import OptimizationError
 
 LAYERS = {  # name: (label, one-line help); all off until the visitor ticks them
@@ -340,11 +340,7 @@ def render(view) -> None:
         # checkbox stays, but the chart, its legend and its note leave the layer out.
         cloud = cache.cloud(*key) if on["cloud"] and not one_asset else None
         # The same holds for the single assets: the one asset is the chart's single point.
-        assets = (
-            frontier_chart.asset_points(cache.inputs_for(*key))
-            if on["single"] and not one_asset
-            else None
-        )
+        assets = asset_points(cache.inputs_for(*key)) if on["single"] and not one_asset else None
         market_line = cache.market_line(*key) if on["line"] else None
         line = market_line if market_line is not None and market_line.reason is None else None
 

@@ -217,6 +217,9 @@ class CapitalMarketLine:
 def capital_market_line(inputs, run, frontier, max_volatility=None) -> CapitalMarketLine: ...
 # the stretch from tangency to end would need borrowing: the app draws it as theory
 
+def asset_points(inputs: Inputs) -> pd.DataFrame: ...
+# each asset on its own: index the tickers, columns volatility (sqrt of its variance in cov) and expected_return (its mu)
+
 @dataclass
 class TargetRiskRange:
     lowest: float              # slider minimum

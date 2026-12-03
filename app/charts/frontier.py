@@ -3,8 +3,7 @@
 Every number comes from the package (`optimizer.frontier`: Frontier, Cloud, CapitalMarketLine,
 TargetRisk) and is written with the table's own formatters, so the chart and the table print a
 value alike. Nothing is computed here beyond where the axes start and end, where a ticker's
-label fits, and each single asset's volatility, the square root of its own variance in the
-package's covariance (`asset_points`).
+label fits. The single assets come from the package too (`asset_points`).
 
 Drawn from the bottom up: the random portfolios, the capital market line, the single assets,
 the frontier, the method points, the markers of the chosen volatility. The layers are quiet and
@@ -13,7 +12,6 @@ in ink or a neutral, never in a method color.
 
 from html import escape
 
-import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
@@ -122,20 +120,6 @@ def cloud_trace(cloud) -> go.Scatter:
         meta={"kind": "cloud"},
         marker=dict(size=4, color=LINE, opacity=0.9),
         hoverinfo="skip",
-    )
-
-
-def asset_points(inputs) -> pd.DataFrame:
-    """Each asset held on its own, from the inputs the chart's portfolios are measured with
-    (`optimizer.estimators.Inputs`): its average return is its own in `mu`, its volatility the
-    square root of its own variance in `cov`, so it follows the chosen estimator. One row per
-    asset, in the inputs' order."""
-    return pd.DataFrame(
-        {
-            "volatility": np.sqrt(np.diag(inputs.cov.to_numpy())),
-            "expected_return": inputs.mu.to_numpy(),
-        },
-        index=inputs.mu.index,
     )
 
 
