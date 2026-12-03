@@ -66,13 +66,15 @@ def no_answer_from_yahoo(data) -> bool:
     return data.source == "snapshot" or data.prices.empty
 
 
-def dropped_for_good(data) -> list[str]:
+def dropped_for_good(data, typed: bool = True) -> list[str]:
     """The assets the data layer dropped that are not a passing failure: none when Yahoo gave
     no answer for the selection as a whole, else the dropped ones without those Yahoo knows
-    but sent no prices for in this download (`unanswered`)."""
+    but sent no prices for in this download (`unanswered`). When `typed` is false, also
+    without the ones dropped for the period (`period_dependent`), which may fit another one."""
     if no_answer_from_yahoo(data):
         return []
-    return [t for t in data.dropped if t not in data.unanswered]
+    passing = set(data.unanswered) | (set() if typed else set(data.period_dependent))
+    return [t for t in data.dropped if t not in passing]
 
 
 def prices_chosen():
@@ -117,23 +119,27 @@ def in_box(tickers: list[str]) -> list[str]:
     return [t for t in tickers if t in sidebar.chosen()[0]]
 
 
-def take_out_own_assets(data) -> list:
+def take_out_own_assets(data, typed: bool) -> list:
     """The visitor's own assets that the data layer dropped for good (unknown, not quoted in US
     dollars, not a stock, ETF or crypto, no full history, too many gaps) are taken out of the
     asset box, and the notes that name them are returned, to be shown on this run, the one
     where their tags disappear (owner, 2 Dec, H07). An asset Yahoo did not answer for stays
     (`dropped_for_good`). Asked again without them until nothing more leaves the box: a
     smaller selection is lined up on its own calendar. Only assets in the box count, so the
-    loop ends even if an answer names one that was not asked for."""
+    loop ends even if an answer names one that was not asked for.
+
+    On a run where nothing was typed (a period or date change, the latest prices, a tab) the
+    drops that depend on the period (`PriceData.period_dependent`) stay in the box with their
+    note: going back to the earlier period brings the asset back into use."""
     said = []
-    while data is not None and (gone := in_box(dropped_for_good(data))):
+    while data is not None and (gone := in_box(dropped_for_good(data, typed))):
         said += notes_about(data, gone)
         sidebar.take_out(gone)
         data = prices_chosen()
     return said
 
 
-def screen_assets() -> list:
+def screen_assets(typed: bool) -> list:
     """Before the controls are drawn, so the asset box opens without what was dropped for good:
     Streamlit allows no change to a widget's value once it is drawn in a run. A link's assets
     are left out unnamed; the visitor's own are taken out with the notes that name them, which
@@ -145,13 +151,13 @@ def screen_assets() -> list:
     if by_link:
         screen_link_assets(data)
         return []
-    return take_out_own_assets(data)
+    return take_out_own_assets(data, typed)
 
 
 def show_results(data_line_slot, box_slot: dict, typed: bool) -> bool:
     """Draws the results, or says why there are none. Returns whether the tabs were drawn.
     The asset box's container goes into box_slot for the notices asked for afterwards."""
-    taken_out = screen_assets()  # the notes of the assets just taken out of the box
+    taken_out = screen_assets(typed)  # the notes of the assets just taken out of the box
     choice = sidebar.data_controls(cache.risk_free())
     box_slot["notes"] = choice.box_notes
 

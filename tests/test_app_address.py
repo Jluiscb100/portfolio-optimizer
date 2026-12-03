@@ -975,6 +975,45 @@ def test_use_the_latest_prices_takes_out_what_yahoo_dropped(monkeypatch):
     assert at.multiselect(key="assets").value == kept
 
 
+def test_a_period_change_keeps_what_the_period_dropped_in_the_box(monkeypatch):
+    # Merge F, F1: ABNB has about 7 years of prices. On 5 years it is used; on 10 years the data
+    # layer drops it for no full history, which depends on the period, so on a run where
+    # nothing was typed it stays in the box with its note and 5 years brings it back.
+    yahoo_that_knows(monkeypatch, known=[*THREE, "ABNB"])
+    all_prices = yfinance.download
+
+    def listed_seven_years_ago(*args, **kwargs):
+        prices = all_prices(*args, **kwargs)
+        before_listing = prices.index < pd.Timestamp.today() - pd.DateOffset(years=7)
+        if not prices.empty and ("Close", "ABNB") in prices.columns:
+            prices.loc[before_listing, ("Close", "ABNB")] = np.nan
+        return prices
+
+    monkeypatch.setattr(yfinance, "download", listed_seven_years_ago)
+    with_abnb = [*THREE, "ABNB"]
+    at = open_at({"assets": " ".join(with_abnb)})
+    assert at.multiselect(key="assets").value == with_abnb
+    assert "<strong>4 assets</strong>" in page_text(at) and "ABNB removed" not in page_text(at)
+
+    at.button_group[0].set_value("10 years").run()
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == with_abnb  # still a chip
+    assert "ABNB removed: no full history" in page_text(at)  # the data layer's note
+    assert "<strong>3 assets</strong>" in page_text(at)  # used: the three that fit
+    assert at.query_params["assets"] == " ".join(with_abnb)
+
+    at.button_group[0].set_value("5 years").run()
+
+    assert at.multiselect(key="assets").value == with_abnb
+    assert "ABNB removed" not in page_text(at) and "<strong>4 assets</strong>" in page_text(at)
+
+    # Typing in the box is the visitor's own change: the H07 rule applies and ABNB leaves.
+    at.button_group[0].set_value("10 years").run()
+    at.multiselect(key="assets").set_value([*with_abnb, "ZZZZQQ"]).run()
+    assert at.multiselect(key="assets").value == THREE
+
+
 def test_use_the_latest_prices_without_an_answer_leaves_the_address_clean():
     at = latest_prices(run_app())  # Yahoo fails: the saved data stands in, nothing is dropped
 

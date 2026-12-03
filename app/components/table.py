@@ -69,16 +69,12 @@ def head_row(first: str, methods) -> str:
     )
 
 
-SWIPE_FROM = 2  # methods from which a table is wider than a phone's frame (measured at 390 px)
-
-
-def swipe_hint(methods: int) -> str:
+def swipe_hint() -> str:
     """The line under a table with a column for each method, for phone width only. The
     stylesheet shows it only while the table's frame can scroll sideways (a scroll timeline on
     the frame); where the browser has none the hint stays hidden, since no count of methods
-    tells reliably whether a table overflows. `po-swipe--few` marks a one-method table."""
-    few = " po-swipe--few" if methods < SWIPE_FROM else ""
-    return f'<p class="po-swipe{few}">{SWIPE_HINT}</p>'
+    tells reliably whether a table overflows."""
+    return f'<p class="po-swipe">{SWIPE_HINT}</p>'
 
 
 def no_value() -> str:
@@ -109,8 +105,7 @@ def table(selected: list[str], values: dict[str, dict[str, float]], links: dict[
         '<div class="po-table-wrap" role="region" aria-label="Comparison of the methods" '
         'tabindex="0"><table class="po-table">'
         '<caption class="po-sr">How the selected methods compare</caption>'
-        f"<thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table></div>"
-        + swipe_hint(len(methods))
+        f"<thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table></div>" + swipe_hint()
     )
 
 

@@ -81,7 +81,7 @@ def concentration_table(methods, by_key: dict, links: dict[str, str]) -> str:
         'tabindex="0"><table class="po-table po-table--risk">'
         f'<caption class="po-sr">{escape(CONCENTRATION_REGION)}</caption>'
         f"<thead><tr>{head_row('Metric', methods)}</tr></thead>"
-        f"<tbody>{''.join(body)}</tbody></table></div>" + swipe_hint(len(methods))
+        f"<tbody>{''.join(body)}</tbody></table></div>" + swipe_hint()
     )
 
 
@@ -102,7 +102,7 @@ def shares_table(assets: list[str], methods, by_key: dict) -> str:
         'tabindex="0"><table class="po-table po-table--weights">'
         f'<caption class="po-sr">{escape(CONTRIBUTION_REGION)}</caption>'
         f"<thead><tr>{head_row(WEIGHTS_FIRST_COLUMN, methods)}</tr></thead>"
-        f"<tbody>{''.join(body)}</tbody></table></div>" + swipe_hint(len(methods))
+        f"<tbody>{''.join(body)}</tbody></table></div>" + swipe_hint()
     )
 
 

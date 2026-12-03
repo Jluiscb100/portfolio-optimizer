@@ -46,7 +46,7 @@ def table(assets: list[str], run, selected: list[str], cap: float) -> str:
         f'tabindex="0"><table class="po-table po-table--weights" style="--cap: {cap:.4f}">'
         f'<caption class="po-sr">{escape(WEIGHTS_REGION)}</caption>'
         f"<thead><tr>{head_row(WEIGHTS_FIRST_COLUMN, methods)}</tr></thead>"
-        f"<tbody>{''.join(body)}</tbody></table></div>" + swipe_hint(len(methods))
+        f"<tbody>{''.join(body)}</tbody></table></div>" + swipe_hint()
     )
 
 

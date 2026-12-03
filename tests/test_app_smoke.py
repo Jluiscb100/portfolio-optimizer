@@ -952,10 +952,7 @@ def test_a_table_with_a_column_for_each_method_has_a_swipe_hint_for_phones():
     hint = "Swipe the table to see the other methods."
 
     assert sys.modules["labels"].SWIPE_HINT == hint
-    assert f'<p class="po-swipe">{hint}</p>' in table_markup(at)  # five methods: it can overflow
-    for key in ["min_variance", "max_sharpe", "risk_parity", "inverse_volatility"]:
-        at.checkbox(key=f"pick-{key}").uncheck().run()  # one method fits a phone's frame
-    assert f'<p class="po-swipe po-swipe--few">{hint}</p>' in table_markup(at)
+    assert f'<p class="po-swipe">{hint}</p>' in table_markup(at)
     # The stylesheet shows it on phones only, and only while the frame can scroll.
     css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
     assert re.search(r"p\.po-swipe \{\s*display: none;", css)

@@ -140,7 +140,7 @@ def summary_table(methods, growth: dict, unit: str, links: dict[str, str]) -> st
         'tabindex="0"><table class="po-table po-table--risk po-table--returns">'
         f'<caption class="po-sr">{escape(SUMMARY_REGION)}</caption>'
         f"<thead><tr>{head_row('Metric', methods)}</tr></thead>"
-        f"<tbody>{''.join(body)}</tbody></table></div>" + swipe_hint(len(methods))
+        f"<tbody>{''.join(body)}</tbody></table></div>" + swipe_hint()
     )
 
 
