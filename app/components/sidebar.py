@@ -38,7 +38,6 @@ ASSETS_TYPED = "assets_typed"  # session key: this run follows a change in the a
 ASSETS_REFUSED = "assets_refused"  # session key: how many entries just given were not tickers
 ASSETS_BY_LINK = "assets_by_link"  # session key: this run's assets were read from the address
 ASSETS_LEFT_OUT = "assets_left_out"  # session key: how many of a link's assets had no prices
-ASSETS_UNUSED = "assets_unused"  # session key: assets in the box that the data layer dropped
 ASSETS_HELD_BACK = "assets_held_back"  # session key: a link's assets while Yahoo gave no answer
 ASSETS_UNCHECKED = "assets_unchecked"  # session key: how many of them are not shown
 # What a ticker may look like, typed or from the page address (`looks_like_ticker`). The length
@@ -122,7 +121,7 @@ def not_tickers(given: list[str]) -> int:
 def hold_assets(tickers: list[str], refused: int = 0) -> None:
     """Put a selection in the asset box: the first MAX_ASSETS, remembering whether any were
     left out, and how many entries were refused as not tickers, so the page can say so. What
-    was known about the selection before it (unused or held-back assets) goes with it."""
+    was known about the selection before it (held-back assets) goes with it."""
     st.session_state["assets"] = tickers[:MAX_ASSETS]
     forget_what_was_dropped()
     st.session_state[ASSETS_CUT] = len(tickers) > MAX_ASSETS
@@ -169,10 +168,16 @@ def assets_by_link() -> bool:
     return st.session_state.pop(ASSETS_BY_LINK, False)
 
 
+def take_out(dropped: list[str]) -> None:
+    """Take assets the data layer dropped for good out of the asset box. Called before the box
+    is drawn: Streamlit allows no change to a widget's value after it is drawn in a run."""
+    st.session_state["assets"] = [t for t in st.session_state["assets"] if t not in dropped]
+
+
 def leave_out(dropped: list[str]) -> None:
     """Take the assets the data layer could not use out of a link's selection, before the
     asset box is drawn, keeping only their number for the notice."""
-    st.session_state["assets"] = [t for t in st.session_state["assets"] if t not in dropped]
+    take_out(dropped)
     st.session_state[ASSETS_LEFT_OUT] = len(dropped)
 
 
@@ -203,23 +208,8 @@ def assets_held_back() -> list[str]:
     return st.session_state.get(ASSETS_HELD_BACK, [])
 
 
-def assets_dropped(dropped: list[str]) -> None:
-    """Said by the page once Yahoo has answered for the selection: the assets in the box that
-    the data layer dropped in this run. They stay in the box, with the note that names them,
-    but are not part of the selection the address and the app's links carry."""
-    st.session_state[ASSETS_UNUSED] = list(dropped)
-
-
-def assets_used() -> list[str]:
-    """The assets in the box without the ones the data layer dropped: what the address and
-    the app's own links carry."""
-    unused = st.session_state.get(ASSETS_UNUSED, [])
-    return [t for t in st.session_state["assets"] if t not in unused]
-
-
 def forget_what_was_dropped() -> None:
-    """A new selection: what was unused or held back belonged to the one before."""
-    st.session_state.pop(ASSETS_UNUSED, None)
+    """A new selection: what was held back belonged to the one before."""
     st.session_state.pop(ASSETS_HELD_BACK, None)
 
 

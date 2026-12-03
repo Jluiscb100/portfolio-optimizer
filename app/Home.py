@@ -22,6 +22,7 @@ from components import (  # noqa: E402
     table,
     tabs,
 )
+from optimizer.data import REMOVED  # noqa: E402
 from optimizer.estimators import (  # noqa: E402
     TRADING_DAYS,
     InputError,
@@ -75,25 +76,27 @@ def dropped_for_good(data) -> list[str]:
     return [t for t in data.dropped if t not in data.unanswered]
 
 
-def screen_link_assets() -> None:
-    """Before the controls are drawn: when this run's assets were read from the address, the
-    ones the data layer cannot use (unknown, no full history, any reason) are taken out of
-    the selection and only counted. A link's words are not the visitor's, so they are never
-    put on the page, as a tag in the asset box or in a note; the notes then come from the
-    prices of the assets kept. Assets the visitor types keep their notes by name.
+def prices_chosen():
+    """The prices of the assets and period the controls hold, asked before they are drawn;
+    None when there is nothing to ask Yahoo (no assets, dates out of order, or the example on
+    its saved prices). The same call as the results', so the second one is a cache hit."""
+    tickers, start, end, years = sidebar.chosen()
+    if not tickers or start >= end or sidebar.is_saved_example(tickers, years):
+        return None
+    return cache.prices(tuple(tickers), start, end)
+
+
+def screen_link_assets(data) -> None:
+    """When this run's assets were read from the address, the ones the data layer cannot use
+    (unknown, no full history, any reason) are taken out of the selection and only counted.
+    A link's words are not the visitor's, so they are never put on the page, as a tag in the
+    asset box or in a note; the notes then come from the prices of the assets kept.
 
     An asset Yahoo did not answer for is not taken out for good: when Yahoo gave no answer at
     all, every asset the saved data cannot confirm, and in a partial answer every asset Yahoo
     knows but sent no prices for. These are held back from the page, counted and still
     unnamed, and the address keeps them."""
-    if not sidebar.assets_by_link():
-        return
-    tickers, start, end, years = sidebar.chosen()
-    if not tickers or start >= end or sidebar.is_saved_example(tickers, years):
-        return
-    data = cache.prices(tuple(tickers), start, end)
-    if not data.dropped:
-        return
+    tickers = list(sidebar.chosen()[0])
     if no_answer_from_yahoo(data):
         sidebar.hold_back(list(data.prices.columns))
         return
@@ -104,28 +107,66 @@ def screen_link_assets() -> None:
         sidebar.hold_back([t for t in tickers if t not in data.unanswered])
 
 
+def notes_about(data, tickers: list[str]) -> list:
+    """The data layer's notes that say why these tickers were removed ("X removed: ...")."""
+    removed = tuple(REMOVED.format(ticker=t, reason="") for t in tickers)
+    return [note for note in data.notes if note.text.startswith(removed)]
+
+
+def take_out_own_assets(data) -> list:
+    """The visitor's own assets that the data layer dropped for good (unknown, not quoted in US
+    dollars, not a stock, ETF or crypto, no full history, too many gaps) are taken out of the
+    asset box, and the notes that name them are returned, to be shown on this run, the one
+    where their tags disappear (owner, 2 Dec, H07). An asset Yahoo did not answer for stays
+    (`dropped_for_good`). Asked again without them until nothing more drops: a smaller
+    selection is lined up on its own calendar."""
+    said = []
+    while data is not None and (gone := dropped_for_good(data)):
+        said += notes_about(data, gone)
+        sidebar.take_out(gone)
+        data = prices_chosen()
+    return said
+
+
+def screen_assets() -> list:
+    """Before the controls are drawn, so the asset box opens without what was dropped for good:
+    Streamlit allows no change to a widget's value once it is drawn in a run. A link's assets
+    are left out unnamed; the visitor's own are taken out with the notes that name them, which
+    are returned for this run."""
+    by_link = sidebar.assets_by_link()  # asked on every run, so it is forgotten after this one
+    data = prices_chosen()
+    if data is None or not data.dropped:
+        return []
+    if by_link:
+        screen_link_assets(data)
+        return []
+    return take_out_own_assets(data)
+
+
 def show_results(data_line_slot, box_slot: dict, typed: bool) -> bool:
     """Draws the results, or says why there are none. Returns whether the tabs were drawn.
     The asset box's container goes into box_slot for the notices asked for afterwards."""
-    screen_link_assets()
+    taken_out = screen_assets()  # the notes of the assets just taken out of the box
     choice = sidebar.data_controls(cache.risk_free())
     box_slot["notes"] = choice.box_notes
 
     def data_notes(notes) -> None:
+        notes = taken_out + notes
         page.data_notes(notes)
         if typed:  # the notes about what was just typed are also drawn under the box
             with choice.box_notes:
                 page.data_notes(notes)
+        elif taken_out:  # a tag that left the box says why there, typed or not
+            with choice.box_notes:
+                page.data_notes(taken_out)
 
     dates_ok = choice.start < choice.end
     if choice.saved_example:
         data = cache.saved_example(choice.tickers, choice.years)
     elif choice.tickers and dates_ok:
+        # An asset Yahoo did not answer for is named in the notes and stays in the box, the
+        # address and the links: it is retried. What Yahoo dropped for good is out already.
         data = cache.prices(choice.tickers, choice.start, choice.end)
-        # Yahoo answered and still dropped these: they stay in the asset box with their note,
-        # and out of the address and the links of this run. An asset Yahoo did not answer
-        # for is named in the notes too, but stays in the address and the links.
-        sidebar.assets_dropped(dropped_for_good(data))
     else:
         data = None
     has_prices = data is not None and not data.prices.empty
@@ -141,7 +182,7 @@ def show_results(data_line_slot, box_slot: dict, typed: bool) -> bool:
             page.data_line(data.prices.shape[1], data.start, data.end, where)
 
     if not choice.tickers:
-        page.no_assets()
+        page.no_assets(sidebar.back_to_example)
         return False
     if not dates_ok:
         page.notice("Check the dates", "The start date must be before the end date.")

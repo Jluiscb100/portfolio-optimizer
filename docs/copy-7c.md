@@ -77,7 +77,7 @@ The selection is kept in the page address, with the open tab, the two chart laye
 
 Assets, typed or in a link, are used only if they look like a ticker symbol: at most 20 plain characters, letters and digits (at least one letter) that may be joined by a single ".", "-" or "=", with "^" allowed in front. Anything else is left out before any lookup and is never repeated on the page: one notice gives the number of entries left out, `{count}`.
 
-An asset that looks like a ticker but cannot be used is treated by who wrote it. Typed by the visitor, it is named with the reason in "A note on the data", as before, and it stays in the asset box; it is not written into the page address or into the app's own links, so a reload, Back or "Learn more" carry only the assets in use and show no notice. In a link, it is taken out of the selection and never named, in the asset box or in a note: the link notice gives only the number, and the address is rewritten without it.
+An asset that looks like a ticker but cannot be used is treated by who wrote it. Typed by the visitor, it is named with the reason in "A note on the data", as before, and taken out of the asset box on the same run, so the note is shown once, as its tag disappears (owner, 2 Dec, H07); it is never written into the page address or into the app's own links, so a reload, Back or "Learn more" carry only the assets in use and show no notice. An asset Yahoo Finance did not answer for is not taken out: it stays in the box, named in the data notes, and is tried again. In a link, an asset that cannot be used is taken out of the selection and never named, in the asset box or in a note: the link notice gives only the number, and the address is rewritten without it.
 
 When Yahoo Finance gives nothing for the selection as a whole (it did not answer, or every asset is unknown to it: the two look the same), nothing is dropped and the address keeps every asset. Typed assets are named in the data notes as before. A link's assets that cannot be confirmed are not shown or named: the link notice gives their number and says to try again later, and opening the link again once Yahoo answers brings them back (owner's decision of 2 Dec).
 
@@ -107,6 +107,14 @@ When Yahoo Finance gives nothing for the selection as a whole (it did not answer
 | Check the tickers | Title of the notice when entries that do not look like a ticker symbol were left out, typed or in a link |
 | 1 entry was left out because it does not look like a ticker symbol such as AAPL or BTC-USD. | Body of that notice for one entry |
 | {count} entries were left out because they do not look like ticker symbols such as AAPL or BTC-USD. | Body of that notice for two or more entries |
+
+## Empty state
+
+Added in merge F (H25). With no asset selected, the message "Pick at least one asset" holds a button that brings the example back in one tap, also on a phone with the panel closed.
+
+| Text | Where it appears |
+|---|---|
+| Use the ready-made example | Button inside the empty state's message |
 
 ## Footer
 

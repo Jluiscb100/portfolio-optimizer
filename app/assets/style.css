@@ -1059,6 +1059,29 @@
   margin: 0 0 0.4rem;
 }
 
+/* The empty state with its button (H25): the keyed container is the card, so the button sits
+   inside the message; the message inside it drops its own frame. */
+.st-key-po-empty-assets {
+  background: #FFFFFF;
+  border: 1px dashed #E4E1EC;
+  border-radius: 16px;
+  padding: 2rem;
+  margin: 0.5rem 0 1rem;
+  align-items: center;
+  gap: 1rem;
+}
+
+.st-key-po-empty-assets .po-empty {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.st-key-po-empty-assets [data-testid="stButton"] {
+  margin-top: 0.5rem;
+}
+
 /* A short message, not a reading paragraph: centered at every width, phones included (the
    selector outweighs the phone rule for body paragraphs). */
 .stMainBlockContainer [data-testid="stMarkdownContainer"] .po-empty p {
@@ -1282,7 +1305,8 @@
     font-size: 1.1rem;
   }
 
-  .po-empty {
+  .po-empty,
+  .st-key-po-empty-assets {
     padding: 1.25rem 1rem;
   }
 

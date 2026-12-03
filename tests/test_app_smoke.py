@@ -283,6 +283,27 @@ def test_no_ticker_shows_the_empty_state():
     assert "could be used" not in text
 
 
+def test_the_empty_state_brings_the_example_back_in_one_tap():
+    # H25: the button is in the message, in the main area, so it works with the panel closed.
+    at = run_app()
+    at.multiselect(key="assets").set_value([]).run()
+
+    button = at.main.button(key="example_button")
+    assert button.label == "Use the ready-made example"
+    button.click().run()
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == list(DEFAULT_PRESET)
+    assert len(method_columns(at)) == 5 and "Pick at least one asset" not in page_text(at)
+    assert [b for b in at.main.button if b.key == "example_button"] == []
+    assert dict(at.query_params) == {}
+
+
+def test_the_example_button_sits_inside_the_empty_state_card():
+    css = STYLE_FILE.read_text(encoding="utf-8")
+    assert ".st-key-po-empty-assets" in css
+
+
 def test_quick_period_changes_the_dates():
     at = run_app()
     five_years = [m.value for m in at.markdown if "po-meta" in m.value]
@@ -1330,7 +1351,7 @@ def test_the_empty_state_and_a_one_line_notice_are_escaped(monkeypatch):
     at = run_app()
     page = sys.modules["components.page"]
 
-    def with_markup():
+    def with_markup(back_to_example):
         page.empty_state("<b>Title</b>", "<i>Text</i>")
         page.notice("<b>Notice</b>", "<i>One line</i>", detail="<u>Detail</u>")
 

@@ -572,6 +572,10 @@ def assets_refused(count: int) -> str:
     return ASSETS_ONE_REFUSED if count == 1 else ASSETS_SEVERAL_REFUSED.format(count=count)
 
 
+# The button inside the empty state (no asset selected) that brings the example back (H25).
+EXAMPLE_BUTTON = "Use the ready-made example"
+
+
 # The footer's opening (components/page.py): the short form of the first disclosure of
 # docs/PLAN.md section 7, in the owner's approved words for its last two ideas.
 FOOTER_DISCLAIMER = (

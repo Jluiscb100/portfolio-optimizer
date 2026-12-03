@@ -2013,7 +2013,8 @@ def test_the_copy_document_quotes_the_labels_exactly():
             on_screen |= {v for v in value.values() if isinstance(v, str)}
     quoted = [row.split(" | ")[0][2:] for row in document.splitlines() if row.startswith("| ")]
     quoted = [text for text in quoted if text not in ("Text", "---")]
-    assert len(quoted) == 65  # 40 of the tabs, 24 of the "Page address" table, 1 of the footer
+    # 40 of the tabs, 24 of the "Page address" table, 1 of the empty state, 1 of the footer
+    assert len(quoted) == 66
     assert len(set(quoted)) == len(quoted)
     assert [text for text in quoted if text not in on_screen] == []
     for name in ["LINE_NOTE", "TARGET_MODEL", "LAYER_TARGET_HELP", "METHODOLOGY_UNAVAILABLE"]:
@@ -2029,6 +2030,7 @@ def test_the_copy_document_quotes_the_labels_exactly():
         assert getattr(labels, name) in quoted, name
     for name in ["ASSETS_REFUSED_TITLE", "ASSETS_ONE_REFUSED", "ASSETS_SEVERAL_REFUSED"]:
         assert getattr(labels, name) in quoted, name
+    assert labels.EXAMPLE_BUTTON in quoted
     assert set(labels.LINK_CONTROLS.values()) <= set(quoted)
     # The two sentences shown in the calculation package's own words are quoted from it
     # exactly (they are not in labels.py, so the table above cannot hold them; review I4).

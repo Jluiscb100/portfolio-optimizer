@@ -828,29 +828,31 @@ def test_back_onto_an_address_with_unknown_assets_names_none_of_them(monkeypatch
     assert len(method_columns(at)) == 5
 
 
-# An asset the visitor typed and the data layer dropped keeps its note by name, and stays in
-# the asset box, but is not written into the address or into a link of that run: a reload,
-# Back and the app's own links then carry only what is used, and count nothing (review N1).
+# An asset the visitor typed and the data layer dropped for good is named with the reason once,
+# on the run that takes it out of the asset box (owner, 2 Dec, H07, replacing his earlier rule
+# that it stays in the box). It is never written into the address or into a link: a reload,
+# Back and the app's own links carry only what is used, and count nothing (review N1).
 
 
-def test_a_typed_unknown_ticker_is_named_with_the_reason_and_kept_out_of_the_address(monkeypatch):
+def test_a_typed_unknown_ticker_is_named_once_and_taken_out_of_the_box(monkeypatch):
     yahoo_that_knows(monkeypatch)
     at = run_app()
 
     at.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO", "locked"]).run()
 
     assert not at.exception
-    assert at.multiselect(key="assets").value == [*THREE, "LOCKED"]  # the visitor's own word
-    assert "LOCKED removed" in page_text(at) and input_notices(at) == []
+    assert at.multiselect(key="assets").value == THREE  # the chip is gone
+    assert "LOCKED removed: no prices returned." in page_text(at) and input_notices(at) == []
+    assert "<strong>3 assets</strong>" in page_text(at)  # the header counts the chips
     assert len(method_columns(at)) == 5
     assert dict(at.query_params) == {"assets": "AAPL MSFT KO"}
     links = [href for href in hrefs(at) if "tab=methodology" in href]
     assert links and all("assets=AAPL+MSFT+KO&" in href for href in links)
     assert not [href for href in hrefs(at) if "LOCKED" in href]
 
-    at.slider(key="rf").set_value(2.0).run()  # still theirs on a later run, still named
-    assert at.multiselect(key="assets").value == [*THREE, "LOCKED"]
-    assert "LOCKED removed" in page_text(at) and input_notices(at) == []
+    at.slider(key="rf").set_value(2.0).run()  # the note was said; the next run is quiet
+    assert at.multiselect(key="assets").value == THREE
+    assert "LOCKED" not in page_and_box(at) and input_notices(at) == []
     assert dict(at.query_params) == {"assets": "AAPL MSFT KO", "rf": "2"}
 
     # A reload, or one of the app's own links: the address the app wrote, in a new session.
@@ -871,55 +873,106 @@ def test_a_typed_unknown_ticker_is_named_with_the_reason_and_kept_out_of_the_add
     assert f"<p>{one_left_out()}</p>" in notices(theirs, LINK_TITLE)[0]
 
 
-def test_adding_an_asset_after_a_dropped_one_writes_the_ones_in_use(monkeypatch):
+def test_typing_a_dropped_ticker_again_names_it_again(monkeypatch):
     yahoo_that_knows(monkeypatch)
     at = run_app()
     at.multiselect(key="assets").set_value(["AAPL", "ZZZZQQ", "MSFT"]).run()
+    assert at.multiselect(key="assets").value == ["AAPL", "MSFT"]
     assert dict(at.query_params) == {"assets": "AAPL MSFT"}
 
-    at.multiselect(key="assets").set_value(["AAPL", "ZZZZQQ", "MSFT", "KO"]).run()
+    at.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO", "ZZZZQQ"]).run()
 
-    assert at.multiselect(key="assets").value == ["AAPL", "ZZZZQQ", "MSFT", "KO"]
+    assert at.multiselect(key="assets").value == THREE
     assert "ZZZZQQ removed" in page_text(at)  # asked again with the new selection, named again
     assert dict(at.query_params) == {"assets": "AAPL MSFT KO"}
 
-    at.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO"]).run()  # the visitor removes it
-    assert "ZZZZQQ" not in page_text(at) and dict(at.query_params) == {"assets": "AAPL MSFT KO"}
 
-
-def test_a_dropped_ticker_beside_the_example_leaves_the_address_clean(monkeypatch):
+def test_a_dropped_ticker_beside_the_example_leaves_the_example(monkeypatch):
     yahoo_that_knows(monkeypatch)
     at = run_app()
 
     at.multiselect(key="assets").set_value([*DEFAULT_PRESET, "ZZZZQQ"]).run()
 
-    # What is in use is the example, and the example's address has no parameter.
+    # What is left is the example, on its saved prices, and its address has no parameter.
+    assert at.multiselect(key="assets").value == list(DEFAULT_PRESET)
     assert "ZZZZQQ removed" in page_text(at) and len(method_columns(at)) == 5
+    assert "<strong>10 assets</strong>" in page_text(at)
+    assert "Ready-made example: Diversified US large caps." in [c.value for c in at.sidebar.caption]
     assert dict(at.query_params) == {}
     assert "?tab=methodology#limitations" in page_text(at)
+
+
+@pytest.mark.parametrize(
+    ("ticker", "quote", "reason"),
+    [
+        ("WALMEX.MX", {"currency": "MXN", "quoteType": "EQUITY"}, optimizer.data.REJECT_REASON),
+        ("^GSPC", {"currency": "USD", "quoteType": "INDEX"}, optimizer.data.REJECT_TYPE_REASON),
+    ],
+)
+def test_a_typed_ticker_of_another_currency_or_type_is_named_and_taken_out(
+    monkeypatch, ticker, quote, reason
+):
+    yahoo_that_knows(monkeypatch, known=[*THREE, ticker])
+    known_quote = yfinance.Ticker
+
+    class Quote:
+        def __init__(self, symbol):
+            known_quote(symbol)  # recorded, and refused when unknown, as before
+            self.fast_info = (
+                quote if symbol == ticker else {"currency": "USD", "quoteType": "EQUITY"}
+            )
+
+    monkeypatch.setattr(yfinance, "Ticker", Quote)
+    at = run_app()
+
+    at.multiselect(key="assets").set_value([*THREE, ticker]).run()
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == THREE
+    assert escape(f"{ticker} removed: {reason}") in page_text(at)
+    assert "<strong>3 assets</strong>" in page_text(at)
+    assert dict(at.query_params) == {"assets": "AAPL MSFT KO"}
+
+
+def test_back_to_the_example_after_a_removal_says_nothing_more(monkeypatch):
+    yahoo_that_knows(monkeypatch)
+    at = run_app()
+    at.multiselect(key="assets").set_value([*THREE, "ZZZZQQ"]).run()
+
+    back = [b for b in at.sidebar.button if b.label.startswith("Back to the example")]
+    back[0].click().run()
+
+    assert at.multiselect(key="assets").value == list(DEFAULT_PRESET)
+    assert "ZZZZQQ" not in page_and_box(at) and dict(at.query_params) == {}
 
 
 def test_dropped_tickers_stay_out_of_the_address_on_exact_dates(monkeypatch):
     yahoo_that_knows(monkeypatch)
     at = run_app()
     at.multiselect(key="assets").set_value([*THREE, "ZZZZQQ"]).run()
+    assert "ZZZZQQ removed" in page_text(at)
 
     exact_dates(at, 400)
 
-    assert not at.exception and "ZZZZQQ removed" in page_text(at)
+    assert not at.exception and at.multiselect(key="assets").value == THREE
     assert dict(at.query_params) == {"assets": "AAPL MSFT KO"} | EXACT
     again = open_at(dict(at.query_params))
     assert again.multiselect(key="assets").value == THREE and input_notices(again) == []
 
 
-def test_use_the_latest_prices_writes_only_the_assets_yahoo_kept(monkeypatch):
+def test_use_the_latest_prices_takes_out_what_yahoo_dropped(monkeypatch):
     kept = [t for t in DEFAULT_PRESET if t != "XOM"]
     yahoo_that_knows(monkeypatch, known=kept)  # one asset of the example has no prices today
     at = latest_prices(run_app())
 
     assert not at.exception and "XOM removed" in page_text(at)
-    assert at.multiselect(key="assets").value == list(DEFAULT_PRESET)  # the box is as it was
+    assert at.multiselect(key="assets").value == kept  # taken out of the box with its note
+    assert "<strong>9 assets</strong>" in page_text(at)
     assert dict(at.query_params) == {"assets": " ".join(kept)}
+
+    at.run()
+    assert "XOM removed" not in page_text(at)  # said once
+    assert at.multiselect(key="assets").value == kept
 
 
 def test_use_the_latest_prices_without_an_answer_leaves_the_address_clean():
@@ -939,6 +992,7 @@ def test_when_every_typed_asset_is_dropped_the_address_keeps_them(monkeypatch):
 
     at.multiselect(key="assets").set_value(["ZZZZQQ", "XQZWVV"]).run()
 
+    assert at.multiselect(key="assets").value == ["ZZZZQQ", "XQZWVV"]  # nothing taken out
     assert "None of these tickers could be used" in page_text(at)
     assert "ZZZZQQ removed" in page_text(at)  # typed: named, as before
     assert dict(at.query_params) == {"assets": "ZZZZQQ XQZWVV"}
@@ -1127,15 +1181,15 @@ def test_a_good_asset_whose_lookup_also_fails_is_still_counted_as_dropped(monkey
 
 def test_a_typed_asset_yahoo_sent_no_prices_for_is_named_and_kept_in_the_address(monkeypatch):
     # As while Yahoo does not answer at all: a typed asset is named in the data notes, stays
-    # in the box, and is not dropped from the address or the links. An unknown one beside it
-    # is dropped as before.
+    # in the box, and is not dropped from the address or the links, since it is retried. An
+    # unknown one beside it is dropped for good and taken out of the box (H07).
     yahoo_that_knows(monkeypatch, known=GOOD, no_prices=["NVDA"])
     at = run_app()
 
     at.multiselect(key="assets").set_value(["AAPL", "NVDA", "ZZZZQQ", "TSLA"]).run()
 
     assert not at.exception
-    assert at.multiselect(key="assets").value == ["AAPL", "NVDA", "ZZZZQQ", "TSLA"]
+    assert at.multiselect(key="assets").value == ["AAPL", "NVDA", "TSLA"]
     text = page_text(at)
     assert "NVDA: Yahoo Finance sent no prices this time. Try again later." in text
     assert "ZZZZQQ removed" in text

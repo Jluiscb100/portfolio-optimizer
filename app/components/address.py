@@ -34,12 +34,12 @@ the same check as for typed ones); the rest are counted for a notice and never l
 shown. The tickers kept go on to the data layer's checks, and here a link differs from typed
 input: a word with a ticker's shape is still someone else's word, so the assets of a link that
 the data layer drops are taken out of the selection before anything is drawn and only counted
-(Home.py, `screen_link_assets`), where a typed one is named with the reason. A typed asset
-that was dropped stays in the asset box but is not written into the address or a link. An
-asset Yahoo did not answer for is not dropped: when Yahoo gave no answer for the selection as
-a whole, every asset, and in a partial answer each one Yahoo knows but sent no prices for
-(`PriceData.unanswered`). The address keeps them; a link's are held back from the page, still
-unnamed, and a typed one is named in the data notes as before.
+(Home.py, `screen_assets`), where the visitor's own is named with the reason once, on the run
+that takes it out of the asset box (H07); so neither is ever written into the address or a
+link. An asset Yahoo did not answer for is not dropped: when Yahoo gave no answer for the
+selection as a whole, every asset, and in a partial answer each one Yahoo knows but sent no
+prices for (`PriceData.unanswered`). The address keeps them; a link's are held back from the
+page, still unnamed, and the visitor's own stays in the box and is named in the data notes.
 """
 
 from collections.abc import Callable, Mapping
@@ -178,11 +178,11 @@ def keyed(key: str, default: Callable[[], object]):
 
 
 def get_assets():
-    """The assets in use: an asset the data layer dropped in this run stays in the asset box,
-    with its note, but is not written into the address or a link (sidebar.assets_used), so a
-    reload, Back and the app's own links carry only what is used."""
-    tickers = sidebar.assets_used()
-    return None if tickers == DEFAULT_PRESET else tickers
+    """The assets in the box. An asset the data layer dropped for good was taken out of the box
+    before it was drawn (Home.py, `screen_assets`), so a reload, Back and the app's own links
+    carry only what is used."""
+    tickers = st.session_state["assets"]
+    return None if tickers == DEFAULT_PRESET else list(tickers)
 
 
 def put_assets(tickers) -> None:

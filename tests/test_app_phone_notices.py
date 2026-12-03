@@ -6,14 +6,17 @@ area only."""
 
 from html import escape
 
+from optimizer.data import DEFAULT_PRESET
 from test_app_address import (
     LIMIT_TITLE,
     MANY,
     REFUSED_TITLE,
     open_at,
+    yahoo_that_knows,
 )
 from test_app_smoke import (
     STYLE_FILE,
+    latest_prices,
     no_network,  # noqa: F401  (autouse: no Yahoo, fresh app modules and caches for every test)
     run_app,
 )
@@ -65,6 +68,32 @@ def test_the_data_notes_of_a_typed_asset_are_said_in_the_sidebar_too():
     assert main and side
     assert all(note in main for note in side)
     assert "ZZZZ" in "".join(side)
+
+
+def test_the_note_of_a_ticker_taken_out_of_the_box_is_said_under_it_once(monkeypatch):
+    # H07: the chip goes, and the note that says why is under the box on that run only.
+    yahoo_that_knows(monkeypatch)
+    at = run_app()
+
+    at.multiselect(key="assets").set_value(["AAPL", "MSFT", "ZZZZQQ"]).run()
+
+    assert at.multiselect(key="assets").value == ["AAPL", "MSFT"]
+    side = [m.value for m in at.sidebar.markdown if "po-notice" in m.value]
+    assert "ZZZZQQ removed" in "".join(side)
+
+    at.run()
+    assert [m.value for m in at.sidebar.markdown if "po-notice" in m.value] == []
+
+
+def test_a_ticker_taken_out_without_typing_is_said_under_the_box_too(monkeypatch):
+    # "Use the latest prices" on a day one asset of the example has no prices: its chip goes,
+    # and the panel says why, though nothing was typed.
+    yahoo_that_knows(monkeypatch, known=[t for t in DEFAULT_PRESET if t != "XOM"])
+    at = latest_prices(run_app())
+
+    side = [m.value for m in at.sidebar.markdown if "po-notice" in m.value]
+    assert "XOM removed" in "".join(side)
+    assert "XOM" not in at.multiselect(key="assets").value
 
 
 def test_a_links_notices_stay_in_the_main_area_only():

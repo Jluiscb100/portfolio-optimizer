@@ -7,7 +7,7 @@ from pathlib import Path
 import streamlit as st
 
 from charts.theme import CONFIG, METHOD_COLORS
-from labels import FOOTER_DISCLAIMER, METHODOLOGY_GITHUB_URL
+from labels import EXAMPLE_BUTTON, FOOTER_DISCLAIMER, METHODOLOGY_GITHUB_URL
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 STYLE = ASSETS / "style.css"
@@ -205,11 +205,16 @@ def empty_state(title: str, text: str) -> None:
     html(f'<div class="po-empty"><h3>{escape(title)}</h3><p>{escape(text)}</p></div>')
 
 
-def no_assets() -> None:
-    empty_state(
-        "Pick at least one asset",
-        "Type a ticker in the panel on the left, or go back to the ready-made example.",
-    )
+def no_assets(back_to_example) -> None:
+    """The empty state, with a button inside the message that brings the example back: in the
+    main area, so one tap does it on a phone with the panel closed (H25). The keyed container
+    is the card (stylesheet, .st-key-po-empty-assets)."""
+    with st.container(key="po-empty-assets"):
+        empty_state(
+            "Pick at least one asset",
+            "Type a ticker in the panel on the left, or go back to the ready-made example.",
+        )
+        st.button(EXAMPLE_BUTTON, key="example_button", type="primary", on_click=back_to_example)
 
 
 def nothing_usable(notes, say_notes=None) -> None:
