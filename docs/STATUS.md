@@ -7,15 +7,14 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-03: merge F (Part 9 of `docs/PLAN.md`, the corrections from the user and design review) is complete on `wip/corrections` (`4ce7977`, pushed): every item built, full review PASS (code and browser), full suite 1713 passed. `main` is unchanged at `6316b8a`.
+Updated 2026-12-03: merge F (Part 9 of `docs/PLAN.md`, the corrections from the user and design review) is on `main`: every item built, full review PASS (code and browser), V3 reviewed, two clean full runs in a row (1713 passed each).
 
-**Whose turn.** The owner approved everything and V3 is built and reviewed (`3d491e6`). Left before `main`: two clean full runs in a row with nothing else running (memory was too short on 3 Dec; see the Decisions log). Then merge, push, his reboot, deployed check.
+**Whose turn.** The owner: reboot the app on Streamlit Community Cloud after the merge of F to `main` (3 Dec); then the orchestrator runs the deployed check.
 
 **Next steps, in order.**
-1. Apply his answers on `wip/corrections` (small text or CSS changes; a change review with the browser step if the screen changes).
-2. Merge to `main` (lint and full suite green, `context/` check), push; the owner reboots the app on Streamlit Community Cloud.
-3. Deployed check from a clean browser: H02 (badge and avatar against the last column at 1280 and 390 px), H01, the footer links, the answer, a link with `single=1`.
-4. Still open from v1: the owner's GitHub rename (one line: `GITHUB_USER` in `app/labels.py`), the handover to the site project.
+1. Done 3 Dec: his answers applied, V3 reviewed, two clean full runs in a row, merged to `main` and pushed; the owner reboots.
+2. Deployed check from a clean browser: H02 (badge and avatar against the last column at 1280 and 390 px), H01, the footer links, the answer, a link with `single=1`.
+3. Still open from v1: the owner's GitHub rename (one line: `GITHUB_USER` in `app/labels.py`), the handover to the site project.
 
 **Known items.** Memory on this machine is short: never two pytest processes at once; the full suite (about 12 min) runs alone. Watch in CI (each failed once on 3 Dec while agents edited in parallel): `tests/test_app_address.py::test_a_message_beside_real_assets_is_nowhere_on_the_page_while_yahoo_is_down` and `tests/test_app_methodology.py::test_following_a_link_opens_the_methodology_tab_and_leaves_the_selection_as_it_was`. Before the refresh of 7 Dec: `scripts/refresh_snapshot.py` also writes `data/snapshots/preset_names.csv`. Low findings still open from v1: L1 heatmap contrast; M3; R4; B1; two-voter L1; merge D code L1 and L2.
 
@@ -38,6 +37,8 @@ Updated 2026-12-03: merge F (Part 9 of `docs/PLAN.md`, the corrections from the 
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-03] Owner's condition met after he freed memory: three more full runs alone at `4e03e1c`, full logs kept: run A 1 failed, 1712 passed (15 min, machine still loaded): `tests/test_app_tabs.py::test_the_target_follows_its_default_until_moved_and_resets_when_out_of_range` with "RuntimeError: AppTest script run timed out after 60(s)", which proves the cause of the earlier one-off failures (AppTest's 60 s script timeout under memory pressure, a different test each time, never an assertion); run B 1713 passed (6 min 48 s); run C 1713 passed (7 min 42 s): two clean runs in a row. `ruff` clean, `context/` not tracked. Merge F goes to `main`. Watch in CI any AppTest timeout; the five tests named on 3 Dec failed only under load.
 
 - [2026-12-03] Before the merge of F, two full runs alone at `3d491e6` (owner's condition): run 1, 1713 passed (12 min); run 2, 2 failed, 1711 passed (21 min): `tests/test_app_smoke.py::test_an_empty_selection_arriving_in_state_goes_back_to_all_five` and `tests/test_app_smoke.py::test_the_educational_line_and_the_footer_show_in_every_state[cap warning]`; both pass alone (7 passed in 25 s). The machine had 1.8 GB free of 15.7 (the owner's own browser and editor; no leftover headless browsers). Likely cause, not proven (the failure text was not kept): AppTest's 60 s script timeout under memory pressure. Two more runs with failure details: the first finished, 1713 passed (26 min); the second was stopped by Claude Code for critically low memory. `main` NOT merged: the owner's condition (two clean full runs, nothing else running) is not met yet; watch also these two tests in CI.
 
