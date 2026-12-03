@@ -102,12 +102,12 @@ Prices are daily adjusted closing prices from Yahoo Finance, read through the op
 
 **How the data is cleaned.** The same rules apply every time:
 
-1. **Full history.** An asset whose first price is more than 7 days after the start of your period does not cover the period and is removed. The 7 days allow for weekends and holidays.
+1. **Full history.** An asset whose first price is more than 7 days after the start of your period does not cover the period and is left out of that period (it can come back with another period). The 7 days allow for weekends and holidays.
 2. **The trading days.** The dates used are the trading days of the stocks and ETFs in your selection: the dates on which more than half of them have a price. Dates outside those trading days are left out. When every asset is a cryptocurrency, every calendar day is used. An asset whose type Yahoo Finance cannot confirm is counted with the stocks.
-3. **Missing data.** An asset with no price on more than 5% of those trading days is removed. When exactly two assets set the trading days (two stocks or ETFs, or two cryptocurrencies on their own) there is no majority, so each is checked against the other's trading days: one with many missing prices is removed instead of costing the other its dates, and the one that remains keeps all of its own.
+3. **Missing data.** An asset with no price on more than 5% of those trading days is left out of that period (it can come back with another period). When exactly two assets set the trading days (two stocks or ETFs, or two cryptocurrencies on their own) there is no majority, so each is checked against the other's trading days: one with many missing prices is left out instead of costing the other its dates, and the one that remains keeps all of its own.
 4. **Nothing is filled in.** If a remaining asset has no price on one of those days, that date is removed for every asset. No price is ever estimated, carried forward or interpolated.
 
-After these steps all assets share exactly the same dates. Whenever an asset or a date is removed, the app tells you which one and why, in notes such as "no price on N% of the trading days (limit 5%)" for an asset, or "N dates left out: half or more of your stocks and ETFs had no price on them" for dates.
+After these steps all assets share exactly the same dates. Whenever an asset or a date is removed, the app tells you which one and why, in notes such as "X is left out of this period: no full history (first price on 27 Dec 2019, the period starts on 2 Dec 2016)" or "X is left out of this period: no price on 13.0% of the trading days (limit 5%)" for an asset, or "N dates left out: half or more of your stocks and ETFs had no price on them" for dates.
 
 **Unusually large one-day moves.** This is a note, not a cleaning rule. When an asset moves +100% or more, or -50% or less, in a single day on the cleaned prices, the app says so in a note and removes nothing, because one such day weighs heavily on that asset's average return and volatility and on every portfolio that holds it.
 
@@ -341,14 +341,14 @@ Below $\sigma_T$ the mix with cash has the higher average return of the two; fro
 
 The slider moves in steps of 0.1 percentage point. It goes from zero (everything in cash) to the last step at or below the volatility of the highest-return portfolio, the right end of the frontier. When maximum Sharpe has no answer there is no mix with cash to show, so the slider covers the fully invested portfolios only and starts at the first step at or above the minimum-variance volatility.
 
-## The sentence above the results
+## The answer above the results
 
-The sentence above the results is built from fixed wording filled with numbers the code has computed; none of it is written by hand or by a language model. It speaks only for the methods you have ticked, and only for those that have a result.
+The answer above the results is two or three short sentences built from fixed wording filled with numbers the code has computed; none of it is written by hand or by a language model. The first names the method that earned the most above cash for the risk it took, with its figures after a colon; the second names the steadiest mix. It speaks only for the methods you have ticked, and only for those that have a result. Where the first sentence would pass 25 words, the count of methods that could be computed becomes a sentence of its own, and if that is not enough the best's figures get one too.
 
 - "Earned the most above cash for the risk it took" means the highest Sharpe ratio among those methods. "Cash" means the risk-free rate, which by default is the US Treasury bill rate described under Data.
-- "The steadiest mix" is the one with the lowest volatility, and "swings" is volatility.
+- "The steadiest mix" is the one with the lowest volatility, and "swings" is volatility (the answer says so the first time it uses the word).
 - Methods whose Sharpe ratio shows the same at two decimals, as in the comparison table, are named together as tied for the most above cash, and a method that did not beat cash is never among them. In the same way, methods whose volatility shows the same at one decimal are named together as the steadiest mixes.
-- A comparison says once that it is made looking back: "With hindsight" when all five methods are compared, "Looking back at the 3 methods you selected" (with your own count) when you have ticked only some of them, and, when a method has no result, how many could be computed, as in "Looking back at the 5 methods, of which 4 could be computed". Each is a reminder that the portfolios are built and measured on the same period.
+- A comparison says once that it is made looking back: "With hindsight" when all five methods are compared, "Looking back at the 3 methods you selected" (with your own count) when you have ticked only some of them, and, when a method has no result, how many could be computed, as in "Of the 5 methods, 4 could be computed. Looking back, ...". Each is a reminder that the portfolios are built and measured on the same period.
 - When none of the methods compared averaged more than cash, the sentence says so and names only the steadiest mix.
 - Methods whose weights all agree to within 0.0001 percentage points are treated as one portfolio. The sentence says the cap is the reason only when those methods, computed again without the cap, would differ.
 - Percentages are rounded to one decimal, except the risk-free rate, which is shown with two decimals, as on its slider.

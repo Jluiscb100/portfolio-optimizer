@@ -1,5 +1,7 @@
 # The answer in two sentences (H37): every form, current and proposed
 
+Built on 3 Dec: the recommended texts (the proposed text where none is recommended; forms marked unchanged are unchanged).
+
 The answer above the results is one sentence today. The proposal splits it in two: first the method that earned the most above cash for the risk it took, then the steadiest mix. This document lists every form the answer can take in the code, each with its current text and the proposed text. Nothing is built yet: the templates change only after your approval.
 
 ## How the texts were made
