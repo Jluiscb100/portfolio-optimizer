@@ -147,6 +147,7 @@ Visible in a short form in the footer, in full in Methodology:
 | APT, investor risk profile | out of scope for now | Changes the product's focus |
 | Market-cap weighting, HRP, Black-Litterman | v2 | Method expansion; the architecture already allows it |
 | Transition map, clickable frontier, EWMA, window sensitivity | v2 | Nice, not essential |
+| Single assets layer: axes that follow the portfolios, with assets beyond them drawn at the edge | v2 | Owner decision of 3 Dec (H17): in v1 the dots set the axes, so one very volatile asset bunches the methods |
 | User accounts and saved portfolios (FastAPI and Next.js) | v2 | Needs a backend and a database |
 | Shorts, leverage, CVaR, discrete allocation, factor models | out of scope | Dilutes focus |
 

@@ -235,7 +235,7 @@ def no_assets(back_to_example) -> None:
     with st.container(key="po-empty-assets"):
         empty_state(
             "Pick at least one asset",
-            "Type a ticker in the panel on the left, or go back to the ready-made example.",
+            "Type a ticker in the asset panel, or use the ready-made example.",
         )
         st.button(EXAMPLE_BUTTON, key="example_button", type="primary", on_click=back_to_example)
 

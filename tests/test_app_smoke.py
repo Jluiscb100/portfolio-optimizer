@@ -280,6 +280,8 @@ def test_no_ticker_shows_the_empty_state():
     assert method_columns(at) == []
     text = page_text(at)
     assert "Pick at least one asset" in text
+    # Owner's wording (V3, 3 Dec): true at every width, also before the panel is opened on a phone
+    assert "Type a ticker in the asset panel, or use the ready-made example." in text
     assert "could be used" not in text
 
 
