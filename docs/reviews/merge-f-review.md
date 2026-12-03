@@ -128,3 +128,12 @@ Reviewer (Opus 5.5). Scope: `git diff 028949c..HEAD` on `wip/corrections` at `1b
 
 - The browser pass (H01 at 390 and 768 px, the inactive quick period, H17 on screen, G3): the parallel reviewer's report.
 - Real phone (H01 taps, H34) and the deployed URL: the owner's hand-check list.
+
+## V3 change review (3 Dec 2026, `34dd545`, reviewer on Sonnet 5.5)
+
+Verdict: **PASS**, no findings. Scope: `git diff 449268f..34dd545` only.
+
+- Text: `app/components/page.py:238` reads "Type a ticker in the asset panel, or use the ready-made example." exactly as the owner worded it. Pinned in `tests/test_app_smoke.py::test_no_ticker_shows_the_empty_state`. `uv run pytest -q tests/test_app_smoke.py -k empty_state`: 6 passed.
+- No em dash in the added lines; no private paths or emails in the PLAN row or the STATUS lines; `git ls-files context` empty.
+- Browser (fresh copy on port 8722, headless Chromium, stopped afterwards). At 1280 px, with the asset box emptied: the card shows the new sentence and the "Use the ready-made example" button; one click restores the example. At 390 px: the text wraps over two lines and reads well; with the panel open the card sits behind it (by design), and after "See the results" the button is visible and one tap restores the example and its table. The old "panel on the left" wording is gone from both widths. Header band, fonts and method colors unchanged in the shots.
+- Not covered (bounded review): the full suite, other tabs, a real phone.
