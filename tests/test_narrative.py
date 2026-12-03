@@ -1,4 +1,4 @@
-"""The answer above the results (two or three short sentences, built on 3 Dec from the texts of
+"""The answer above the results (two to four short sentences, built on 3 Dec from the texts of
 docs/answer-forms.md): fixed words, and only numbers that were computed."""
 
 import re

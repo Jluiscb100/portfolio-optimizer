@@ -3,10 +3,12 @@
 Every number in the answer is formatted from a field of the results or the inputs, or is a
 count of methods or assets; the words are fixed. The answer describes what the methods did
 on this history ("with hindsight": they are built and measured on the same period). It is not
-advice. "Cash" is the risk-free rate. It is two or three short sentences: the method that
+advice. "Cash" is the risk-free rate. It is two to four short sentences: the method that
 earned the most above cash for its risk (or the statement that none did), then the steadiest
 mix; where the first would pass MAX_WORDS, the count of methods that could be computed, and if
-that is not enough the best's figures, get a sentence of their own.
+that is not enough the best's figures, get a sentence of their own. Two is usual, three when
+the best is shared or tied or the first sentence is split, four only when a method in scope
+has no result as well and the count no longer fits inside the opener.
 
 Four rules keep it true. It compares only the methods in scope: the ones the visitor ticked
 (`selected`), all five by default. It only speaks for the methods that have a result: one
@@ -244,7 +246,7 @@ def one_sentence_answer(
     `selected` holds the keys of the methods to speak for, in any order; None means all five.
     Only those methods are compared and named. An empty selection gives "No method is
     selected."; a key that is not a method raises ValueError. (The name is from the version
-    that was one sentence; the answer is now two or three.)
+    that was one sentence; the answer is now two to four sentences.)
     """
     names = {method.key: method.name for method in METHODS}
     if selected is None:

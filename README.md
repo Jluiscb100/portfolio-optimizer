@@ -17,7 +17,7 @@ Educational tool. Not investment advice. Past performance does not guarantee fut
 ## What you can do with it
 
 - **Start from an example or your own list.** The app opens on a ready-made example, so the first screen is never empty. You can type up to 30 tickers instead, choose 3, 5 or 10 years or exact dates, and set the risk-free rate and the maximum weight per asset.
-- **Read the answer first.** Two or three sentences above the results say which method earned the most above cash for the risk it took and which mix was the steadiest.
+- **Read the answer first.** Two to four short sentences above the results say which method earned the most above cash for the risk it took and which mix was the steadiest.
 - **Compare in one table.** Average return, volatility, Sharpe, largest weight, effective number of holdings, and one-day VaR and CVaR, with the strongest value in each row highlighted. Tick the methods you want to see; the whole page follows.
 - **Explore the seven tabs:**
   - **Comparison:** the efficient frontier with each method on it, plus optional random portfolios, the capital market line and a target-volatility slider.
