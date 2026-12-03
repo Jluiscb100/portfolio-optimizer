@@ -1312,6 +1312,68 @@ def test_saved_prices_has_no_unanswered():
     assert saved_prices(["AAPL"], 1).unanswered == []
 
 
+# --- period_dependent: drops by rule 1 (no full history) or rule 2 (too much missing data) ---
+
+
+def _poor(fixture_prices):
+    """KO has no full history (rule 1), JNJ too many gaps (rule 2); AAPL, MSFT are fine."""
+    frame = fixture_prices[["AAPL", "KO", "JNJ", "MSFT"]].copy()
+    frame.loc[frame.index[:20], "KO"] = np.nan
+    frame.iloc[10 : 10 + int(len(frame) * 0.1), frame.columns.get_loc("JNJ")] = np.nan
+    return frame
+
+
+def test_period_dependent_rule_1_and_rule_2_only_in_dropped_order(monkeypatch, fixture_prices):
+    frame = _poor(fixture_prices)
+    period = []
+    _, dropped, _ = clean(frame, list(frame.columns), START, period_dependent=period)
+    assert dropped == ["KO", "JNJ"] and period == ["KO", "JNJ"]
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: frame)
+    result = get_prices(["JNJ", "AAPL", "KO", "MSFT"], START, END)
+    assert result.source == "yahoo"
+    assert result.dropped == ["JNJ", "KO"]
+    assert result.period_dependent == ["JNJ", "KO"]  # same order as dropped
+
+
+def test_period_dependent_leaves_out_the_other_drops(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"EURX": "EUR"}, {"^GSPC": "INDEX"})
+    frame = _poor(fixture_prices)  # no column for ZZZZQQ or EURX
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: frame)
+    result = get_prices(["AAPL", "KO", "ZZZZQQ", "EURX", "^GSPC", "JNJ"], START, END)
+    assert result.dropped == ["KO", "ZZZZQQ", "EURX", "^GSPC", "JNJ"]
+    assert result.period_dependent == ["KO", "JNJ"]
+    assert set(result.period_dependent) <= set(result.dropped)
+
+
+def test_period_dependent_on_the_saved_data_and_the_fallback(monkeypatch, fixture_prices, tmp_path):
+    from optimizer.data import saved_prices
+
+    assert saved_prices(["AAPL"], 1).period_dependent == []
+    path = tmp_path / "poor_prices.csv"
+    _poor(fixture_prices).to_csv(path)
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL", "KO", "TSLA", "JNJ"], START, END, snapshot_path=path)
+    assert result.source == "snapshot"
+    assert result.dropped == ["KO", "TSLA", "JNJ"]
+    assert result.period_dependent == ["KO", "JNJ"]  # TSLA: not in the saved data
+
+
+def test_period_dependent_is_empty_for_the_empty_results(monkeypatch):
+    assert get_prices([], START, END).period_dependent == []
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["ZZZZQQ"], START, END, snapshot_path=FIXTURE)
+    assert result.prices.empty and result.period_dependent == []
+
+
+def test_period_dependent_when_nothing_is_usable(monkeypatch, fixture_prices):
+    frame = fixture_prices[["AAPL"]].copy()
+    frame.loc[frame.index[:20], "AAPL"] = np.nan
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: frame)
+    result = get_prices(["AAPL"], START, END)
+    assert result.prices.empty
+    assert result.dropped == ["AAPL"] and result.period_dependent == ["AAPL"]
+
+
 # --- the note for a ticker Yahoo knows but sent no prices for (owner, 2 Dec) ---
 
 NO_ANSWER_NVDA = "NVDA: Yahoo Finance sent no prices this time. Try again later."

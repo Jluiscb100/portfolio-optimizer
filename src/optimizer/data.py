@@ -124,6 +124,11 @@ class PriceData:
     # in column order. Yahoo's per-ticker lookup used here carries no name, so a ticker the file
     # does not hold has no entry: the name or nothing, never a guess. {} for the empty result.
     names: dict[str, str] = field(default_factory=dict)
+    # The tickers in `dropped` that `clean` rule 1 (no full history for the window) or rule 2 (too
+    # much missing data) removed: they depend on the period chosen, so another period may keep
+    # them. Every other drop (unknown, no prices, other currency, unsupported type, not in the
+    # saved data) is period-independent. A subset of `dropped`, in its order.
+    period_dependent: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -161,6 +166,7 @@ def clean(
     crypto: tuple[str, ...] = (),
     unknown: tuple[str, ...] = (),
     looked_up: tuple[str, ...] = (),
+    period_dependent: list[str] | None = None,
 ) -> tuple[pd.DataFrame, list[str], list[Note]]:
     """Apply the data quality rules. Returns (prices, dropped, notes).
 
@@ -169,10 +175,13 @@ def clean(
     not set the calendar unless every ticker is crypto. `unknown` lists tickers whose type could
     not be looked up: they vote like stocks, but do not by themselves justify saying that crypto
     was read on the stock calendar. `looked_up` lists tickers Yahoo's lookup answered for, on
-    Yahoo data only: one of them with no prices gets "try again later" instead.
+    Yahoo data only: one of them with no prices gets "try again later" instead. If a list is
+    given as `period_dependent`, the tickers dropped by rule 1 (no full history) or rule 2 (too
+    much missing data) are appended to it, in the order of the returned `dropped`.
     """
     raw = raw.reindex(columns=tickers).sort_index()
     dropped, notes, eligible = [], [], []
+    period = period_dependent if period_dependent is not None else []
     for t in tickers:  # rule 1, and tickers with no prices at all
         first = raw[t].first_valid_index()
         if first is None:
@@ -182,6 +191,7 @@ def clean(
                 first=format_day(first.date()), start=format_day(start)
             )
             note = _removed(t, reason)
+            period.append(t)
         else:
             eligible.append(t)
             continue
@@ -201,6 +211,7 @@ def clean(
         missing = _missing(raw[t], reference.get(t, calendar))
         if missing > MAX_MISSING_FRACTION:
             dropped.append(t)
+            period.append(t)
             reason = REASON_MISSING.format(missing=missing, limit=MAX_MISSING_FRACTION)
             notes.append(_removed(t, reason))
     kept = raw[[t for t in eligible if t not in dropped]]
@@ -240,11 +251,16 @@ def _package(
     types = types or {}
     crypto = tuple(t for t, q in types.items() if q == "cryptocurrency")
     unknown = tuple(t for t in tickers if not types.get(t))
-    prices, dropped, clean_notes = clean(raw, tickers, start, unsaved, crypto, unknown, looked_up)
+    period_dependent: list[str] = []
+    prices, dropped, clean_notes = clean(
+        raw, tickers, start, unsaved, crypto, unknown, looked_up, period_dependent
+    )
     notes = notes + clean_notes
     if prices.empty:
         notes.append(Note(WARNING, TEXT_NO_USABLE))
-        return PriceData(pd.DataFrame(), source, start, end, dropped, notes)
+        return PriceData(
+            pd.DataFrame(), source, start, end, dropped, notes, period_dependent=period_dependent
+        )
     prices.index = pd.DatetimeIndex(prices.index).tz_localize(None).normalize().as_unit("ns")
     prices.index.name = "Date"
     prices.columns.name = None
@@ -254,7 +270,14 @@ def _package(
     unlooked = "equity" if source == "snapshot" else "unknown"  # saved tickers are stocks
     asset_types = {t: types.get(t) or unlooked for t in prices.columns}
     return PriceData(
-        prices, source, prices.index[0].date(), prices.index[-1].date(), dropped, notes, asset_types
+        prices,
+        source,
+        prices.index[0].date(),
+        prices.index[-1].date(),
+        dropped,
+        notes,
+        asset_types,
+        period_dependent=period_dependent,
     )
 
 
@@ -409,6 +432,7 @@ def get_prices(
     result = _prices_for(tickers, start, end, snapshot_path, types, looked_up)
     removed = set(rejected + result.dropped)
     result.dropped = [t for t in requested if t in removed]
+    result.period_dependent = [t for t in result.dropped if t in result.period_dependent]
     no_answer = set(result.unanswered)  # _prices_for lists every ticker with no Yahoo prices
     result.unanswered = [
         t for t in result.dropped if t in no_answer and any(clean_info[t])

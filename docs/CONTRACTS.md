@@ -84,6 +84,7 @@ class PriceData:
                                 # scripts/refresh_snapshot.py) holds have an entry, on the saved-data and the Yahoo path alike.
                                 # Yahoo's per-ticker lookup the app already makes (fast_info) carries no name, so a typed
                                 # ticker outside the example has no entry: show the name or nothing, never a guess.
+    period_dependent: list[str] # subset of `dropped`, in its order, default []: tickers dropped for no full history in the window or too much missing data (the period can change that); every other drop is period-independent. Set on every path (Yahoo, saved data, fallback)
 
 # Calendar: the trading days come from the non-crypto tickers that pass the full-history rule (all tickers if every
 # one is crypto; an unknown type counts as non-crypto). Crypto is read on those dates, so its weekend moves fold into
