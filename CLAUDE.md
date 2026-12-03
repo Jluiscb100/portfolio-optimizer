@@ -4,7 +4,7 @@
 
 Read this first. Everything below it is detail.
 
-**Status: merge E (Part 8, the release) is on `main` (2 Dec 2026), waiting for the owner's reboot and the final deployed check.** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and seven tabs: Comparison, Weights, Risk, Inputs, Data, Returns and Methodology. The selection lives in the page address, so it can be shared by link. Every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: the final deployed check from a clean browser, then the handover to the site project. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
+**Status: v1 is complete (2 Dec 2026): merge E is on `main` and passed the final deployed check.** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and seven tabs: Comparison, Weights, Risk, Inputs, Data, Returns and Methodology. The selection lives in the page address, so it can be shared by link. Every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: the owner's GitHub rename, then `METHODOLOGY_GITHUB_URL` and a deployed check, then the handover to the site project. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
 
 ## What this is
 

@@ -213,13 +213,13 @@ Success: every chart uses the method colors and shows hover details; no empty ta
 
 ## Part 8 · Polish and release (merge E)
 - [x] Disclosures and footer; README with screenshots and how to run. Short but complete (owner, 2 Dec: the repo is public and his profile points to it): what the app is, screenshots of it, a link to the methodology, and its limits stated plainly
-- [ ] Final deploy; check the public URL from a clean browser
+- [x] Final deploy; check the public URL from a clean browser (2 Dec, `e73bdca`)
 - [x] Reviewer confirms `context/` is not in git (merge E review, 2 Dec; checked again before the push to `main`)
 
 ## Definition of done (v1)
 
-- [ ] Public URL works from a clean browser, including when Yahoo is down (snapshot)
-- [ ] CI green; tests offline
-- [ ] Calculation package has no Streamlit import
-- [ ] Disclosures visible; no employer data; `context/` not published
-- [ ] Owner approved the look; `STATUS.md` updated; URL and screenshots handed to the site project
+- [x] Public URL works from a clean browser, including when Yahoo is down (snapshot)
+- [x] CI green; tests offline
+- [x] Calculation package has no Streamlit import
+- [x] Disclosures visible; no employer data; `context/` not published
+- [ ] Owner approved the look; `STATUS.md` updated; URL and screenshots handed to the site project (look approved and STATUS updated on 2 Dec; the handover waits for his GitHub rename)
