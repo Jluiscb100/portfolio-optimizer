@@ -477,7 +477,7 @@ def test_the_steadiest_together_when_nothing_beats_cash():
     assert calm_keys(run.results) == ["min_variance", "risk_parity"]
     sentence = one_sentence_answer(run, inputs)
     assert sentence == (
-        "No mix of these assets within the limits averaged more than cash (20.0% a year), so "
+        "No mix of these assets within the limits averaged more than cash (20.00% a year), so "
         "there is no best trade-off to show; with hindsight, the steadiest mixes were Minimum "
         f"variance and Risk parity, with swings (volatility) of about {low} a year."
     )
@@ -493,7 +493,7 @@ def test_the_steadiest_together_when_nothing_beats_cash():
     assert sentence == (
         f"Looking back at the 2 methods you selected, {NAMES[results[0].key]} and "
         f"{NAMES[results[1].key]} were the steadiest mixes, with swings (volatility) of about "
-        f"{low:.1%} a year, and none of them averaged more than cash (12.0% a year)."
+        f"{low:.1%} a year, and none of them averaged more than cash (12.00% a year)."
     )
     assert_reads_well(sentence)
 
@@ -799,7 +799,7 @@ def test_a_best_method_that_earned_exactly_the_rate_did_not_beat_cash():
     assert sentence == (
         f"Looking back at the 2 methods you selected, {NAMES[calm.key]} was the steadiest mix, "
         f"with swings (volatility) of about {calm.volatility:.1%} a year, and none of them "
-        "averaged more than cash (12.0% a year)."
+        "averaged more than cash (12.00% a year)."
     )
     assert GLOSS not in sentence
 
@@ -961,7 +961,7 @@ def test_nothing_beats_cash():
     assert list(run.failures) == ["max_sharpe"]
     calm = by_key(run)["min_variance"]
     start = (
-        "No mix of these assets within the limits averaged more than cash (20.0% a year), so "
+        "No mix of these assets within the limits averaged more than cash (20.00% a year), so "
         "there is no best trade-off to show; "
     )
     end = (
@@ -970,7 +970,7 @@ def test_nothing_beats_cash():
     )
     sentence = one_sentence_answer(run, inputs)
     assert sentence == f"{start}with hindsight, {end}"
-    assert numbers_in(sentence) == ["20.0%", f"{calm.volatility:.1%}"]
+    assert numbers_in(sentence) == ["20.00%", f"{calm.volatility:.1%}"]
     assert_reads_well(sentence)
     sentence = one_sentence_answer(run, inputs, selected=["equal_weight", "min_variance"])
     assert sentence == f"{start}looking back at the 2 methods you selected, {end}"
@@ -1009,7 +1009,7 @@ def test_selected_methods_below_cash_while_a_better_mix_exists():
     assert sentence == (
         f"Looking back at the {len(kept)} methods you selected, {NAMES[calm.key]} was the "
         f"steadiest mix, with swings (volatility) of about {calm.volatility:.1%} a year, and "
-        "none of them averaged more than cash (12.0% a year)."
+        "none of them averaged more than cash (12.00% a year)."
     )
     assert "no mix of these assets" not in sentence.lower()
     assert_reads_well(sentence)
@@ -1018,7 +1018,7 @@ def test_selected_methods_below_cash_while_a_better_mix_exists():
     if len(kept) == 4:
         sentence = one_sentence_answer(run, inputs)
         assert sentence.startswith("Looking back at the 5 methods, of which 4 could be computed, ")
-        assert sentence.endswith("and none of them averaged more than cash (12.0% a year).")
+        assert sentence.endswith("and none of them averaged more than cash (12.00% a year).")
 
 
 # Every selection, every failure ---------------------------------------------------------------
@@ -1080,7 +1080,7 @@ def test_every_selection_and_every_failure_gives_a_true_sentence(case):
     inputs, fields = SWEEP[case]
     full = with_fields(run_all(inputs), **fields)
     n_assets = len(inputs.mu)
-    fixed = {"100%", format_percent(inputs.rf), format_percent(1 / n_assets), str(n_assets)}
+    fixed = {"100%", narrative.format_rate(inputs.rf), format_percent(1 / n_assets), str(n_assets)}
     for failed in subsets([r.key for r in full.results]):
         kept = [r for r in full.results if r.key not in failed]
         run = RunResult(kept, dict(full.failures) | dict.fromkeys(failed, "x"))
@@ -1147,6 +1147,28 @@ def test_the_wording_of_the_trade_off_lives_in_one_place():
     glosses = ("GLOSS", "GLOSS_TIED")
     templates = [v for k, v in vars(narrative).items() if k.isupper() and k not in glosses]
     assert not any("above cash for" in t for t in templates if isinstance(t, str))
+
+
+def test_the_rate_is_shown_with_the_sliders_two_decimals():
+    # H19: the risk-free slider shows "%.2f%%" of the rate in percent, so "4.15%".
+    for value in (0.0415, 0.04153, 0.0, 0.10, 0.2, 0.12, 0.0005):
+        assert narrative.format_rate(value) == f"{round(value * 100, 2) + 0.0:.2f}%"
+    assert narrative.format_rate(0.0415) == "4.15%"
+    assert narrative.format_rate(0.04153) == "4.15%"
+    assert narrative.format_rate(0.0) == "0.00%"
+    assert narrative.format_rate(-0.00001) == "0.00%"
+    # Every form that quotes the rate: nothing beats cash, and none in scope above cash.
+    inputs = make_inputs(seed=3, rf=0.2015)
+    run = run_all(inputs)
+    assert list(run.failures) == ["max_sharpe"]
+    assert "(20.15% a year)" in one_sentence_answer(run, inputs)
+    inputs = make_inputs(seed=3, rf=0.1215)
+    inputs.mu[:] = [0.02, 0.03, 0.04, 0.05, 0.06, 0.30]
+    full = run_all(inputs)
+    kept = [r.key for r in full.results if r.sharpe <= 0]
+    assert one_sentence_answer(full, inputs, selected=kept).endswith(
+        "none of them averaged more than cash (12.15% a year)."
+    )
 
 
 def test_the_percentage_format_is_public_and_unchanged():

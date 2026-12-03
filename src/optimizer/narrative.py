@@ -27,6 +27,7 @@ from optimizer.metrics import PortfolioResult, RunResult
 
 SAME_WEIGHTS_TOLERANCE = 1e-6  # every weight within 0.0001 points: the same portfolio
 SHARPE_DECIMALS = 2  # the precision at which a Sharpe ratio is shown, and at which it ties
+RATE_DECIMALS = 2  # the risk-free rate in percent, as its slider shows it ("4.15%")
 
 # How the highest Sharpe ratio is said in plain words, for one portfolio and for several that
 # show the same ratio. The one place this wording lives.
@@ -140,6 +141,12 @@ def format_percent(value: float) -> str:
     return f"{round(value, 3) + 0.0:.1%}"
 
 
+def format_rate(value: float) -> str:
+    """The risk-free rate as the sentence prints it: RATE_DECIMALS in percent, like the slider,
+    never "-0.00%"."""
+    return f"{round(value * 100, RATE_DECIMALS) + 0.0:.{RATE_DECIMALS}f}%"
+
+
 def format_sharpe(value: float) -> str:
     """A Sharpe ratio as the comparison table prints it: SHARPE_DECIMALS, never "-0.00"."""
     return f"{round(value, SHARPE_DECIMALS) + 0.0:.{SHARPE_DECIMALS}f}"
@@ -218,7 +225,7 @@ def one_sentence_answer(
         "gloss": GLOSS,
         "count": count,
         "solved": solved,
-        "risk_free": format_percent(inputs.rf),
+        "risk_free": format_rate(inputs.rf),
         "n_assets": n_assets,
         "asset": inputs.mu.index[0],
         "weight": format_percent(1 / n_assets),

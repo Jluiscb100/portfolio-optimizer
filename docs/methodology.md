@@ -6,6 +6,8 @@ You pick a set of assets and a period. The app gets their daily prices from Yaho
 
 Every portfolio follows the same three rules: no short selling (every weight is zero or more), fully invested (the weights add up to 100%), and no asset above the maximum weight you set (the cap).
 
+**What each method takes from the history.** Equal weight takes nothing: every asset gets the same share. Inverse volatility takes only each asset's own volatility. Risk parity takes the covariance matrix, that is, how much each asset moves and how the assets move together, and uses it to give each asset the same share of the risk. Minimum variance takes the same covariance matrix and uses it to find the mix with the lowest volatility. Maximum Sharpe takes the covariance matrix and each asset's average return; it also uses the risk-free rate, which is a setting, not part of the history. The volatilities and the covariance matrix come from the estimator you choose (see Returns and inputs). The more a method takes from the history, the more its result depends on the future looking like the past.
+
 ## Equal weight
 
 Equal weight puts the same share in every asset.
@@ -161,7 +163,7 @@ An asset's volatility is $\sigma_i = \sqrt{\Sigma_{ii}}$.
 
 **Annualizing: 252 or 365 periods a year.** Averages and covariances are annualized with 252 periods a year, the usual count of trading days, except when every selected asset is a cryptocurrency, which trades every day: then 365 is used. Volatilities are therefore multiplied by $\sqrt{252}$ or $\sqrt{365}$. A selection that mixes cryptocurrencies with stocks or ETFs is measured on stock trading days (see Data), so 252 applies to every asset in it; so does a selection with an asset whose type Yahoo Finance cannot confirm. The average return is annualized by simple multiplication, without compounding. One-day figures (VaR, CVaR, an asset's worst and best day) are not annualized.
 
-The Inputs tab shows these inputs: the average return of each asset (the same with either estimator), the annualized covariance matrix and the correlation heatmap. The covariance matrix and the heatmap follow the estimator chosen under "More options" (sample or Ledoit-Wolf), so they are the numbers the methods use.
+The Inputs tab shows these inputs: the average return of each asset (the same with either estimator) and the annualized covariance matrix. The covariance matrix follows the estimator chosen under "More options" (sample or Ledoit-Wolf), so it holds the numbers the methods use. The correlation heatmap, built from the same covariance matrix, is on the Risk tab.
 
 Every method, every metric and every chart uses these same inputs.
 
@@ -241,7 +243,7 @@ How closely two assets move together, from $-1$ (opposite) to $1$ (as one).
 
 $$\rho_{ij} = \frac{\Sigma_{ij}}{\sigma_i \sigma_j}$$
 
-The heatmap is computed from the covariance estimator you chose (sample or Ledoit-Wolf, see Returns and inputs), so it is the same one the methods use. With Ledoit-Wolf the correlations are pulled towards zero, so they look less extreme than with the sample covariance, above all when there are many assets and a short period.
+The heatmap, on the Risk tab, is computed from the covariance estimator you chose (sample or Ledoit-Wolf, see Returns and inputs), so it is the same one the methods use. With Ledoit-Wolf the correlations are pulled towards zero, so they look less extreme than with the sample covariance, above all when there are many assets and a short period.
 
 ### Statistics for each asset
 
@@ -349,7 +351,7 @@ The sentence above the results is built from fixed wording filled with numbers t
 - A comparison says once that it is made looking back: "With hindsight" when all five methods are compared, "Looking back at the 3 methods you selected" (with your own count) when you have ticked only some of them, and, when a method has no result, how many could be computed, as in "Looking back at the 5 methods, of which 4 could be computed". Each is a reminder that the portfolios are built and measured on the same period.
 - When none of the methods compared averaged more than cash, the sentence says so and names only the steadiest mix.
 - Methods whose weights all agree to within 0.0001 percentage points are treated as one portfolio. The sentence says the cap is the reason only when those methods, computed again without the cap, would differ.
-- Percentages are rounded to one decimal.
+- Percentages are rounded to one decimal, except the risk-free rate, which is shown with two decimals, as on its slider.
 
 ## Numerical tolerances
 
