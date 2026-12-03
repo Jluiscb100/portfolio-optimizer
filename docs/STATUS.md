@@ -7,30 +7,35 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-02: merge D is built, reviewed and fixed on `wip/merge-d`; one step before `main`.
+Updated 2026-12-02: merge E (Part 8) is built and reviewed on `wip/merge-e` (PASS); it waits for the owner's look decisions before going to `main`.
 
 **State.**
-- `main` holds everything up to merge D (Inputs and Returns, the one-day move note, one date format, C1, C2, single asset): full suite 1652 passed on the merge, pushed. Work branch `wip/merge-d` merged and kept.
+- `main` holds merge D, deployed and checked on the Cloud (PASS, 2 Dec).
+- `wip/merge-e` (pushed): the new README, its four screenshots, the owner's approval screenshots (`docs/screenshots/look-*.png`), the review `docs/reviews/merge-e-review.md` and its three README fixes. No code changed.
 
-**Whose turn.** The owner reboots the app. Then the orchestrator, in a fresh session: the deployed check of merge D.
+**Whose turn.** The owner: look at the approval screenshots and answer the report's "Decisions for you". Then the orchestrator, in a fresh session.
 
 **Next steps, in order.**
-1. Done: merge D on `main`; the owner reboots.
-2. Deployed check: seven tabs, Returns and Inputs, a single asset, the move note (`?assets=MRNA+AAPL&period=3y`), and "Learn more" measured on the Cloud (owner: at every merge), click to heading on screen and at rest, 1400 and 390 px.
-3. Merge E, Part 8: README short but complete, final deploy, hand-checks; the owner approves the look (single-asset page, layers, a log scale for the Returns chart with 30 assets, CR2 wrapping).
+1. Owner: approve the look (the four sets of screenshots), decide the log scale for the Returns chart, CR2, the single-asset layers, the correlation map in two tabs, and L2.
+2. If he asks for changes (for example a log scale): build them on `wip/merge-e` (app-builder, Opus 5.5), a change review with the browser step, then retake the affected README screenshots.
+3. Remove `docs/screenshots/look-*.png` unless he wants them kept (L2); run the full suite alone; lint; `context/` check; merge to `main` and push; the owner reboots.
+4. Final deployed check from a clean browser on the public URL, including the Yahoo-down fallback (the example from the saved snapshot), and "Learn more" measured on the Cloud at 1400 and 390 px.
+5. Hand the URL and screenshots to the site project (owner). Then v1 is done.
 
 **Known items.**
 - Before the refresh of 7 Dec: after both refresh scripts only `tests/test_example_figures.py` should fail; update its pinned figures; look at the rate slider after the refresh.
-- Low findings left open: L1 heatmap contrast 0.66 to 0.72; M3; R4; B1 from merge A; two-voter L1; merge D code L1 (tab-bar placement checked only in the browser) and L2 (script runs 15 s when no tabs are drawn); CR2 ("Not yet recovered" wraps unevenly at 1400 px with crypto).
-- Models (owner, 2 Dec): Opus 5.5 for deciding and building, Sonnet 5.5 for simple tasks, Haiku 5.5 only for mechanical ones, Fable 5.2 only as a short consultant. Every agent call names its model. Agents edit files with the Edit tool, never with sed or regex substitutions (incident of merge D).
+- Low findings left open: L1 heatmap contrast 0.66 to 0.72; M3; R4; B1 from merge A; two-voter L1; merge D code L1 and L2; CR2 (for the owner's look).
+- Models (owner, 2 Dec): Opus 5.5 for deciding and building, Sonnet 5.5 for simple tasks, Haiku 5.5 only for mechanical ones, Fable 5.2 only as a short consultant. Every agent call names its model. Agents edit files with the Edit tool, never with sed or regex substitutions.
+- Screenshots: Playwright from a scratch folder with `uv run --no-project --with "playwright<1.64" python ...` (matches the installed Chromium). Streamlit scrolls inside its own container, so a full-page shot needs a tall window, not `full_page=True`.
 
 **Hand-checks for the owner.**
 - Read the footer on a real phone: the disclaimer must be easy to read, not small print.
 - On a real phone: tap an "i", tap a point on the chart, move the target slider, type an asset; open the Risk, Inputs, Data and Returns tabs, tap the Returns chart near its right edge, tap the Recovery time "i" and its "Learn more", swipe the tab bar to Methodology; download a CSV.
 - On the deployed app: paste an address with a selection; follow "Learn more".
 - After EACH deploy: change two controls, press Back once: it leaves the app; then open the app again, follow a "Learn more", press Back: it returns to where you were.
+- After merge E: read the README on GitHub from a clean browser.
 
-**How to restart.** Read `CLAUDE.md`, this section, the Decisions log entries of 2 Dec, then `docs/PLAN.md` Part 7. Look at what is running before starting any server, and never stop a process you did not start. Agents use their own uniquely named scratch folders and their own headless browser sessions. During parallel waves agents do not write `docs/STATUS.md`; the orchestrator writes their entries.
+**How to restart.** Read `CLAUDE.md`, this section, the Decisions log entries of 2 Dec, then `docs/PLAN.md` Part 8. Look at what is running before starting any server, and never stop a process you did not start. Agents use their own uniquely named scratch folders and their own headless browser sessions. During parallel waves agents do not write `docs/STATUS.md`; the orchestrator writes their entries.
 
 ## Orchestrator
 
@@ -47,6 +52,8 @@ Updated 2026-12-02: merge D is built, reviewed and fixed on `wip/merge-d`; one s
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-02] Full review of merge E (`docs/reviews/merge-e-review.md`, reviewer, Opus 5.5) at `b8db918`: PASS for merging. Every README claim checked against the code and the methodology, the eight disclosures present and faithful, the README rendered on GitHub with every image, link and anchor working; whole tracked repo clean (0 files under `context/`, no private paths, emails or secrets, 34 PNGs in `docs/screenshots/` with no metadata); `src/optimizer` imports no Streamlit; ruff clean; the app starts at 1400 and 390 px. Fixed by the orchestrator (one line each, checked by diff, no new review): M1 the README no longer says every control has a "Learn more" ("Each control has a short plain-language explanation, and each method and metric a 'Learn more' link"); L1 "so the first screen is never empty"; L3 the Risk and Returns shots stacked as plain images instead of a two-cell table (small text and uneven heights). Pending owner decision, L2 (conservative option): the `look-*.png` approval images stay on the work branch only and are removed in the merge to `main`, so the public repo never shows a log axis the app may not have. The full suite is not rerun: no code changed since merge D (1652 passed on `main`); it runs alone before the merge, after the owner's look decisions. Merge E stops here for the owner's report.
 
 - [2026-12-02] Merge E, first wave on `wip/merge-e`. (1) devops (Opus 5.5): `README.md` rewritten, 80 lines: what the app is, four screenshots, what you can do (seven tabs, sharing by link, CSV downloads), how the numbers are built with links to `docs/methodology.md` and the live Methodology tab, the limits in plain words (the eight disclosures plus US-dollar assets only, up to 30, at least 60 daily returns), run and develop commands, layout pointer, licence; every claim checked against the code or the methodology. Pending owner decisions (conservative options taken): Risk and Returns side by side in an HTML table and the phone shot at 320 px wide; the 30-asset and 60-return limits listed under Limits though not in the methodology's Limitations section; a neutral voice, not first person; a link to the uv documentation under "Run locally". (2) Orchestrator: screenshots from a local copy of the branch (no Cloud badge), headless Chromium, checked for metadata (none), in `docs/screenshots/`: `readme-desktop-comparison.png`, `readme-desktop-risk.png`, `readme-desktop-returns.png`, `readme-phone.png`; for the owner's look, `look-returns-30-assets-10y-{linear,log}-{desktop,phone}.png` (30 large caps over 10 years; the log images come from a scratch copy whose Returns axis was set to log for this preview only, nothing in the repo changed), `look-returns-crypto-not-yet-recovered-{desktop,phone}.png` (BTC-USD and ETH-USD, 3 years: CR2, four cells wrap to two lines, Minimum variance stays on one), `look-single-asset-{comparison,risk,returns}.png` (AAPL with every layer on), `look-correlation-risk-and-inputs.png` (the example's two maps side by side, identical). Seen on the single-asset page, for the owner's look, nothing changed: with "Random portfolios" ticked no dot is visible (every mix of one asset is the same point) while the caption "Each dot is a random mix of the same assets ..." stays; "Choose a volatility" defaults to 28.0% and gives a mix with 0.3% cash and 99.7% AAPL. Next: the full review of merge E.
 

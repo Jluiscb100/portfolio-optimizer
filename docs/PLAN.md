@@ -212,9 +212,9 @@ The 2 Dec target is dropped (owner's decision of 1 Dec): the goal is the complet
 Success: every chart uses the method colors and shows hover details; no empty tab.
 
 ## Part 8 · Polish and release (merge E)
-- [ ] Disclosures and footer; README with screenshots and how to run. Short but complete (owner, 2 Dec: the repo is public and his profile points to it): what the app is, screenshots of it, a link to the methodology, and its limits stated plainly
+- [x] Disclosures and footer; README with screenshots and how to run. Short but complete (owner, 2 Dec: the repo is public and his profile points to it): what the app is, screenshots of it, a link to the methodology, and its limits stated plainly
 - [ ] Final deploy; check the public URL from a clean browser
-- [ ] Reviewer confirms `context/` is not in git
+- [x] Reviewer confirms `context/` is not in git (merge E review, 2 Dec; checked again before the push to `main`)
 
 ## Definition of done (v1)
 

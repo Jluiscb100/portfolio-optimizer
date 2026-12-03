@@ -8,18 +8,15 @@ Educational only, not investment advice. See [Limits](#limits).
 
 ![The ready-made example on the Comparison tab: the one-sentence answer, the comparison table and the efficient frontier with each method marked](docs/screenshots/readme-desktop-comparison.png)
 
-<table>
-  <tr>
-    <td><img src="docs/screenshots/readme-desktop-risk.png" alt="The Risk tab: how much of each portfolio's risk comes from each asset"></td>
-    <td><img src="docs/screenshots/readme-desktop-returns.png" alt="The Returns tab: growth of 1 USD for each method over the period"></td>
-  </tr>
-</table>
+![The Risk tab: how much of each portfolio's risk comes from each asset](docs/screenshots/readme-desktop-risk.png)
+
+![The Returns tab: growth of 1 USD for each method over the period](docs/screenshots/readme-desktop-returns.png)
 
 <img src="docs/screenshots/readme-phone.png" alt="The answer and the comparison table on a phone" width="320">
 
 ## What you can do with it
 
-- **Start from an example or your own list.** The app opens on a ready-made example, so the screen is never empty. You can type up to 30 tickers instead, choose 3, 5 or 10 years or exact dates, and set the risk-free rate and the maximum weight per asset.
+- **Start from an example or your own list.** The app opens on a ready-made example, so the first screen is never empty. You can type up to 30 tickers instead, choose 3, 5 or 10 years or exact dates, and set the risk-free rate and the maximum weight per asset.
 - **Read the answer first.** One sentence above the results says which method earned the most above cash for the risk it took and which mix was the steadiest.
 - **Compare in one table.** Average return, volatility, Sharpe, effective number of holdings, largest weight, and one-day VaR and CVaR, with the strongest value in each row highlighted. Tick the methods you want to see; the whole page follows.
 - **Explore the seven tabs:**
@@ -31,7 +28,7 @@ Educational only, not investment advice. See [Limits](#limits).
   - **Returns:** growth of 1 USD for each method, its deepest fall and how long that fall took to recover.
   - **Methodology:** how every number is built, and the full disclosures.
 - **Share a link.** Your selection lives in the page address, so a link opens the same view for someone else and survives a reload.
-- **Help where you need it.** Each control and metric has a short plain-language explanation and a "Learn more" link to its part of the methodology.
+- **Help where you need it.** Each control has a short plain-language explanation, and each method and metric a "Learn more" link to its part of the methodology.
 
 ## How the numbers are built
 
