@@ -653,10 +653,11 @@ STATS_COLUMNS = {
 }
 NOT_AVAILABLE = "n/a"  # a coefficient of variation with a mean of zero or below (owner, 2 Dec)
 STATS_NOTE = (
-    "Average return and volatility are annualized; the worst and best day are single-day "
-    "returns. The volatility here is always the sample one."
+    "Average return and volatility are annualized; the worst and best day are single-day returns."
 )
-# Under the table while Ledoit-Wolf is chosen, after the note above.
+# After the note above: one of these two, by the estimator chosen, so the sample volatility is
+# said once (browser review of merge D, L2).
+STATS_SAMPLE = "The volatility here is always the sample one."
 STATS_LEDOIT_WOLF = (
     "You chose Ledoit-Wolf under More options: the portfolios use it, and the Inputs tab "
     "shows it. The volatility, coefficient of variation and Sharpe columns here keep the "
@@ -706,11 +707,10 @@ def file_name(table: str, start, end) -> str:
 
 # Inputs tab, merge D (components/tab_inputs.py). Three blocks, each with a heading and an info
 # control that links to its Methodology section: the average return of each asset (the
-# methods' expected return, called "Average return" on screen, owner's decision at the Part 6
-# gate), the
-# covariance matrix and the correlation heatmap (the Risk tab's chart). The covariance and the
-# correlation follow the estimator chosen under More options; the average returns are the same
-# with either one.
+# package's expected return, called "Average return" on screen, owner's decision at the Part 6
+# gate), the covariance matrix and the correlation heatmap (the Risk tab's chart). The
+# covariance and the correlation follow the estimator chosen under More options; the average
+# returns are the same with either one.
 TAB_INPUTS = "Inputs"
 INPUTS_INTRO = (
     "The numbers every method starts from: what each asset returned on average, and how much "
@@ -724,8 +724,9 @@ INPUTS_SECTIONS = {
 
 AVERAGE_TITLE = "Average return of each asset"
 AVERAGE_HELP = (
-    "The historical average of each asset's daily returns over the period, annualized. The "
-    "methods use it as each asset's return; it describes the past, not a forecast."
+    "The historical average of each asset's daily returns over the period, annualized. It "
+    "sets each portfolio's return in the comparison, and Maximum Sharpe and the efficient "
+    "frontier use it to choose weights. It describes the past, not a forecast."
 )
 AVERAGE_COLUMN = "Average return (annualized)"
 AVERAGE_REGION = "Average return of each asset"  # the table's name
@@ -823,17 +824,19 @@ SUMMARY_ROWS = {
         "The deepest fall from a peak to a later low, shown as a fall.",
     ),
     "recovery": SummaryRow(
-        "Recovery time of the deepest fall",
+        "Recovery time of the deepest fall",  # its unit goes on a line under it (RECOVERY_UNITS)
         "From the peak before the deepest fall to the first day back at that peak.",
     ),
 }
 NOT_YET_RECOVERED = "Not yet recovered"
 NO_FALL = "No fall"
 # The recovery time's unit: trading days, or days with a price when every asset is crypto
-# (the app's crypto-only rule, the one that annualizes over 365 days).
+# (the app's crypto-only rule, the one that annualizes over 365 days). It is stated once, on a
+# small line under the row's name, and the cells hold the bare count, so the method names stay
+# on one line on a desktop, as in the comparison table (browser review of merge D, L1).
 RECOVERY_UNITS = {
-    "trading": ("trading day", "trading days"),
-    "crypto": ("day with a price", "days with a price"),
+    "trading": "in trading days",
+    "crypto": "in days with a price",
 }
 # Under the table: the unit in words, and what the recovery time is not.
 RECOVERY_NOTE = {
@@ -852,9 +855,3 @@ RECOVERY_NOTE = {
 def usd(value: float) -> str:
     """A value of 1 USD invested, as "1.85 USD"."""
     return f"{number(value, 2)} USD"
-
-
-def recovery_time(days: int, unit: str) -> str:
-    """unit is "trading" or "crypto"; "1 trading day", "312 days with a price"."""
-    one, many = RECOVERY_UNITS[unit]
-    return f"{days} {one if days == 1 else many}"

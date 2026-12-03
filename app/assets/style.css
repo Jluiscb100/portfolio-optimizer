@@ -1433,13 +1433,45 @@
   font-weight: 600;
 }
 
-/* Returns tab, merge D. Each figure keeps its unit beside it ("150 trading days"), so the
-   summary's row names wrap instead, and the five methods fit beside them on a desktop. */
+/* Returns tab, merge D. The recovery time's unit sits on a small line under its row's name,
+   so the cells hold short counts. On a desktop the method names stay on one line, as in the
+   comparison table, and a long row name wraps instead, its later lines (and the unit) hanging
+   under the name, past the info control (1.05rem and its 0.45rem gap). On a phone the row
+   names wrap to the left edge, so the sticky column leaves room for the figures beside it. */
 .po-table--returns tbody th {
   white-space: normal;
-  min-width: 10rem;
   max-width: 13rem;
   text-wrap: balance;
+}
+
+.po-table--returns .po-row-unit {
+  display: block;
+  text-indent: 0;
+  font-size: 0.8rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+@media (min-width: 641px) {
+  .po-table--returns thead th {
+    white-space: nowrap;
+  }
+
+  .po-table--returns tbody th {
+    padding-left: 2.2rem; /* 0.7rem, the cells' own, plus the hanging 1.5rem */
+    text-indent: -1.5rem;
+    min-width: 10rem;
+  }
+
+  .po-table--returns tbody th .po-info {
+    text-indent: 0; /* the control and its bubble keep their own text in place */
+  }
+
+  /* "Not yet recovered" in every column would squeeze the row names: it may wrap instead. */
+  .po-table--returns td.po-table__words {
+    white-space: normal;
+    text-wrap: balance;
+  }
 }
 
 @media (max-width: 640px) {

@@ -215,6 +215,17 @@ def test_max_sharpe_refuses_when_every_expected_return_is_below_the_risk_free_ra
     assert list(run.failures) == ["max_sharpe"]
 
 
+def test_max_sharpe_single_asset_below_the_risk_free_rate_does_not_mention_the_cap():
+    # With one asset the cap does not apply (the app passes 100%), so the reason must not cite it.
+    inputs = make_inputs(n=1, seed=7, rf=0.20)
+    with pytest.raises(OptimizationError) as caught:
+        MaxSharpe().weights(inputs)
+    assert str(caught.value) == (
+        "The asset's average return is not above the risk-free rate of 20.00%, "
+        "so the Sharpe ratio cannot be maximized."
+    )
+
+
 def test_max_sharpe_refuses_when_the_cap_leaves_no_portfolio_above_the_risk_free_rate():
     # One asset beats the risk-free rate, but at 25% each the best portfolio does not.
     names = ["A", "B", "C", "D"]

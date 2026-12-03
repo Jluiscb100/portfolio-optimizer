@@ -1,9 +1,10 @@
 (() => {
   // The only script this app adds to the page (components/page.py, landing_script). It does
-  // three things. It brings the selected tab into view in the tab bar (see below). It lands a "Learn more" link on its heading: it reads the fragment of the page
-  // address (#anchor) and where that heading sits on the screen, and scrolls. And it keeps the
-  // page address from adding history entries: a change of the selection replaces the address
-  // instead of pushing a new one, so Back leaves the app and a link still shares the selection.
+  // three things. It brings the selected tab into view in the tab bar (see below). It lands a
+  // "Learn more" link on its heading: it reads the fragment of the page address (#anchor) and
+  // where that heading sits on the screen, and scrolls. And it keeps the page address
+  // from adding history entries: a change of the selection replaces the address instead of
+  // pushing a new one, so Back leaves the app and a link still shares the selection.
   // It sends nothing and keeps nothing: no network request, no browser storage, no reading of
   // anything the visitor typed.
   //

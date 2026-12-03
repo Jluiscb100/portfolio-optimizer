@@ -31,7 +31,12 @@ from test_app_smoke import (
 from test_app_tabs import CONTRACT_COLORS, METHOD_HEADER, NO_RESULT, PALETTE, chart, numbers
 
 KEYS = [m.key for m in METHODS]
-ROWS = ["Ending value of 1 USD", "Maximum drawdown", "Recovery time of the deepest fall"]
+ROWS = [
+    "Ending value of 1 USD",
+    "Maximum drawdown",
+    "Recovery time of the deepest fall in trading days",
+]
+CRYPTO_RECOVERY = "Recovery time of the deepest fall in days with a price"
 RETURNS_LINKS = {
     "growth-of-1-usd",
     "returns-over-the-period",
@@ -60,11 +65,12 @@ def summary(at) -> tuple[list[str], dict[str, list[str]]]:
     markup = found[0]
     names = [unescape(name) for _, name in re.findall(METHOD_HEADER, markup)]
     rows = {}
-    for label, cells in re.findall(
-        r'<tr><th scope="row">.*?</span></span>([^<]+)</th>(.*?)</tr>', markup
+    for name, cells in re.findall(
+        r'<tr><th scope="row">.*?</a></span></span>(.*?)</th>(.*?)</tr>', markup
     ):
-        rows[unescape(label)] = [unescape(c) for c in re.findall(r"<td[^>]*>([^<]*)</td>", cells)]
-        assert len(rows[unescape(label)]) == len(names)
+        label = unescape(re.sub(r"<[^>]+>", "", name))  # the recovery time's unit is a span
+        rows[label] = [unescape(c) for c in re.findall(r"<td[^>]*>([^<]*)</td>", cells)]
+        assert len(rows[label]) == len(names)
     return names, rows
 
 
@@ -96,13 +102,12 @@ def fall(depth: float) -> str:
     return f"{round(-depth * 100, 1) + 0.0:.1f}%"
 
 
-def recovery(drawdown: Drawdown, one: str, many: str) -> str:
+def recovery(drawdown: Drawdown) -> str:
     if drawdown.depth == 0:
         return "No fall"
     if not drawdown.recovered:
         return "Not yet recovered"
-    days = drawdown.duration_days
-    return f"{days} {one if days == 1 else many}"
+    return str(drawdown.duration_days)
 
 
 # The frame.
@@ -194,25 +199,29 @@ def test_the_summary_is_the_packages_ending_value_and_deepest_fall():
         assert rows[ROWS[0]][column] == usd(growth[key].iloc[-1])
         assert rows[ROWS[1]][column] == fall(drawdown.depth)
         assert rows[ROWS[1]][column].startswith("-")  # a fall
-        assert rows[ROWS[2]][column] == recovery(drawdown, "trading day", "trading days")
+        assert rows[ROWS[2]][column] == recovery(drawdown)
     labels = sys.modules["labels"]
     assert labels.RECOVERY_NOTE["trading"] in unescape(returns_markup(at))
 
 
 def test_the_recovery_time_always_carries_its_unit():
-    run_app()
+    # Browser review of merge D, L1: the unit is stated once, on a line under the row's name,
+    # which sticks to the left edge when the table scrolls, and the cells hold the bare count.
+    at = run_app()
     tab = sys.modules["components.tab_returns"]
     stamp = pd.Timestamp("2024-01-02")
 
+    markup = returns_markup(at)
+    assert markup.count('<span class="po-row-unit">in trading days</span></th>') == 1
+    assert 'aria-label="About Recovery time of the deepest fall in trading days"' in markup
+    assert ">Recovery time of the deepest fall <span" in markup  # the owner's name, exactly
     unrecovered = Drawdown(0.2, stamp, stamp, None, False, None, None)
-    assert tab.recovery(unrecovered, "trading") == "Not yet recovered"
-    assert tab.recovery(NO_DRAWDOWN, "trading") == "No fall"
+    assert tab.recovery(unrecovered) == "Not yet recovered"
+    assert tab.recovery(NO_DRAWDOWN) == "No fall"
     one = Drawdown(0.01, stamp, stamp, stamp, True, 1, 1)
-    assert tab.recovery(one, "trading") == "1 trading day"
-    assert tab.recovery(one, "crypto") == "1 day with a price"
+    assert tab.recovery(one) == "1"
     many = Drawdown(0.3, stamp, stamp, stamp, True, 312, 450)
-    assert tab.recovery(many, "trading") == "312 trading days"
-    assert tab.recovery(many, "crypto") == "312 days with a price"
+    assert tab.recovery(many) == "312"
 
 
 # Ticked and failed methods.
@@ -268,11 +277,8 @@ def test_a_crypto_only_selection_counts_days_with_a_price(monkeypatch):
     assert not at.exception
     labels = sys.modules["labels"]
     _, rows = summary(at)
-    recovery_cells = rows[ROWS[2]]
-    assert all(
-        c.endswith(("days with a price", "day with a price")) or c == "Not yet recovered"
-        for c in recovery_cells
-    )
+    assert list(rows) == ROWS[:2] + [CRYPTO_RECOVERY]
+    assert all(c.isdigit() or c in ("Not yet recovered", "No fall") for c in rows[CRYPTO_RECOVERY])
     text = unescape(returns_markup(at))
     assert labels.RECOVERY_NOTE["crypto"] in text and "trading day" not in text
 
@@ -288,7 +294,7 @@ def test_a_mixed_selection_counts_trading_days(monkeypatch):
     assert labels.RECOVERY_NOTE["trading"] in text
     assert labels.RECOVERY_NOTE["crypto"] not in text
     _, rows = summary(at)
-    assert all(c.endswith("trading days") or "day" not in c for c in rows[ROWS[2]])
+    assert list(rows) == ROWS
 
 
 def test_one_asset_every_method_holds_it_whole(monkeypatch):

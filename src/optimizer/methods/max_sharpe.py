@@ -37,9 +37,14 @@ class MaxSharpe(Optimizer):
         # maximizing it rewards volatility: there is no meaningful answer, so say so.
         best_return = max_return_weights(excess, inputs.max_weight)
         if best_return @ excess <= 0:
+            if n == 1:
+                reason = "The asset's average return is not above the risk-free rate "
+            else:
+                reason = (
+                    "No portfolio within the cap has an average return above the risk-free rate "
+                )
             raise OptimizationError(
-                "No portfolio within the cap has an average return above the risk-free rate "
-                f"of {inputs.rf:.2%}, so the Sharpe ratio cannot be maximized."
+                f"{reason}of {inputs.rf:.2%}, so the Sharpe ratio cannot be maximized."
             )
 
         def negative_sharpe(w):

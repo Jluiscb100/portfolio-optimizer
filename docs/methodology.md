@@ -161,7 +161,7 @@ An asset's volatility is $\sigma_i = \sqrt{\Sigma_{ii}}$.
 
 **Annualizing: 252 or 365 periods a year.** Averages and covariances are annualized with 252 periods a year, the usual count of trading days, except when every selected asset is a cryptocurrency, which trades every day: then 365 is used. Volatilities are therefore multiplied by $\sqrt{252}$ or $\sqrt{365}$. A selection that mixes cryptocurrencies with stocks or ETFs is measured on stock trading days (see Data), so 252 applies to every asset in it; so does a selection with an asset whose type Yahoo Finance cannot confirm. The average return is annualized by simple multiplication, without compounding. One-day figures (VaR, CVaR, an asset's worst and best day) are not annualized.
 
-The Inputs tab shows these inputs: the expected return of each asset, the annualized covariance matrix and the correlation heatmap. They follow the estimator chosen under "More options" (sample or Ledoit-Wolf), so they are the numbers the methods use.
+The Inputs tab shows these inputs: the average return of each asset (the same with either estimator), the annualized covariance matrix and the correlation heatmap. The covariance matrix and the heatmap follow the estimator chosen under "More options" (sample or Ledoit-Wolf), so they are the numbers the methods use.
 
 Every method, every metric and every chart uses these same inputs.
 

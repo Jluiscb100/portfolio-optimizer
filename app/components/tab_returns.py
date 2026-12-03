@@ -7,7 +7,8 @@ Risk tab's concentration block (metrics as rows, methods as columns, a method wi
 keeps its column with dashes), with no highlight.
 
 The recovery time counts dates with a price: trading days, or days with a price when every
-asset is crypto (the package's crypto-only rule, the one that annualizes over 365 days).
+asset is crypto (the package's crypto-only rule, the one that annualizes over 365 days). The
+unit is on a small line under the row's name, so the cells hold the bare count.
 """
 
 from html import escape
@@ -27,6 +28,7 @@ from labels import (
     NO_FALL,
     NOT_YET_RECOVERED,
     RECOVERY_NOTE,
+    RECOVERY_UNITS,
     RETURNS_INTRO,
     RETURNS_SECTIONS,
     SUMMARY_HELP,
@@ -34,7 +36,6 @@ from labels import (
     SUMMARY_ROWS,
     SUMMARY_TITLE,
     percent,
-    recovery_time,
     usd,
 )
 from optimizer.estimators import CALENDAR_DAYS, annualization_factor
@@ -49,12 +50,19 @@ def heading(title: str, definition: str, block: str, links: dict[str, str]) -> s
     )
 
 
-def recovery(fall, unit: str) -> str:
+def recovery(fall) -> str:
+    """The count alone; the unit is under the row's name (labels.RECOVERY_UNITS)."""
     if fall.depth == 0:
         return NO_FALL
     if not fall.recovered:
         return NOT_YET_RECOVERED
-    return recovery_time(fall.duration_days, unit)
+    return str(fall.duration_days)
+
+
+def cell(text: str) -> str:
+    """A figure; "Not yet recovered" and "No fall" may wrap, so they never squeeze the names."""
+    words = ' class="po-table__words"' if text in (NOT_YET_RECOVERED, NO_FALL) else ""
+    return f"<td{words}>{escape(text)}</td>"
 
 
 def summary_table(methods, growth: dict, unit: str, links: dict[str, str]) -> str:
@@ -64,22 +72,25 @@ def summary_table(methods, growth: dict, unit: str, links: dict[str, str]) -> st
     shown = {
         "ending": lambda key: usd(growth[key].iloc[-1]),
         "drawdown": lambda key: percent(-falls[key].depth),
-        "recovery": lambda key: recovery(falls[key], unit),
+        "recovery": lambda key: recovery(falls[key]),
     }
     body = []
     for row_key, row in SUMMARY_ROWS.items():
+        label, name = row.label, escape(row.label)
+        if row_key == "recovery":  # its unit, on a small line of its own
+            label = f"{row.label} {RECOVERY_UNITS[unit]}"
+            name += f' <span class="po-row-unit">{escape(RECOVERY_UNITS[unit])}</span>'
         info = page.info_control(
-            row.label,
+            label,
             row.definition,
             f"po-def-returns-{row_key}",
             links.get(RETURNS_SECTIONS[row_key]),
             opens_up=row_key == "recovery",
         )
         cells = "".join(
-            f"<td>{escape(shown[row_key](m.key))}</td>" if m.key in growth else no_value()
-            for m in methods
+            cell(shown[row_key](m.key)) if m.key in growth else no_value() for m in methods
         )
-        body.append(f'<tr><th scope="row">{info}{escape(row.label)}</th>{cells}</tr>')
+        body.append(f'<tr><th scope="row">{info}{name}</th>{cells}</tr>')
     return (
         f'<div class="po-table-wrap" role="region" aria-label="{escape(SUMMARY_REGION)}" '
         'tabindex="0"><table class="po-table po-table--risk po-table--returns">'

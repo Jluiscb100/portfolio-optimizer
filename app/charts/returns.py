@@ -28,6 +28,16 @@ def value_range(growth: pd.DataFrame) -> tuple[float, float]:
     return low - PADDING * span, high + PADDING * span
 
 
+def date_ticks(dates: pd.DatetimeIndex) -> dict:
+    """Few, short date labels that fit side by side on a phone, the narrowest screen (the
+    server does not know the width): a label each January ("2024"), or every other January
+    past six years, and for less than two years at most four labels that Plotly picks."""
+    years = (dates[-1] - dates[0]).days / 365.25
+    if years < 2:
+        return dict(nticks=4)
+    return dict(tick0="2000-01-01", dtick="M24" if years > 6 else "M12", tickformat="%Y")
+
+
 def growth(series: dict[str, pd.Series], names: dict[str, str]) -> go.Figure:
     """series is `growth_of_one` of each method to draw, by method key in the fixed method
     order; names the display name of each method key."""
@@ -72,8 +82,8 @@ def growth(series: dict[str, pd.Series], names: dict[str, str]) -> go.Figure:
             type="date",
             range=[dates[0], dates[-1]],
             hoverformat="%-d %b %Y",
-            nticks=6,
-            tickangle=0,  # Plotly's own date labels ("2023", "Jul 2024") never slant
+            **date_ticks(dates),
+            tickangle=0,  # the labels never slant
             automargin=True,
             spikecolor=SECONDARY,  # the hovered date's guide; Plotly's own grey otherwise
             spikethickness=1,

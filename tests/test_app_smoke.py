@@ -745,7 +745,7 @@ RETURNS_CONTROLS = [
     "Over the whole period",
     "Ending value of 1 USD",
     "Maximum drawdown",
-    "Recovery time of the deepest fall",
+    "Recovery time of the deepest fall in trading days",
 ]
 
 
