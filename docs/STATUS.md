@@ -9,12 +9,11 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 Updated 2026-12-03: merge F (Part 9 of `docs/PLAN.md`, the corrections from the user and design review) is on `main`: every item built, full review PASS (code and browser), V3 reviewed, two clean full runs in a row (1713 passed each).
 
-**Whose turn.** The owner: reboot the app on Streamlit Community Cloud after the merge of F to `main` (3 Dec); then the orchestrator runs the deployed check.
+**Whose turn.** The owner: his real-phone hand-checks below; then the GitHub rename and the handover to the site project.
 
 **Next steps, in order.**
-1. Done 3 Dec: his answers applied, V3 reviewed, two clean full runs in a row, merged to `main` and pushed; the owner reboots.
-2. Deployed check from a clean browser: H02 (badge and avatar against the last column at 1280 and 390 px), H01, the footer links, the answer, a link with `single=1`.
-3. Still open from v1: the owner's GitHub rename (one line: `GITHUB_USER` in `app/labels.py`), the handover to the site project.
+1. Done 3 Dec: merge F on `main`, the panel-close fix on `main` (`6e5572f`), the deployed check passed.
+2. Still open from v1: the owner's GitHub rename (one line: `GITHUB_USER` in `app/labels.py`), the handover to the site project.
 
 **Known items.** Memory on this machine is short: never two pytest processes at once; the full suite (about 12 min) runs alone. Watch in CI (each failed once on 3 Dec while agents edited in parallel): `tests/test_app_address.py::test_a_message_beside_real_assets_is_nowhere_on_the_page_while_yahoo_is_down` and `tests/test_app_methodology.py::test_following_a_link_opens_the_methodology_tab_and_leaves_the_selection_as_it_was`. Before the refresh of 7 Dec: `scripts/refresh_snapshot.py` also writes `data/snapshots/preset_names.csv`. Low findings still open from v1: L1 heatmap contrast; M3; R4; B1; two-voter L1; merge D code L1 and L2.
 
@@ -37,6 +36,8 @@ Updated 2026-12-03: merge F (Part 9 of `docs/PLAN.md`, the corrections from the 
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-03] Deployed check of merge F plus the panel fix (`6e5572f`, CI green) after the owner's reboot, orchestrator, headless Chromium, a fresh context per width, real pointer clicks: PASS. Merge F is live (footer "Made by Luis Cruz, CFA. Source code and tests on GitHub.", both links in a new tab to LinkedIn and `github.com/Jluiscb100/portfolio-optimizer`; "New to this? Start here"; the example's answer in two sentences, 21.8%, 14.1%, 12.2%). Desktop 1440 and 1280: "<<" closes the panel and ">>" opens it by real clicks. 390: closed on load, "Choose your assets" opens, "See the results" closes, history length stays 2; 768: open on load, "See the results" closes. `?single=1`: the box ticked and the note shown. H02 on the public URL: the widest table ends at x 1160 at 1280 px and 1320 at 1440; the avatar starts just right of it (screenshot at 1280: the last column fully readable); 390 px with the badge stays on the owner's phone check.
 
 - [2026-12-03] Regression after merge F, found by the owner on the public app: at desktop widths the panel's "<<" collapse button did not close the panel. Cause, confirmed on the deployed app with `elementFromPoint`: the O1 rule (`stSidebarUserContent` lifted by -5.05rem) put the "Your portfolio" `H2` over the button, so a real click landed on the title; the reviews measured visual overlap but never clicked, and the H01 script closes the panel with `.click()` from code, which the title does not block. Fix on `wip/panel-close-fix` (app-builder, Sonnet 5.5, `dd0e4c2`): `[data-testid="stSidebarHeader"] { position: relative; z-index: 1; }`, O1 kept (the owner had allowed reverting it); pinned in `test_the_panel_stylesheet_rules_of_merge_f`. Evidence: real mouse clicks at 1440, 1280 and 1024 px close the panel and ">>" opens it; at 768 and 390 px "<<", "Choose your assets" and "See the results" by real clicks; the orchestrator rechecked 1440, 1280 and 1024 on a fresh local copy (the click lands on the button; the panel closes). Full suite alone: 1713 passed; `ruff` clean. Lesson for future browser steps: test controls with real pointer clicks, not only positions.
 
