@@ -23,7 +23,7 @@ Updated 2026-12-02: merge E (Part 8) is built, reviewed (full review and change 
 
 **Known items.**
 - Before the refresh of 7 Dec: after both refresh scripts only `tests/test_example_figures.py` should fail; update its pinned figures; look at the rate slider after the refresh.
-- Low findings left open: L1 heatmap contrast 0.66 to 0.72; M3; R4; B1 from merge A; two-voter L1; merge D code L1 and L2; CR2 (for the owner's look).
+- Low findings left open: L1 heatmap contrast 0.66 to 0.72; M3; R4; B1 from merge A; two-voter L1; merge D code L1 and L2 (CR2 fixed in merge E).
 - Models (owner, 2 Dec): Opus 5.5 for deciding and building, Sonnet 5.5 for simple tasks, Haiku 5.5 only for mechanical ones, Fable 5.2 only as a short consultant. Every agent call names its model. Agents edit files with the Edit tool, never with sed or regex substitutions.
 - Screenshots: Playwright from a scratch folder with `uv run --no-project --with "playwright<1.64" python ...` (matches the installed Chromium). Streamlit scrolls inside its own container, so a full-page shot needs a tall window, not `full_page=True`.
 
