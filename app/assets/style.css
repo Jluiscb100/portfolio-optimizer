@@ -717,7 +717,7 @@
    draws the shadow on the metric column) is shared with the hint, and an animation on an
    inactive timeline has no effect, so the hint stays collapsed until the table overflows. The
    timeline is declared on the block that holds both. Elsewhere (no scroll timelines) the hint
-   shows at phone width unless the table has too few methods to overflow. */
+   stays hidden: no count of methods tells reliably whether a table overflows. */
 .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-swipe {
   display: none;
   text-align: left;
@@ -1718,6 +1718,19 @@
     min-width: 0;
   }
 
+  /* The box's wrapper may shrink (it is fit-content and does not shrink by default), so the
+     label wraps and the "i" stays inside its column (review merge F, F7). */
+  .st-key-po-selector [class*="st-key-po-pick-"] > [data-testid="stElementContainer"]:has([data-testid="stCheckbox"]) {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .st-key-po-selector [data-testid="stCheckbox"] [data-testid="stMarkdownContainer"] p {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
   /* H34: a touch area of at least 24px for the small controls: the help "?", the info "i",
      the chips' remove mark and the checkboxes. The padding is invisible and lies outside
      the drawing, so nothing moves or changes. */
@@ -1772,14 +1785,6 @@
       animation-timeline: --po-table;
     }
   }
-
-  @supports not (animation-timeline: scroll()) {
-    .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-swipe {
-      display: block;
-    }
-
-    .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-swipe--few {
-      display: none;
-    }
-  }
+  /* Without scroll timelines the hint stays hidden: the table's width depends on its content
+     (tickers, names), so a count of methods cannot say reliably whether it overflows. */
 }

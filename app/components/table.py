@@ -75,8 +75,8 @@ SWIPE_FROM = 2  # methods from which a table is wider than a phone's frame (meas
 def swipe_hint(methods: int) -> str:
     """The line under a table with a column for each method, for phone width only. The
     stylesheet shows it only while the table's frame can scroll sideways (a scroll timeline on
-    the frame); where the browser has none it falls back to the count: `po-swipe--few` marks a
-    table too narrow to overflow, so it stays out."""
+    the frame); where the browser has none the hint stays hidden, since no count of methods
+    tells reliably whether a table overflows. `po-swipe--few` marks a one-method table."""
     few = " po-swipe--few" if methods < SWIPE_FROM else ""
     return f'<p class="po-swipe{few}">{SWIPE_HINT}</p>'
 
