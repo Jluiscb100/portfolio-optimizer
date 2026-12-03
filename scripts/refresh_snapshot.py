@@ -1,7 +1,8 @@
 """Regenerate data/snapshots/preset_prices.csv: 10 years of the default preset.
 
 Also writes preset_names.csv (the example's company names, fetched from Yahoo). Writes only those
-two files. Refuses to overwrite it if a preset ticker is missing or has gaps.
+two files. Refuses to overwrite the prices if a preset ticker is missing or has gaps, and the names
+if any name comes back empty.
 Run: uv run python scripts/refresh_snapshot.py
 """
 
