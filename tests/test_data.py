@@ -518,6 +518,63 @@ def test_u2_dropped_is_in_request_order(monkeypatch, fixture_prices):
     assert result.dropped == ["ZZZZ", "KO", "YYYY"]
 
 
+def assert_one_note_per_drop(result):
+    """Each dropped ticker has exactly one note carrying it; no other note has a ticker."""
+    carried = [n.ticker for n in result.notes if n.ticker is not None]
+    assert sorted(carried) == sorted(result.dropped)
+
+
+def test_note_ticker_defaults_to_none():
+    assert data.Note("info", "x").ticker is None
+
+
+def test_clean_drop_notes_carry_their_ticker(fixture_prices):
+    raw = fixture_prices.copy()
+    raw.loc[raw.index[:20], "KO"] = np.nan  # no full history
+    n_missing = int(len(raw) * (MAX_MISSING_FRACTION + 0.05))
+    raw.iloc[10 : 10 + n_missing, raw.columns.get_loc("JNJ")] = np.nan  # too many gaps
+    raw["NOPE"] = np.nan  # no prices
+    raw.iloc[30, 0] = np.nan  # a small gap: a note about a date, not a drop
+    _, dropped, notes = clean(raw, list(raw.columns), START)
+    assert sorted(dropped) == ["JNJ", "KO", "NOPE"]
+    by_ticker = {n.ticker: n for n in notes if n.ticker is not None}
+    assert sorted(by_ticker) == sorted(dropped)
+    assert len([n for n in notes if n.ticker is not None]) == len(dropped)
+    assert all(n.ticker is None for n in notes if n.ticker not in dropped)
+    assert any(n.ticker is None for n in notes)  # the gaps note
+
+
+def test_get_prices_drop_notes_carry_their_ticker(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"KO": "EUR"}, {"^GSPC": "INDEX"})
+    monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[["AAPL"]])
+    result = get_prices(["ZZZZ", "KO", "AAPL", "^GSPC"], START, END)
+    assert result.dropped == ["ZZZZ", "KO", "^GSPC"]
+    assert_one_note_per_drop(result)
+
+
+def test_get_prices_unanswered_ticker_note_carries_its_ticker(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {})  # Yahoo's lookup knows every symbol
+    monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[["AAPL"]])
+    result = get_prices(["AAPL", "KO"], START, END)
+    assert result.dropped == ["KO"]
+    assert_one_note_per_drop(result)
+
+
+def test_snapshot_path_drop_notes_carry_their_ticker(monkeypatch):
+    def fail(*a):
+        raise OSError("down")
+
+    monkeypatch.setattr(data, "download_yahoo", fail)
+    monkeypatch.setattr(data, "quote_info", lambda tickers: {t: (None, None) for t in tickers})
+    result = get_prices(["AAPL", "ZZZZ"], START, END)
+    assert result.source == "snapshot" and result.dropped == ["ZZZZ"]
+    assert_one_note_per_drop(result)
+    assert result.notes[0].ticker is None  # the fallback note is not about one ticker
+    nothing = get_prices(["ZZZZ", "YYYY"], START, END)
+    assert nothing.dropped == ["ZZZZ", "YYYY"]
+    assert_one_note_per_drop(nothing)
+
+
 def irx_frame(values):
     idx = pd.bdate_range("2026-11-16", periods=len(values))
     cols = pd.MultiIndex.from_tuples([("Close", "^IRX")])

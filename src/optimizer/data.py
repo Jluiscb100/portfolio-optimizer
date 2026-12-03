@@ -95,6 +95,9 @@ def format_day(d: date) -> str:
 class Note:
     kind: str  # INFO or WARNING; the app decides how to show a note by kind only
     text: str  # the sentence shown on screen
+    # The one ticker this note says was removed or dropped; None for every other note. Every
+    # ticker in `PriceData.dropped` has exactly one note carrying it.
+    ticker: str | None = None
 
 
 @dataclass
@@ -135,13 +138,13 @@ def _dates(n: int) -> str:
 
 
 def _removed(ticker: str, reason: str) -> Note:
-    return Note(WARNING, REMOVED.format(ticker=ticker, reason=reason))
+    return Note(WARNING, REMOVED.format(ticker=ticker, reason=reason), ticker)
 
 
 def _no_prices(ticker: str, looked_up: tuple[str, ...]) -> Note:
     """Yahoo's download had nothing for the ticker; if its lookup answered, Yahoo knows it."""
     if ticker in looked_up:
-        return Note(WARNING, TEXT_NO_ANSWER.format(ticker=ticker))
+        return Note(WARNING, TEXT_NO_ANSWER.format(ticker=ticker), ticker)
     return _removed(ticker, REASON_NO_PRICES)
 
 

@@ -94,6 +94,7 @@ class Note:
     kind: str                   # "info" or "warning"; the app decides how to show a note by kind only,
                                 # never by matching its text, so rewording a note cannot change its presentation
     text: str                   # the sentence shown on screen
+    ticker: str | None = None   # the one ticker this note says was removed or dropped (each ticker in PriceData.dropped has exactly one such note); None for every other note
 
 # When no ticker survives, prices is an empty frame of shape (0, 0): test prices.empty.
 
