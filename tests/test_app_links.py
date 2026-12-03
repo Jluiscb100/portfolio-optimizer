@@ -41,6 +41,7 @@ from test_app_smoke import (
     exact_dates,
     footer,
     method_columns,
+    methodology_on_github,
     no_network,  # noqa: F401  (autouse: no Yahoo, fresh app modules and caches for every test)
     page_text,
     run_app,
@@ -50,7 +51,6 @@ from test_app_tabs import TARGETS, cards, tick
 
 ASSETS = HOME.parent / "assets"
 SCRIPT_FILE = ASSETS / "anchor.js"
-GITHUB = "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
 THREE = ["AAPL", "MSFT", "KO"]
 
 
@@ -103,12 +103,11 @@ def check_links(at: AppTest) -> dict[str, str]:
     found = sorted(parts(href(tag))[1] for tag in tags)
     # Effective N and Largest weight have a bubble in the comparison table and another in the
     # Risk tab's concentration block, with the same link; the Data tab's statistics block has
-    # seven with one link, its heading's and its six columns'. The Inputs tab's correlation
-    # heading links where the Risk tab's does, its other two headings where the Data tab's
-    # series heading does; the Returns tab's chart heading and its ending-value row share one.
+    # seven with one link, its heading's and its six columns'. The Inputs tab's two headings
+    # link where the Data tab's series heading does; the Returns tab's chart heading and its
+    # ending-value row share one.
     assert sorted(set(found)) == sorted({a for owner, a in wanted.items() if owner != "footer"})
     assert sorted(a for a in set(found) if found.count(a) > 1) == [
-        "correlation",
         "effective-n",
         "growth-of-1-usd",
         "largest-weight",
@@ -116,9 +115,9 @@ def check_links(at: AppTest) -> dict[str, str]:
         "statistics-for-each-asset",
     ]
     # metrics, methods, layers, the highlight note, the Risk tab's three headings and three
-    # rows, the Data tab's two headings and six columns, the Inputs tab's three headings, the
+    # rows, the Data tab's two headings and six columns, the Inputs tab's two headings, the
     # Returns tab's two headings and three rows
-    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 2 + 6 + 3 + 5
+    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 2 + 6 + 2 + 5
     for tag in tags:
         assert tag.endswith(' target="_self">') and "rel=" not in tag and "_blank" not in tag
         assert parts(href(tag))[0] == expected, tag
@@ -340,7 +339,9 @@ def test_use_the_latest_prices_is_the_one_thing_a_link_does_not_carry():
 # Methodology tab. It opens the public document instead, in a new browser tab, so the full
 # disclosures can be reached from every state (reviews I1 and B6).
 
-PUBLIC_DOCUMENT = f'<a href="{GITHUB}" target="_blank" rel="noopener">'
+
+def public_document() -> str:
+    return f'<a href="{methodology_on_github()}" target="_blank" rel="noopener">'
 
 
 def too_low_a_cap(at):
@@ -391,8 +392,9 @@ def test_without_the_tabs_the_footer_link_opens_the_public_document_in_a_new_tab
     at = state(at)
 
     assert not at.exception and len(at.tabs) == 0 and method_columns(at) == []
-    assert footer_tag(at) == PUBLIC_DOCUMENT
-    assert footer(at).count("<a ") == 2 and "_self" not in footer(at)  # and the owner's site
+    assert footer_tag(at) == public_document()
+    # and the owner's site and the repository
+    assert footer(at).count("<a ") == 3 and "_self" not in footer(at)
     assert "tab=methodology" not in page_text(at) and learn_more_tags(at) == []
     assert dict(at.query_params) == written | mine  # the selection stays in the address
 
@@ -403,14 +405,14 @@ def test_without_the_tabs_the_footer_link_opens_the_public_document_in_a_new_tab
     if name == "wrong dates":
         assert len(notices(landed, LINK_TITLE)) == 1 and len(landed.tabs) > 0
         return
-    assert len(landed.tabs) == 0 and footer_tag(landed) == PUBLIC_DOCUMENT
+    assert len(landed.tabs) == 0 and footer_tag(landed) == public_document()
 
 
 @pytest.mark.parametrize("name", list(WITHOUT_TABS))
 def test_the_footer_link_opens_the_tab_again_once_the_tabs_are_back(name):
     state, _ = WITHOUT_TABS[name]
     at = state(run_app())
-    assert len(at.tabs) == 0 and footer_tag(at) == PUBLIC_DOCUMENT
+    assert len(at.tabs) == 0 and footer_tag(at) == public_document()
 
     at.multiselect(key="assets").set_value(THREE).run()
     at.button_group[0].set_value("3 years").run()
@@ -424,7 +426,7 @@ def test_the_footer_link_opens_the_tab_again_once_the_tabs_are_back(name):
 def test_an_address_with_the_methodology_tab_on_a_state_without_tabs_opens_the_document():
     # What the footer's link used to be in these states: it reloaded a page with no tabs.
     at = open_at({"cap": "5", "tab": "methodology"})
-    assert len(at.tabs) == 0 and footer_tag(at) == PUBLIC_DOCUMENT
+    assert len(at.tabs) == 0 and footer_tag(at) == public_document()
 
     at.slider(key="max_weight").set_value(30).run()
 
@@ -441,7 +443,7 @@ def test_after_an_unexpected_error_the_footer_link_opens_the_public_document(mon
 
     assert len(at.exception) == 1 and len(at.tabs) == 0
     # The run stopped before the tabs: the full disclosures are still one click away.
-    assert footer_tag(at) == PUBLIC_DOCUMENT
+    assert footer_tag(at) == public_document()
     assert learn_more_tags(at) == []
 
 
@@ -470,7 +472,7 @@ def test_with_the_links_off_the_footer_opens_the_document_on_github_in_a_new_tab
 
     assert not at.exception
     assert learn_more_tags(at) == [] and "Learn more" not in page_text(at)
-    assert footer_tag(at) == f'<a href="{GITHUB}" target="_blank" rel="noopener">'
+    assert footer_tag(at) == public_document()
     assert sys.modules["components.address"].methodology_links({}) == {}
 
 
@@ -515,8 +517,8 @@ def test_an_address_is_escaped_where_it_is_written_into_a_link():
 
     assert not at.exception
     tags = [*learn_more_tags(at), footer_tag(at)]
-    # The Data tab's eight, the Inputs tab's three, the Returns tab's five, the footer.
-    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 2 + 6 + 3 + 5 + 1
+    # The Data tab's eight, the Inputs tab's two, the Returns tab's five, the footer.
+    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 2 + 6 + 2 + 5 + 1
     for tag in tags:
         assert 'href="?x=&quot;&gt;&lt;b onmouseover=alert(1)&gt;&amp;y=&#x27;#z"' in tag
         assert href(tag) == hostile

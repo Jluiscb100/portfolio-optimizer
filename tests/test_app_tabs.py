@@ -347,7 +347,19 @@ def test_the_frontier_line_is_the_packages_points():
         assert 1 <= hover[3].count("<br>") + 1 <= 3
     for label in ["Average return", "Volatility", "Sharpe", "Largest holdings"]:
         assert label in line["hovertemplate"]
-    assert "<b>Efficient frontier</b>" in line["hovertemplate"]
+    # The box's title is each point's own (H14): the line's name, or the name of the drawn
+    # method whose point it is (the minimum-variance and maximum-Sharpe portfolios are on it).
+    assert line["hovertemplate"].startswith("%{customdata[4]}<br>")
+    methods = frontier.methods
+    titled = set()
+    for hover in line["customdata"]:
+        found = re.findall(r"<b>([^<]+)</b>", hover[4])
+        same = [NAMES[k] for k in methods.index if shown(methods.loc[k]) == hover[:3]]
+        assert found == (same or ["Efficient frontier"])
+        titled |= set(found)
+    # Where the line meets a method's point the box names the method: here the two portfolios
+    # the line passes through.
+    assert {"Minimum variance", "Maximum Sharpe"} <= titled
 
 
 def test_the_markers_are_the_tables_numbers_for_the_selected_methods():
@@ -362,9 +374,16 @@ def test_the_markers_are_the_tables_numbers_for_the_selected_methods():
         np.testing.assert_allclose(numbers(marker["x"]), [result.volatility], rtol=1e-12)
         np.testing.assert_allclose(numbers(marker["y"]), [result.expected_return], rtol=1e-12)
         hover = marker["customdata"][0]
-        assert hover == shown(vars(result))
+        assert hover[:3] == shown(vars(result))
         cells = columns[NAMES[result.key]]  # the same text as the table's cells
-        assert hover == [cells[row][0] for row in ["Average return", "Volatility", "Sharpe"]]
+        assert hover[:3] == [cells[row][0] for row in ["Average return", "Volatility", "Sharpe"]]
+        # Every method's box lists its largest holdings, as the line's does (H14).
+        assert "Largest holdings" in marker["hovertemplate"]
+        top = result.weights.sort_values(ascending=False).head(3)
+        for asset, weight in top.items():
+            if format_percent(weight) != "0.0%":
+                assert f">{asset}</span>  <b>{format_percent(weight)}</b>" in hover[3]
+        assert 1 <= hover[3].count("<br>") + 1 <= 3
         assert f"<b>{NAMES[result.key]}</b>" in marker["hovertemplate"]
         # Its own name and three figures; a method that prints like it is named there too.
         alike = [r for r in run.results if shown(vars(r)) == shown(vars(result))]
@@ -519,13 +538,12 @@ def test_the_chart_keeps_streamlits_theme_off_and_hides_the_mode_bar():
     at = run_app()
 
     protos = [e.proto for e in at.get("plotly_chart")]
-    # The frontier, then the Risk tab's two (tests/test_app_risk.py), the Inputs tab's heatmap
-    # ("correlation-inputs") and the Returns tab's growth; the weights are a table.
+    # The frontier, then the Risk tab's two (tests/test_app_risk.py, the heatmap among them, on
+    # that tab only) and the Returns tab's growth; the weights are a table.
     assert [p.id.rsplit("-", 1)[-1] for p in protos] == [
         "frontier",
         "risk",
         "correlation",
-        "inputs",
         "growth",
     ]
     for proto in protos:
@@ -1663,7 +1681,8 @@ def test_two_separate_shared_points_each_get_their_own_count():
         ["risk_parity", "inverse_volatility"],
     ]
     assert chart_module.shared_points(frontier, ["equal_weight", "max_sharpe", "risk_parity"]) == []
-    figure = chart_module.figure(frontier, KEYS).to_plotly_json()
+    alone = pd.Series([1.0, 0.0], index=["BTC-USD", "ETH-USD"])
+    figure = chart_module.figure(frontier, KEYS, dict.fromkeys(KEYS, alone)).to_plotly_json()
     signs = figure["layout"]["annotations"]
     assert [a["text"] for a in signs] == ["<b>×2</b>", "<b>×2</b>"]
     assert [(a["x"], a["y"]) for a in signs] == [(0.551, 0.060), (0.558, 0.087)]
@@ -1674,7 +1693,8 @@ def test_two_separate_shared_points_each_get_their_own_count():
 
 def test_the_axes_follow_every_solved_method_not_the_ticked_ones():
     at = run_app()
-    _, _, frontier = package_frontier(at)
+    _, run, frontier = package_frontier(at)
+    held = {r.key: r.weights for r in run.results}
     before = chart(at, "frontier")["layout"]
     # Whichever method sets an end of an axis on the example (which one changes with the saved
     # prices), unticking it must not move the axes: each of the five is unticked in turn.
@@ -1693,15 +1713,15 @@ def test_the_axes_follow_every_solved_method_not_the_ticked_ones():
     without = [k for k in KEYS if k != "equal_weight"]
     wide = dataclasses.replace(frontier, methods=frontier.methods.copy())
     wide.methods.loc["equal_weight", "volatility"] = frontier.points["volatility"].max() + 0.05
-    ticked = figure(wide, KEYS).to_plotly_json()["layout"]
-    unticked = figure(wide, without).to_plotly_json()["layout"]
+    ticked = figure(wide, KEYS, held).to_plotly_json()["layout"]
+    unticked = figure(wide, without, held).to_plotly_json()["layout"]
     assert list(ticked["xaxis"]["range"]) == list(unticked["xaxis"]["range"])
     assert ticked["xaxis"]["range"][1] > wide.methods.loc["equal_weight", "volatility"]
     low = dataclasses.replace(frontier, methods=frontier.methods.copy())
     drawn = pd.concat([frontier.methods["expected_return"], frontier.points["expected_return"]])
     low.methods.loc["equal_weight", "expected_return"] = drawn.min() - 0.05
-    ticked = figure(low, KEYS).to_plotly_json()["layout"]
-    unticked = figure(low, without).to_plotly_json()["layout"]
+    ticked = figure(low, KEYS, held).to_plotly_json()["layout"]
+    unticked = figure(low, without, held).to_plotly_json()["layout"]
     assert list(ticked["yaxis"]["range"]) == list(unticked["yaxis"]["range"])
     assert ticked["yaxis"]["range"][0] < low.methods.loc["equal_weight", "expected_return"]
 
@@ -2013,8 +2033,9 @@ def test_the_copy_document_quotes_the_labels_exactly():
             on_screen |= {v for v in value.values() if isinstance(v, str)}
     quoted = [row.split(" | ")[0][2:] for row in document.splitlines() if row.startswith("| ")]
     quoted = [text for text in quoted if text not in ("Text", "---")]
-    # 40 of the tabs, 24 of the "Page address" table, 1 of the empty state, 1 of the footer
-    assert len(quoted) == 66
+    # 40 of the tabs, 24 of the "Page address" table, 1 of the empty state, 2 of the footer, 10 of
+    # "Start here" under the answer, 2 of the Inputs and Data tabs
+    assert len(quoted) == 79
     assert len(set(quoted)) == len(quoted)
     assert [text for text in quoted if text not in on_screen] == []
     for name in ["LINE_NOTE", "TARGET_MODEL", "LAYER_TARGET_HELP", "METHODOLOGY_UNAVAILABLE"]:

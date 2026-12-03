@@ -485,6 +485,54 @@ def test_the_educational_line_comes_before_the_answer_and_the_table():
     )
 
 
+def test_a_closed_block_under_the_answer_says_where_to_start_and_what_each_method_takes():
+    # H10. Its words are the plan's (docs/PLAN.md 9.3); the list is facts about inputs, in the
+    # plan's order, each method with its color dot; nothing in it ranks the methods.
+    at = run_app()
+    labels = sys.modules["labels"]
+
+    found = [e for e in at.expander if e.label == "New to this? Start here"]
+    assert len(found) == 1 and labels.START_TITLE == found[0].label
+    block = found[0]
+    assert block.proto.expanded is False  # closed on load: the answer is the first thing read
+    paragraphs = [m.value for m in block.markdown]
+    assert paragraphs[0].startswith("Putting all your money in one stock")
+    assert paragraphs[0].endswith("over the period you choose.")
+    assert paragraphs[2] == (
+        "The more a method takes from the history, the more its result depends on the future "
+        "looking like the past."
+    )
+    assert paragraphs[3].startswith("How to read this page. Each of the five methods follows")
+    assert paragraphs[3].endswith("the data behind them and the methodology.")
+    heading_and_list = paragraphs[1]
+    assert '<div class="po-start__heading" role="heading" aria-level="3">' in heading_and_list
+    assert "What each method takes from the history</div>" in heading_and_list
+    lines = [
+        unescape(re.sub(r"<[^>]+>", "", li))
+        for li in re.findall(r"<li[^>]*>(.*?)</li>", heading_and_list)
+    ]
+    assert lines == [
+        "Equal weight: nothing. Every asset gets the same share.",
+        "Inverse volatility: how much each asset moves on its own.",
+        "Risk parity: how much each asset moves and how they move together, to give each one the "
+        "same share of the risk.",
+        "Minimum variance: the same information, to find the calmest mix.",
+        "Maximum Sharpe: all of that, plus each asset's average return.",
+    ]
+    colors = re.findall(r'<li class="po-method--([a-z_]+)"><span class="po-dot">', heading_and_list)
+    assert colors == list(labels.START_TAKES_LINES)
+    # Never a claim about trust, bets or a ranking.
+    everything = " ".join(paragraphs).lower()
+    for word in ["trust", "bet", "best", "worst", "winner", "backtest"]:
+        assert not re.search(rf"\b{word}\b", everything), word
+    # In place: after the answer sentence, before the comparison table.
+    values = [m.value for m in at.markdown]
+    answer = next(i for i, v in enumerate(values) if "po-answer__text" in v)
+    first = next(i for i, v in enumerate(values) if v == paragraphs[0])
+    table = next(i for i, v in enumerate(values) if "po-table" in v and i > answer)
+    assert answer < first < table
+
+
 @pytest.mark.parametrize(
     ("assets", "cap"),
     [(None, 5), ([], None), (["NOTATICKER"], None)],
@@ -769,7 +817,7 @@ DATA_CONTROLS = [
 ]
 # The Inputs and Returns tabs' info controls (tests/test_app_inputs.py and test_app_returns.py):
 # one beside each block's heading, and one for each row of the Returns summary.
-INPUTS_CONTROLS = ["Average return of each asset", "Covariance matrix (annualized)", "Correlation"]
+INPUTS_CONTROLS = ["Average return of each asset", "Covariance matrix (annualized)"]
 RETURNS_CONTROLS = [
     "Growth of 1 USD",
     "Log scale",  # the chart's checkbox, its info control beside it (merge E)
@@ -1227,8 +1275,24 @@ FOOTER_SENTENCE = (
     "(survivorship bias), and rest on simplified model assumptions described in the "
     "{link}methodology</a>."
 )
-METHODOLOGY_ON_GITHUB = (
-    "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
+
+
+def github_url() -> str:
+    """The repository's address, from the app's one constant for the GitHub user (asked after
+    the app has run, which is when its modules are loaded)."""
+    labels = sys.modules["labels"]
+    return f"https://github.com/{labels.GITHUB_USER}/{labels.GITHUB_REPO}"
+
+
+def methodology_on_github() -> str:
+    return f"{github_url()}/blob/main/docs/methodology.md"
+
+
+# The footer's last line (H22): the owner's site and the repository, both in a new browser tab.
+MADE_BY = (
+    '<p>Made by <a href="https://www.linkedin.com/in/joseluiscruzbalderas/" target="_blank" '
+    'rel="noopener">Luis Cruz</a>, CFA. Source code and tests on <a href="{github}" '
+    'target="_blank" rel="noopener">GitHub</a>.</p>'
 )
 
 
@@ -1252,9 +1316,10 @@ def check_frame(at: AppTest) -> None:
     else:
         # No tabs in this run, so no Methodology tab to open: the public document, which holds
         # the full disclosures, in a new browser tab.
-        link = f'<a href="{METHODOLOGY_ON_GITHUB}" target="_blank" rel="noopener">'
+        link = f'<a href="{methodology_on_github()}" target="_blank" rel="noopener">'
     sentence = FOOTER_SENTENCE.format(link=link)
     assert sentence in text
+    assert text.endswith(MADE_BY.format(github=github_url()) + "</div>")
     assert text.startswith('<div class="po-footer">' + FOOTER_OPENING)
     # After the earlier disclosures, before the data source.
     assert text.index("guarantee future results.") < text.index(sentence)
@@ -1309,13 +1374,13 @@ def test_the_footer_link_opens_the_methodology_tab_at_limitations():
     assert labels.METHODOLOGY_URL == "?tab=methodology"  # the "Learn more" links' address too
     links = sys.modules["components.address"].methodology_links({})  # the example
     assert links[labels.FOOTER_SECTION] == "?tab=methodology#limitations"
-    assert labels.METHODOLOGY_GITHUB_URL == (
-        "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
-    )
-    assert footer(at).count("<a ") == 2
-    # The methodology in this browser tab; the owner's site, which leaves the app, in a new one.
+    assert labels.METHODOLOGY_GITHUB_URL == methodology_on_github()
+    assert labels.GITHUB_URL == github_url()  # one constant for the user, both addresses on it
+    assert footer(at).count("<a ") == 3
+    # The methodology in this browser tab; the owner's site and the repository, which leave the
+    # app, in a new one each.
     assert footer(at).count('target="_self"') == 1
-    assert footer(at).count('target="_blank" rel="noopener"') == 1
+    assert footer(at).count('target="_blank" rel="noopener"') == 2
 
 
 # Escaping of text that reaches markup.

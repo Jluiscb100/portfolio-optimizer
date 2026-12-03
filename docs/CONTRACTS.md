@@ -339,6 +339,7 @@ Stable, because addresses and shared links name them.
 
 - Tabs, in order: Comparison, Weights, Risk, Inputs, Data, Returns, Methodology (`app/components/tabs.py`; Inputs and Returns since merge D). In the address a tab is its name in lower case, so renaming a tab breaks the links that name it.
 - Every heading of `docs/methodology.md` the tab draws gets the anchor `labels.methodology_anchor(heading)`: lower case, each run of characters that is not a letter or a digit becomes one hyphen, none at either end ("1-day VaR (95%)" gives `1-day-var-95`). Renaming a heading changes its anchor: the links the app builds follow it (through the keys below), links already shared no longer land on it.
+- One anchor outside the Methodology tab (merge F, H15): `correlation-heatmap`, on the Risk tab's correlation heading (`page.block_heading(..., anchor=...)`); the Inputs tab links to it as `?...&tab=risk#correlation-heatmap` through `address.tab_link`. It differs from the Methodology anchor `correlation` because both tabs are on the page and an id must be unique.
 - Every "Learn more" link and the footer's link are built from one table of section keys (`labels.METHODOLOGY_SECTIONS`); a test checks that every key names a heading the document has.
 
 | Key | Heading in `docs/methodology.md` | Anchor |

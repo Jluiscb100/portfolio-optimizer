@@ -84,10 +84,14 @@ def draws(fig: go.Figure, kind: str) -> bool:
     return any(trace.meta["kind"] == kind for trace in fig.data)
 
 
+def title_lines(titles: list[tuple[str, str]]) -> str:
+    """The title of a hover box: one line per (name, dot color or "")."""
+    return "<br>".join(hover_title(escape(name), color) for name, color in titles)
+
+
 def hover(titles: list[tuple[str, str]], rows: list[str]) -> str:
     """A hover box: one title line per (name, dot color or ""), then the rows."""
-    heads = [hover_title(escape(name), color) for name, color in titles]
-    return "<br>".join([*heads, *rows]) + "<extra></extra>"
+    return "<br>".join([title_lines(titles), *rows]) + "<extra></extra>"
 
 
 def shared_points(frontier, selected: list[str]) -> list[list[str]]:
@@ -227,8 +231,12 @@ def target_traces(target: pd.DataFrame, y_span: float) -> list[go.Scatter]:
     ]
 
 
-def figure(frontier, selected: list[str], cloud=None, line=None, target=None) -> go.Figure:
-    """frontier is an optimizer.frontier.Frontier; selected the method keys to draw.
+def figure(
+    frontier, selected: list[str], weights: dict, cloud=None, line=None, target=None
+) -> go.Figure:
+    """frontier is an optimizer.frontier.Frontier; selected the method keys to draw; weights
+    each method's weights by method key (`PortfolioResult.weights`), for the largest holdings
+    in its hover box.
 
     The layers, each drawn only when given: cloud, an optimizer.frontier.Cloud; line, a
     CapitalMarketLine that has points; target, the rows of `TargetRisk.points` to mark.
@@ -245,11 +253,24 @@ def figure(frontier, selected: list[str], cloud=None, line=None, target=None) ->
     y_range = axis_range(
         pd.concat(frame["expected_return"] for frame in [points, methods, *layers])
     )
+    drawn = [k for k in methods.index if k in selected]
+    figures = {k: shown(methods.loc[k]) for k in drawn}
+    holdings_rows = [f"<i>{TOP_HOLDINGS}</i>", "%{customdata[3]}"]
+
+    def named_like(figs: list[str]) -> list[tuple[str, str]]:
+        """The drawn methods that print these three figures, as (name, dot color): they sit on
+        one spot, and the box there names them all (the table's rule for a tie)."""
+        return [(methods.loc[k, "name"], METHOD_COLORS[k]) for k in drawn if figures[k] == figs]
+
     fig = go.Figure()
     if cloud is not None:
         fig.add_trace(cloud_trace(cloud))
     if line is not None:
         fig.add_traces(line_traces(line, x_range[1] - x_range[0]))
+    # A point of the line that prints the figures of a drawn method is that method's point (the
+    # minimum-variance and the maximum-Sharpe portfolios are on the line): its box is titled with
+    # the method's name, not the line's, whichever of the two the pointer picks (H14). The title
+    # is part of each point's data for that reason.
     fig.add_trace(
         go.Scatter(
             x=points["volatility"],
@@ -262,22 +283,21 @@ def figure(frontier, selected: list[str], cloud=None, line=None, target=None) ->
             line=dict(color=INK, width=2.5),
             marker=dict(symbol="circle-open", size=26, color=INK, line=dict(width=2)),
             customdata=[
-                [*shown(points.loc[i]), holdings(frontier.weights.loc[i])] for i in points.index
+                [
+                    *shown(points.loc[i]),
+                    holdings(frontier.weights.loc[i]),
+                    title_lines(named_like(shown(points.loc[i])) or [(FRONTIER_NAME, "")]),
+                ]
+                for i in points.index
             ],
-            hovertemplate=hover(
-                [(FRONTIER_NAME, "")], [*metric_rows, f"<i>{TOP_HOLDINGS}</i>", "%{customdata[3]}"]
-            ),
+            hovertemplate="%{customdata[4]}<br>"
+            + "<br>".join([*metric_rows, *holdings_rows])
+            + "<extra></extra>",
         )
     )
-    drawn = [k for k in methods.index if k in selected]
-    figures = {k: shown(methods.loc[k]) for k in drawn}
     for key in drawn:
         row = methods.loc[key]
-        # Methods that print the same three figures sit on the same spot, and only the last
-        # one drawn can be pointed at: its box names them all (the table's rule for a tie).
-        together = [
-            (methods.loc[k, "name"], METHOD_COLORS[k]) for k in drawn if figures[k] == figures[key]
-        ]
+        together = named_like(figures[key])
         at = dict(x=[row["volatility"]], y=[row["expected_return"]], name=row["name"])
         color = METHOD_COLORS[key]
         fig.add_trace(  # a soft halo under the point
@@ -297,8 +317,8 @@ def figure(frontier, selected: list[str], cloud=None, line=None, target=None) ->
                 uid=f"method-{key}",
                 meta={"kind": "method", "key": key},
                 marker=dict(size=13, color=color, line=dict(color=SURFACE, width=2)),
-                customdata=[figures[key]],
-                hovertemplate=hover(together, metric_rows),
+                customdata=[[*figures[key], holdings(weights[key])]],
+                hovertemplate=hover(together, [*metric_rows, *holdings_rows]),
             )
         )
     # A small count beside a point that several methods share, in ink: it says how many dots

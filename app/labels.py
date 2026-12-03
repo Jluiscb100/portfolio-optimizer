@@ -23,10 +23,13 @@ from optimizer.narrative import SHARPE_DECIMALS
 TAB_QUERY = "tab"
 METHODOLOGY_URL: str | None = f"?{TAB_QUERY}=methodology"
 
+# The public repository. The owner's pending GitHub rename changes GITHUB_USER, here and nowhere
+# else: the footer's "GitHub" link and the methodology document's address both build on it.
+GITHUB_USER = "Jluiscb100"
+GITHUB_REPO = "portfolio-optimizer"
+GITHUB_URL = f"https://github.com/{GITHUB_USER}/{GITHUB_REPO}"
 # The document itself on GitHub, linked from the Methodology tab.
-METHODOLOGY_GITHUB_URL = (
-    "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
-)
+METHODOLOGY_GITHUB_URL = f"{GITHUB_URL}/blob/main/docs/methodology.md"
 
 
 # Every number the app writes goes through these two. Rounding first and adding 0.0 turns a
@@ -572,6 +575,41 @@ def assets_refused(count: int) -> str:
     return ASSETS_ONE_REFUSED if count == 1 else ASSETS_SEVERAL_REFUSED.format(count=count)
 
 
+# The expander under the answer sentence, closed on load, for someone new (merge F, H10). Three
+# parts; the framing is factual: what each method takes from the history, never a ranking and
+# never a backtest. Every word is the plan's (docs/PLAN.md, 9.3).
+START_TITLE = "New to this? Start here"
+START_WHY = (
+    "Putting all your money in one stock means its bad days are your bad days. Spreading it "
+    "across several softens the swings, because they rarely all fall at once. That is called "
+    "diversification. This page takes a set of stocks and shows five different ways to split "
+    "the money between them, and how each one would have done over the period you choose."
+)
+START_TAKES = "What each method takes from the history"
+# By method key, in the order of the plan's list; each line is the method's name (the package's),
+# a colon and this.
+START_TAKES_LINES = {
+    "equal_weight": "nothing. Every asset gets the same share.",
+    "inverse_volatility": "how much each asset moves on its own.",
+    "risk_parity": (
+        "how much each asset moves and how they move together, to give each one the same share "
+        "of the risk."
+    ),
+    "min_variance": "the same information, to find the calmest mix.",
+    "max_sharpe": "all of that, plus each asset's average return.",
+}
+START_TAKES_CLOSING = (
+    "The more a method takes from the history, the more its result depends on the future "
+    "looking like the past."
+)
+START_HOW = (
+    "How to read this page. Each of the five methods follows a different criterion. The "
+    "sentence above describes how two of them behaved over this period: the one built for the "
+    "most return per unit of risk, and the one built to be the steadiest. The table compares "
+    "all five side by side. The tabs further down show the detail: the weights, the risk, the "
+    "data behind them and the methodology."
+)
+
 # The button inside the empty state (no asset selected) that brings the example back (H25).
 EXAMPLE_BUTTON = "Use the ready-made example"
 
@@ -583,6 +621,11 @@ FOOTER_DISCLAIMER = (
     "security, and it does not consider your particular situation. Any securities named are "
     "used only to illustrate the method."
 )
+# The footer's last line (merge F, H22): the first name opens the owner's profile, "GitHub" the
+# public repository (GITHUB_URL), both in a new browser tab (components/page.py).
+FOOTER_AUTHOR = "Luis Cruz"
+FOOTER_CODE = "GitHub"
+FOOTER_MADE_BY = f"Made by {FOOTER_AUTHOR}, CFA. Source code and tests on {FOOTER_CODE}."
 
 # Methodology tab, Part 7c (components/tab_methodology.py). Its text is docs/methodology.md, read
 # when the tab is drawn; only the tab's own words are here, and the headings it looks up.
@@ -617,6 +660,9 @@ STATS_TITLE = "Statistics for each asset"
 STATS_HELP = "Each asset measured on its own over the dates you chose, before any portfolio."
 STATS_KEYS = "What the columns mean"  # before the row of info controls above the table
 STATS_FIRST_COLUMN = "Asset"
+# After the ticker (merge F, H11): the company or fund's name, only for the tickers the data
+# layer knows a name for (PriceData.names, the ready-made example's ten); empty for the rest.
+STATS_NAME_COLUMN = "Name"
 STATS_REGION = "Statistics for each asset on its own"  # the table's name
 
 
@@ -697,6 +743,7 @@ FILE_NAMES = {
 }
 # The statistics file's header, by the package's names; plus the risk-free rate the Sharpe used.
 CSV_ASSET = "asset"
+CSV_NAME = "name"
 CSV_DATE = "date"
 CSV_STATS_COLUMNS = {
     "mean": "average_return_annualized",
@@ -717,9 +764,9 @@ def file_name(table: str, start, end) -> str:
 # Inputs tab, merge D (components/tab_inputs.py). Three blocks, each with a heading and an info
 # control that links to its Methodology section: the average return of each asset (the
 # package's expected return, called "Average return" on screen, owner's decision at the Part 6
-# gate), the covariance matrix and the correlation heatmap (the Risk tab's chart). The
-# covariance and the correlation follow the estimator chosen under More options; the average
-# returns are the same with either one.
+# gate) and the covariance matrix, which follows the estimator chosen under More options (the
+# average returns are the same with either one). The correlation heatmap is on the Risk tab
+# only; the Inputs tab has one line that links to it (merge F, H15).
 TAB_INPUTS = "Inputs"
 INPUTS_INTRO = (
     "The numbers every method starts from: what each asset returned on average, and how much "
@@ -728,8 +775,12 @@ INPUTS_INTRO = (
 INPUTS_SECTIONS = {
     "average": "returns-and-inputs",
     "covariance": "returns-and-inputs",
-    "correlation": "correlation",
 }
+# The line next to the covariance table, as a link to the Risk tab's heatmap; HEATMAP_ANCHOR is
+# the id of that block's heading row there. It differs from the Methodology anchor
+# "correlation" on purpose: both tabs are on the page, and an id must be one.
+INPUTS_HEATMAP_LINK = "The correlation heatmap is on the Risk tab."
+HEATMAP_ANCHOR = "correlation-heatmap"
 
 AVERAGE_TITLE = "Average return of each asset"
 AVERAGE_HELP = (

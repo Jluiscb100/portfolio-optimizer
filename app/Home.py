@@ -220,10 +220,12 @@ def show_results(data_line_slot, box_slot: dict, typed: bool) -> bool:
     selected = selection.selected_methods()  # the ticked methods; the selector is drawn below
     sentence = cache.answer(*key, tuple(selected))
     answer.render(sentence, short_period)
+    answer.start_here()
     # The table stays above the tabs: it is what the selector filters first, and both tabs
     # are read against it.
     table.render(run, tail, selection.render(links), links)
-    tabs.render(tabs.View(*key, run, selected, links))
+    heatmap = address.tab_link(labels.TAB_RISK, labels.HEATMAP_ANCHOR)
+    tabs.render(tabs.View(*key, run, selected, links, heatmap, data.names))
     return True
 
 

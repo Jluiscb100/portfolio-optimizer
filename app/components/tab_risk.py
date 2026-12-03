@@ -34,6 +34,7 @@ from labels import (
     CORRELATION_READ,
     CORRELATION_SOURCE,
     CORRELATION_TITLE,
+    HEATMAP_ANCHOR,
     METRICS,
     RISK_INTRO,
     RISK_SECTIONS,
@@ -45,10 +46,13 @@ from optimizer.methods import METHODS
 from optimizer.metrics import correlation
 
 
-def heading(title: str, definition: str, block: str, links: dict[str, str]) -> str:
-    """A block's heading with its info control (page.block_heading: no id)."""
+def heading(
+    title: str, definition: str, block: str, links: dict[str, str], anchor: str | None = None
+) -> str:
+    """A block's heading with its info control (page.block_heading: no id on the title; the
+    row has `anchor` when a link lands on it)."""
     return page.block_heading(
-        title, definition, f"po-def-risk-{block}", links.get(RISK_SECTIONS[block])
+        title, definition, f"po-def-risk-{block}", links.get(RISK_SECTIONS[block]), anchor
     )
 
 
@@ -153,6 +157,8 @@ def render(view) -> None:
 
     inputs = cache.inputs_for(view.prices, view.rf, view.max_weight, view.covariance, view.types)
     with st.container(key="po-chart-correlation"):
-        page.html(heading(CORRELATION_TITLE, CORRELATION_HELP, "correlation", view.links))
+        page.html(
+            heading(CORRELATION_TITLE, CORRELATION_HELP, "correlation", view.links, HEATMAP_ANCHOR)
+        )
         page.chart(risk_chart.correlation(correlation(inputs.cov)), "correlation", CORRELATION_ALT)
         page.html(note(CORRELATION_READ) + note(CORRELATION_SOURCE[view.covariance]))

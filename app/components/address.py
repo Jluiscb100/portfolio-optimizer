@@ -398,6 +398,15 @@ def methodology_links(selection_now: dict[str, object] | None = None) -> dict[st
     }
 
 
+def tab_link(tab: str, anchor: str) -> str:
+    """The address of a place on one of the tabs, for a link inside the app (the Inputs tab's
+    line about the heatmap): the selection on screen with that tab open and the element with
+    this id as the fragment. It is followed in the same browser tab like the Methodology
+    links, and the landing script (assets/anchor.js) brings the element into view. Asked after
+    the sidebar's controls are drawn."""
+    return f"?{urlencode(query(on_screen() | {'tab': tab}))}#{anchor}"
+
+
 def write() -> None:
     """Step 3, after the widgets: one message to the browser, and only when something changed.
     While Yahoo gave no answer for a link's assets, the address keeps the link's whole

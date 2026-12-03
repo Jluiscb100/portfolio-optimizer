@@ -116,6 +116,32 @@ Added in merge F (H25). With no asset selected, the message "Pick at least one a
 |---|---|
 | Use the ready-made example | Button inside the empty state's message |
 
+## Under the answer: "New to this? Start here"
+
+Added in merge F (H10). A closed expander right under the answer sentence, built like "The efficient frontier's points as a table". It says which inputs each method takes from the history; it never ranks the methods and never reads as a backtest. In the list each method's name is bold and follows its color dot, as in the legend and the table.
+
+| Text | Where it appears |
+|---|---|
+| New to this? Start here | Label of the expander |
+| Putting all your money in one stock means its bad days are your bad days. Spreading it across several softens the swings, because they rarely all fall at once. That is called diversification. This page takes a set of stocks and shows five different ways to split the money between them, and how each one would have done over the period you choose. | First paragraph inside it |
+| What each method takes from the history | Heading of the list inside it |
+| nothing. Every asset gets the same share. | After "Equal weight:" in that list |
+| how much each asset moves on its own. | After "Inverse volatility:" |
+| how much each asset moves and how they move together, to give each one the same share of the risk. | After "Risk parity:" |
+| the same information, to find the calmest mix. | After "Minimum variance:" |
+| all of that, plus each asset's average return. | After "Maximum Sharpe:" |
+| The more a method takes from the history, the more its result depends on the future looking like the past. | Closing line of that list |
+| How to read this page. Each of the five methods follows a different criterion. The sentence above describes how two of them behaved over this period: the one built for the most return per unit of risk, and the one built to be the steadiest. The table compares all five side by side. The tabs further down show the detail: the weights, the risk, the data behind them and the methodology. | Last paragraph inside it |
+
+## Inputs and Data tabs
+
+Added in merge F. The Inputs tab no longer draws the correlation heatmap (it is on the Risk tab only); one line under the covariance table opens the Risk tab on it. The Data tab's statistics table gets a column with the company or fund name.
+
+| Text | Where it appears |
+|---|---|
+| The correlation heatmap is on the Risk tab. | Link under the covariance table in the Inputs tab; it opens the Risk tab on the heatmap |
+| Name | Column header after the ticker in the Data tab's statistics table; empty for a ticker the app has no name for (only the ready-made example's ten have one) |
+
 ## Footer
 
 The footer is on every page, in every state. Only its opening changed in this part (the owner's wording of 2 Dec for the first disclosure); the rest is as before.
@@ -123,3 +149,4 @@ The footer is on every page, in every state. Only its opening changed in this pa
 | Text | Where it appears |
 |---|---|
 | For education only. This is not investment advice or a recommendation to buy or sell any security, and it does not consider your particular situation. Any securities named are used only to illustrate the method. | The first sentences of the footer |
+| Made by Luis Cruz, CFA. Source code and tests on GitHub. | The footer's last line (merge F, H22). "Luis Cruz" opens the owner's profile and "GitHub" the public repository, each in a new browser tab |

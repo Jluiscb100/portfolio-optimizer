@@ -363,6 +363,7 @@ def render(view) -> None:
         figure = frontier_chart.figure(
             frontier,
             view.selected,
+            {r.key: r.weights for r in view.run.results},
             cloud=cloud,
             line=line,
             target=result.points.loc[rows] if result is not None else None,
