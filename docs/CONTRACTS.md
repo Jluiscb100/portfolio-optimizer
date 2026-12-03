@@ -79,6 +79,11 @@ class PriceData:
                                 # data (prices arrived). A ticker whose lookup also failed is not listed (it cannot
                                 # be told from a typo) and stays dropped. Filled by get_prices only; saved_prices()
                                 # leaves it [].
+    names: dict[str, str]       # company or fund name of each kept ticker, column order, default {}. Only tickers the saved
+                                # names file (data/snapshots/preset_names.csv, the example's 10 tickers, fetched from Yahoo by
+                                # scripts/refresh_snapshot.py) holds have an entry, on the saved-data and the Yahoo path alike.
+                                # Yahoo's per-ticker lookup the app already makes (fast_info) carries no name, so a typed
+                                # ticker outside the example has no entry: show the name or nothing, never a guess.
 
 # Calendar: the trading days come from the non-crypto tickers that pass the full-history rule (all tickers if every
 # one is crypto; an unknown type counts as non-crypto). Crypto is read on those dates, so its weekend moves fold into

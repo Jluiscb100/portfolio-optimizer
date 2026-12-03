@@ -383,7 +383,7 @@ def test_r4_window_after_the_saved_data_says_so(monkeypatch):
     assert "The saved data ends on 31 Mar 2020, before the requested start." in texts(result.notes)
 
 
-NOT_USD = "removed: only US-dollar assets in this version; other currencies are coming."
+NOT_USD = "removed: this version only accepts assets quoted in US dollars."
 
 
 def set_currencies(monkeypatch, table, types=None):
@@ -578,7 +578,7 @@ def scripts_in_tmp(monkeypatch, tmp_path):
 
     Also checks at the end that the repo's real data files are byte-for-byte unchanged.
     """
-    real = [data.SNAPSHOT_PATH, data.RISK_FREE_PATH]
+    real = [data.SNAPSHOT_PATH, data.RISK_FREE_PATH, data.SNAPSHOT_PATH.with_name(data.NAMES_FILE)]
     before = [p.read_bytes() for p in real]
     defaults = tmp_path / "defaults"
     explicit = tmp_path / "explicit"
@@ -841,6 +841,72 @@ def test_saved_prices_equal_the_snapshot_path_of_get_prices(monkeypatch, years):
     assert texts(via_get.notes) == [data.TEXT_FALLBACK]  # the one thing saved_prices leaves out
     assert calls == []
     assert saved.start >= start and (saved.start - start).days <= data.START_TOLERANCE_DAYS
+
+
+def test_currency_note_reads_as_the_owner_wrote_it(monkeypatch):
+    monkeypatch.setattr(data, "quote_info", lambda t: dict.fromkeys(t, ("MXN", "EQUITY")))
+    result = get_prices(["WALMEX.MX"], START, END)
+    assert texts(result.notes) == [
+        "WALMEX.MX removed: this version only accepts assets quoted in US dollars."
+    ]
+
+
+def test_every_example_ticker_has_a_saved_name():
+    names = pd.read_csv(data.SNAPSHOT_PATH.with_name(data.NAMES_FILE), index_col=0)["name"]
+    assert list(names.index) == data.DEFAULT_PRESET
+    assert all(isinstance(n, str) and n.strip() for n in names)
+
+
+def test_saved_prices_carry_names_with_no_yahoo_call(monkeypatch):
+    calls = no_yahoo(monkeypatch)
+    result = data.saved_prices(["KO", "AAPL"], 3)
+    assert list(result.names) == ["KO", "AAPL"]  # column order
+    assert result.names["AAPL"] == "Apple Inc."
+    assert calls == []
+
+
+def test_names_only_for_tickers_the_saved_file_holds(monkeypatch, tmp_path):
+    prices = pd.read_csv(FIXTURE, index_col=0, parse_dates=True)
+    path = tmp_path / "preset_prices.csv"
+    prices.to_csv(path)
+    pd.DataFrame({"name": {"AAPL": "Apple Inc.", "KO": " "}}).rename_axis("ticker").to_csv(
+        path.with_name(data.NAMES_FILE)
+    )
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL", "KO", "JNJ"], START, END, path)
+    assert result.source == "snapshot"
+    assert result.names == {"AAPL": "Apple Inc."}  # blank name and absent ticker: nothing
+    (tmp_path / "other").mkdir()
+    prices.to_csv(tmp_path / "other" / "preset_prices.csv")
+    bare = get_prices(["AAPL"], START, END, tmp_path / "other" / "preset_prices.csv")
+    assert bare.names == {}  # no names file next to the prices
+
+
+def test_names_are_empty_when_no_ticker_survives():
+    assert get_prices([], START, END).names == {}
+
+
+def test_yahoo_path_names_come_from_the_saved_list_only(monkeypatch, fixture_prices):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices)
+    result = get_prices(list(fixture_prices.columns), START, END)
+    assert result.source == "yahoo"
+    assert set(result.names) <= set(result.prices.columns)
+    assert all(result.names[t] for t in result.names)
+
+
+def test_refresh_names_writes_fetched_names_and_keeps_the_file_on_an_empty_one(
+    monkeypatch, scripts_in_tmp
+):
+    (prices_script, _), _, explicit = scripts_in_tmp
+    target = explicit / data.NAMES_FILE
+    monkeypatch.setattr(prices_script, "download_names", lambda t: {k: f"{k} Inc." for k in t})
+    prices_script.refresh_names(target)
+    saved = pd.read_csv(target, index_col=0)["name"]
+    assert list(saved.index) == data.DEFAULT_PRESET and saved["KO"] == "KO Inc."
+    monkeypatch.setattr(prices_script, "download_names", lambda t: dict.fromkeys(t, ""))
+    with pytest.raises(SystemExit):
+        prices_script.refresh_names(target)
+    assert pd.read_csv(target, index_col=0)["name"]["KO"] == "KO Inc."
 
 
 def test_saved_prices_ends_on_the_last_saved_date_and_follows_request_order(monkeypatch):

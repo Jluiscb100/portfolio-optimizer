@@ -43,7 +43,7 @@ REASON_MISSING = "no price on {missing:.1%} of the trading days (limit {limit:.0
 REASON_NOT_SAVED = "the saved data only covers the example portfolio."
 # A ticker Yahoo knows (its lookup answered) but whose price download had nothing in it
 TEXT_NO_ANSWER = "{ticker}: Yahoo Finance sent no prices this time. Try again later."
-REJECT_REASON = "only US-dollar assets in this version; other currencies are coming."
+REJECT_REASON = "this version only accepts assets quoted in US dollars."
 REJECT_TYPE_REASON = (
     "only stocks, ETFs and crypto quoted in US dollars in this version; indices, futures, "
     "currency pairs and mutual funds are not supported."
@@ -83,6 +83,7 @@ TEXT_SAVED_STARTS = "The saved data starts on {first}, after the requested start
 TEXT_SAVED_ENDS = "The saved data ends on {last}, before the requested start."
 RISK_FREE_PATH = Path(__file__).resolve().parents[2] / "data" / "snapshots" / "risk_free.csv"
 SNAPSHOT_PATH = Path(__file__).resolve().parents[2] / "data" / "snapshots" / "preset_prices.csv"
+NAMES_FILE = "preset_names.csv"  # ticker,name of the example; sits next to the saved prices
 
 
 def format_day(d: date) -> str:
@@ -116,6 +117,10 @@ class PriceData:
     # A ticker whose lookup also failed cannot be told from a typo and is not listed. Request
     # order. Only from `get_prices` (the saved-data path makes no lookup).
     unanswered: list[str] = field(default_factory=list)
+    # Company or fund name of each kept ticker the saved names file holds (the example's tickers),
+    # in column order. Yahoo's per-ticker lookup used here carries no name, so a ticker the file
+    # does not hold has no entry: the name or nothing, never a guess. {} for the empty result.
+    names: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -282,6 +287,23 @@ def quote_info(tickers: list[str]) -> dict[str, tuple[str | None, str | None]]:
         return dict(zip(tickers, pool.map(one, tickers), strict=True))
 
 
+def download_names(tickers: list[str]) -> dict[str, str]:
+    """Long name of each ticker from Yahoo's full lookup (one request each); used only by the
+    snapshot refresh script, never while the app runs."""
+    import yfinance as yf
+
+    return {t: (yf.Ticker(t).info.get("longName") or "").strip() for t in tickers}
+
+
+def _saved_names(columns, prices_path: Path) -> dict[str, str]:
+    """Names of `columns` that the names file next to `prices_path` holds, in column order."""
+    path = prices_path.with_name(NAMES_FILE)
+    if not path.exists():
+        return {}
+    saved = pd.read_csv(path, index_col=0)["name"].dropna()
+    return {t: saved[t] for t in columns if t in saved.index and saved[t].strip()}
+
+
 def _normalise(tickers: list[str]) -> list[str]:
     return list(dict.fromkeys(t.strip().upper() for t in tickers if t.strip()))
 
@@ -321,6 +343,7 @@ def saved_prices(tickers: list[str], years: int, path: Path = SNAPSHOT_PATH) -> 
     window = raw.loc[pd.Timestamp(start) : pd.Timestamp(end)]
     result = _package(window, tickers, start, end, "snapshot", [])  # no lookup: all "equity"
     result.notes += _move_notes(result.prices)
+    result.names = _saved_names(result.prices.columns, path)
     return result
 
 
@@ -398,6 +421,7 @@ def get_prices(
             elif not quote_type:
                 result.notes.append(Note(WARNING, TEXT_UNCONFIRMED_TYPE.format(ticker=t)))
     result.notes += _move_notes(result.prices)
+    result.names = _saved_names(result.prices.columns, snapshot_path)
     return result
 
 
