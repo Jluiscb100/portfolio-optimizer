@@ -7,20 +7,19 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-02: merge E (Part 8) is built and reviewed on `wip/merge-e` (PASS); it waits for the owner's look decisions before going to `main`.
+Updated 2026-12-02: merge E (Part 8) is built, reviewed (full review and change review PASS) and green on `wip/merge-e` (`8e982a2`, full suite 1662 passed); it waits for the owner's go to `main`.
 
 **State.**
 - `main` holds merge D, deployed and checked on the Cloud (PASS, 2 Dec).
-- `wip/merge-e` (pushed): the new README, its four screenshots, the owner's approval screenshots (`docs/screenshots/look-*.png`), the review `docs/reviews/merge-e-review.md` and its three README fixes. No code changed.
+- `wip/merge-e` (pushed): README with the owner's About section (LinkedIn still `#placeholder`), its four screenshots, the "Log scale" box on Returns (`scale=log`), the one-asset random-portfolio layer hidden, CR2 even wrap, a methodology paragraph; `look-*.png` removed; reviews in `docs/reviews/merge-e-review.md`.
 
-**Whose turn.** The owner: look at the approval screenshots and answer the report's "Decisions for you". Then the orchestrator, in a fresh session.
+**Whose turn.** The owner: his go for `main` and his LinkedIn address. Then the orchestrator, in a fresh session.
 
 **Next steps, in order.**
-1. Owner: approve the look (the four sets of screenshots), decide the log scale for the Returns chart, CR2, the single-asset layers, the correlation map in two tabs, and L2.
-2. If he asks for changes (for example a log scale): build them on `wip/merge-e` (app-builder, Opus 5.5), a change review with the browser step, then retake the affected README screenshots.
-3. Remove `docs/screenshots/look-*.png` unless he wants them kept (L2); run the full suite alone; lint; `context/` check; merge to `main` and push; the owner reboots.
-4. Final deployed check from a clean browser on the public URL, including the Yahoo-down fallback (the example from the saved snapshot), and "Learn more" measured on the Cloud at 1400 and 390 px.
-5. Hand the URL and screenshots to the site project (owner). Then v1 is done.
+1. Put his LinkedIn address in the README's About section (replace `#placeholder`).
+2. `context/` check, lint, merge `wip/merge-e` into `main`, push; the owner reboots.
+3. Final deployed check from a clean browser on the public URL: seven tabs, the log scale on Returns and its address, one asset, Back rule, the Yahoo-down fallback (the example from the saved snapshot), "Learn more" measured on the Cloud at 1400 and 390 px; the README on GitHub.
+4. Hand the URL and screenshots to the site project (owner). Then v1 is done.
 
 **Known items.**
 - Before the refresh of 7 Dec: after both refresh scripts only `tests/test_example_figures.py` should fail; update its pinned figures; look at the rate slider after the refresh.
@@ -52,6 +51,8 @@ Updated 2026-12-02: merge E (Part 8) is built and reviewed on `wip/merge-e` (PAS
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-02] Full suite on `8e982a2`, run alone: 1662 passed, 0 failed (16 min 44 s); `ruff check` and `ruff format --check` clean; 0 files under `context/` tracked or staged. Merge E is ready for `main` and stops for the owner's go (and his LinkedIn address for the README).
 
 - [2026-12-02] Change review of merge E's second wave (`docs/reviews/merge-e-review.md`, last section, reviewer Opus 5.5) at `632c311`: PASS for merging; 392 app tests and 44 methodology tests pass; linear Returns figure byte-for-byte identical to `b8db918` on five data sets; the address written with replace, kept in links, one Back leaves the app; browser step at 1400 and 390 px (the 30 large caps AAPL ... MCD over 10 years labelled 1.00, 2.00, 5.00, 10.00; BTC-USD ETH-USD; AAPL alone; the example on every tab). Every About claim true except W2: Part 1, the plan, was approved by the owner, not reviewed; fixed by the orchestrator: "Each part of the build passed an independent review". W1 (low): on the log axis BTC-USD ETH-USD over 3 years left the top third unlabelled; fixed by the app-builder (Sonnet 5.5): at most 7 labels instead of 6 (`LOG_TICKS`), BTC-USD ETH-USD now 1.00 to 2.50 in steps of 0.20 and 2.50, new test `test_log_ticks_label_the_top_of_the_range`, `tests/test_app_returns.py` 22 passed; accepted by the orchestrator from its table of labels, no new review (a 26x run still has no label between 20 and the top at 31.8, inside the top fifth's reach, accepted). Owner decision 5 carried out: `docs/screenshots/look-*.png` removed on the branch (they stay in the branch's history). Info for the owner's look: the "Log scale" row sits close under the chart's intro paragraph.
 
