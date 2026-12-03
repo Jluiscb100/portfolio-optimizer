@@ -14,6 +14,7 @@ from optimizer.frontier import (
     FRONTIER_MAX_POINTS,
     FRONTIER_POINTS,
     FRONTIER_TOLERANCE,
+    asset_points,
     efficient_frontier,
     min_volatility_weights,
 )
@@ -43,6 +44,24 @@ def preset_inputs(cap):
 CASES = [(make_inputs(seed=s, cap=c), c) for s in (0, 1, 2) for c in (1.0, 0.30, 0.20)] + [
     (make_inputs(n=2, seed=3, cap=c), c) for c in (1.0, 0.7)
 ]
+
+
+@pytest.mark.parametrize("covariance", ["sample", "ledoit_wolf"])
+def test_asset_points_are_each_assets_own_numbers(covariance):
+    prices = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True).iloc[-1255:]
+    inputs = build_inputs(prices, 0.04, 0.30, covariance=covariance)
+    points = asset_points(inputs)
+    assert list(points.index) == list(inputs.mu.index)
+    assert list(points.columns) == ["volatility", "expected_return"]
+    for ticker in inputs.mu.index:
+        assert points.loc[ticker, "volatility"] == pytest.approx(
+            np.sqrt(inputs.cov.loc[ticker, ticker]), rel=1e-12
+        )
+        assert points.loc[ticker, "expected_return"] == inputs.mu[ticker]
+    # Holding one asset is the one-hot portfolio: same numbers as any portfolio of the package.
+    w = np.zeros(len(inputs.mu))
+    w[0] = 1.0
+    assert points["volatility"].iloc[0] == pytest.approx(np.sqrt(w @ inputs.cov.to_numpy() @ w))
 
 
 @pytest.fixture(params=range(len(CASES)))

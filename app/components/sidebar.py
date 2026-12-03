@@ -12,7 +12,7 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
-from components.page import day, notice
+from components.page import day, notice, panel_close_button
 from labels import CAP_ONE_ASSET, percent
 from optimizer.constraints import CapCheck, check_cap, default_max_weight
 from optimizer.data import DEFAULT_PRESET
@@ -20,7 +20,11 @@ from optimizer.estimators import annualization_note
 
 PRESET_NAME = "Diversified US large caps"
 EXACT_DATES = "Exact dates"
-PERIODS = {"3 years": 3, "5 years": 5, "10 years": 10, EXACT_DATES: None}
+QUICK_PERIODS = {"3 years": 3, "5 years": 5, "10 years": 10}
+# The page address names the period with one parameter; exact dates are one more value of it
+# (address.py). On screen they are a checkbox under the three quick periods.
+PERIODS = {**QUICK_PERIODS, EXACT_DATES: None}
+EXACT_KEY = "exact_dates"  # session key of the "Exact dates" checkbox
 DEFAULT_PERIOD = "5 years"
 COVARIANCE = {"sample": "Sample", "ledoit_wolf": "Ledoit-Wolf (shrinkage)"}
 EARLIEST = date(1980, 1, 1)
@@ -31,10 +35,11 @@ CAP_MIN, CAP_MAX, CAP_STEP = 5, 100, 1  # the cap slider, in whole percent
 MAX_ASSETS = 30
 ASSETS_CUT = "assets_cut"  # session key: the assets just given were over the limit
 ASSETS_TYPED = "assets_typed"  # session key: this run follows a change in the asset box
+ASSETS_ADDED = "assets_added"  # session key: the tickers just typed into the box on this run
+ASSETS_SEEN = "assets_seen"  # session key: the box as the last run left it
 ASSETS_REFUSED = "assets_refused"  # session key: how many entries just given were not tickers
 ASSETS_BY_LINK = "assets_by_link"  # session key: this run's assets were read from the address
 ASSETS_LEFT_OUT = "assets_left_out"  # session key: how many of a link's assets had no prices
-ASSETS_UNUSED = "assets_unused"  # session key: assets in the box that the data layer dropped
 ASSETS_HELD_BACK = "assets_held_back"  # session key: a link's assets while Yahoo gave no answer
 ASSETS_UNCHECKED = "assets_unchecked"  # session key: how many of them are not shown
 # What a ticker may look like, typed or from the page address (`looks_like_ticker`). The length
@@ -118,7 +123,7 @@ def not_tickers(given: list[str]) -> int:
 def hold_assets(tickers: list[str], refused: int = 0) -> None:
     """Put a selection in the asset box: the first MAX_ASSETS, remembering whether any were
     left out, and how many entries were refused as not tickers, so the page can say so. What
-    was known about the selection before it (unused or held-back assets) goes with it."""
+    was known about the selection before it (held-back assets) goes with it."""
     st.session_state["assets"] = tickers[:MAX_ASSETS]
     forget_what_was_dropped()
     st.session_state[ASSETS_CUT] = len(tickers) > MAX_ASSETS
@@ -134,6 +139,8 @@ def take_assets(given: list[str]) -> None:
 def assets_typed() -> None:
     """The asset box changed: what was typed goes through the same steps as an address."""
     take_assets(st.session_state["assets"])
+    before = st.session_state.get(ASSETS_SEEN, [])
+    st.session_state[ASSETS_ADDED] = [t for t in st.session_state["assets"] if t not in before]
     st.session_state[ASSETS_TYPED] = True
 
 
@@ -141,6 +148,17 @@ def assets_typed_now() -> bool:
     """Whether this run follows a change in the asset box, not a link; asked once. The notices
     it causes are also drawn under the box, where a phone's visitor is looking."""
     return st.session_state.pop(ASSETS_TYPED, False)
+
+
+def assets_added_now() -> list[str]:
+    """The tickers this run's typing added to the box (none for a removal or a link); asked
+    once. Only these may be taken out for a reason that depends on the period."""
+    return st.session_state.pop(ASSETS_ADDED, [])
+
+
+def remember_assets() -> None:
+    """The box as this run leaves it, so the next typing can tell what it added."""
+    st.session_state[ASSETS_SEEN] = list(st.session_state.get("assets", []))
 
 
 def assets_cut() -> bool:
@@ -165,10 +183,16 @@ def assets_by_link() -> bool:
     return st.session_state.pop(ASSETS_BY_LINK, False)
 
 
+def take_out(dropped: list[str]) -> None:
+    """Take assets the data layer dropped for good out of the asset box. Called before the box
+    is drawn: Streamlit allows no change to a widget's value after it is drawn in a run."""
+    st.session_state["assets"] = [t for t in st.session_state["assets"] if t not in dropped]
+
+
 def leave_out(dropped: list[str]) -> None:
     """Take the assets the data layer could not use out of a link's selection, before the
     asset box is drawn, keeping only their number for the notice."""
-    st.session_state["assets"] = [t for t in st.session_state["assets"] if t not in dropped]
+    take_out(dropped)
     st.session_state[ASSETS_LEFT_OUT] = len(dropped)
 
 
@@ -199,23 +223,8 @@ def assets_held_back() -> list[str]:
     return st.session_state.get(ASSETS_HELD_BACK, [])
 
 
-def assets_dropped(dropped: list[str]) -> None:
-    """Said by the page once Yahoo has answered for the selection: the assets in the box that
-    the data layer dropped in this run. They stay in the box, with the note that names them,
-    but are not part of the selection the address and the app's links carry."""
-    st.session_state[ASSETS_UNUSED] = list(dropped)
-
-
-def assets_used() -> list[str]:
-    """The assets in the box without the ones the data layer dropped: what the address and
-    the app's own links carry."""
-    unused = st.session_state.get(ASSETS_UNUSED, [])
-    return [t for t in st.session_state["assets"] if t not in unused]
-
-
 def forget_what_was_dropped() -> None:
-    """A new selection: what was unused or held back belonged to the one before."""
-    st.session_state.pop(ASSETS_UNUSED, None)
+    """A new selection: what was held back belonged to the one before."""
     st.session_state.pop(ASSETS_HELD_BACK, None)
 
 
@@ -225,7 +234,8 @@ def chosen() -> tuple[list[str], date, date, int | None]:
     put in the session here, so the widgets below open on the same ones."""
     today = date.today()
     tickers = st.session_state.setdefault("assets", list(DEFAULT_PRESET))
-    years = PERIODS[st.session_state.setdefault("period", DEFAULT_PERIOD)]
+    quick = QUICK_PERIODS[st.session_state.setdefault("period", DEFAULT_PERIOD)]
+    years = None if st.session_state.setdefault(EXACT_KEY, False) else quick
     if years is None:
         start = st.session_state.setdefault("start", default_start(today))
         return tickers, start, st.session_state.setdefault("end", today), None
@@ -258,6 +268,22 @@ def use_latest() -> None:
     st.session_state["latest"] = True
 
 
+PERIOD_BUTTONS = "period_buttons"  # session key of the three-button control (what it shows)
+
+
+def quick_period_chosen() -> None:
+    """Picking one of the three periods leaves exact dates and becomes the period. The control
+    shows no selection while exact dates are ticked (the period it remembers is in
+    session["period"], which the address reads); clicking the selected button would clear it,
+    so that is put back."""
+    shown = st.session_state[PERIOD_BUTTONS]
+    if shown is not None:
+        st.session_state["period"] = shown
+        st.session_state[EXACT_KEY] = False
+    elif not st.session_state[EXACT_KEY]:
+        st.session_state[PERIOD_BUTTONS] = st.session_state["period"]
+
+
 def data_controls(risk_free) -> DataChoice:
     """Assets, period and risk-free rate. risk_free is a RiskFreeRate.
 
@@ -276,10 +302,11 @@ def data_controls(risk_free) -> DataChoice:
             key="assets",
             on_change=assets_typed,
             accept_new_options=True,
-            placeholder="Type a ticker, then press Enter",
+            select_all=False,  # no "Select all": the menu would add every ready-made ticker
+            placeholder="Type a ticker, press Enter",
             help=(
-                "Stocks, ETFs and US-dollar crypto from Yahoo Finance. Type a ticker such as "
-                "AAPL and press Enter; remove one with its x."
+                "Stocks, ETFs and US-dollar crypto from Yahoo Finance. Type one ticker or "
+                "several, separated by spaces or commas, and press Enter; remove one with its x."
             ),
         )
         # Filled after the results are drawn. The stylesheet shows it at phone widths only,
@@ -296,30 +323,40 @@ def data_controls(risk_free) -> DataChoice:
             )
 
         st.session_state.setdefault("period", DEFAULT_PERIOD)
-        period = st.segmented_control(
+        st.session_state.setdefault(EXACT_KEY, False)
+        # Before the control is drawn: with exact dates ticked it shows no selection.
+        st.session_state[PERIOD_BUTTONS] = (
+            None if st.session_state[EXACT_KEY] else st.session_state["period"]
+        )
+        st.segmented_control(
             "Period",
-            options=list(PERIODS),
-            required=True,
-            key="period",
+            options=list(QUICK_PERIODS),
+            key=PERIOD_BUTTONS,
+            on_change=quick_period_chosen,
             help=(
                 "How much price history to learn from, up to the most recent prices the app "
-                "has; the exact dates are shown above the results. Pick exact dates to compare "
+                "has; the exact dates are shown above the results. Tick exact dates to compare "
                 "two different periods."
             ),
         )
-        years = PERIODS[period]
+        exact = st.checkbox(
+            EXACT_DATES,
+            key=EXACT_KEY,
+            help="Choose the first and last day yourself, for example to compare two periods.",
+        )
+        years = None if exact else QUICK_PERIODS[st.session_state["period"]]
         if years is None:
             st.session_state.setdefault("start", default_start(today))
             st.session_state.setdefault("end", today)
-            left, right = st.columns(2)
-            start = left.date_input(
+            # One under the other: side by side, the boxes cut the day off ("2021/12").
+            start = st.date_input(
                 "From",
                 min_value=EARLIEST,
                 max_value=today,
                 key="start",
                 help="First day of prices to use.",
             )
-            end = right.date_input(
+            end = st.date_input(
                 "To",
                 min_value=EARLIEST,
                 max_value=today,
@@ -421,4 +458,5 @@ def model_controls(n_assets: int | None, periods_per_year: int) -> ModelChoice:
                 ),
             )
             st.caption(annualization_note(periods_per_year))
+        panel_close_button()
     return ModelChoice(max_weight, covariance, cap)

@@ -23,10 +23,13 @@ from optimizer.narrative import SHARPE_DECIMALS
 TAB_QUERY = "tab"
 METHODOLOGY_URL: str | None = f"?{TAB_QUERY}=methodology"
 
+# The public repository. The owner's pending GitHub rename changes GITHUB_USER, here and nowhere
+# else: the footer's "GitHub" link and the methodology document's address both build on it.
+GITHUB_USER = "Jluiscb100"
+GITHUB_REPO = "portfolio-optimizer"
+GITHUB_URL = f"https://github.com/{GITHUB_USER}/{GITHUB_REPO}"
 # The document itself on GitHub, linked from the Methodology tab.
-METHODOLOGY_GITHUB_URL = (
-    "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
-)
+METHODOLOGY_GITHUB_URL = f"{GITHUB_URL}/blob/main/docs/methodology.md"
 
 
 # Every number the app writes goes through these two. Rounding first and adding 0.0 turns a
@@ -83,7 +86,8 @@ METRICS = {
     ),
     "sharpe": Metric(
         "Sharpe",
-        "Return above the risk-free rate for each unit of volatility.",
+        "What it earned above cash for each unit of swings (volatility) it went through; "
+        "higher is better.",
         False,
         SHARPE_DECIMALS,  # the package's: the sentence decides ties at this precision
         "higher",
@@ -133,7 +137,7 @@ METRICS = {
 }
 
 # Rows of the comparison table, in order. Remove "var" and "cvar" here to drop those rows.
-TABLE_ROWS = ["expected_return", "volatility", "sharpe", "effective_n", "max_weight", "var", "cvar"]
+TABLE_ROWS = ["expected_return", "volatility", "sharpe", "max_weight", "effective_n", "var", "cvar"]
 
 
 @dataclass(frozen=True)
@@ -146,7 +150,8 @@ METHOD_INFO = {
     "equal_weight": MethodInfo("the same share in every asset.", "equal-weight"),
     "min_variance": MethodInfo("the mix with the lowest past volatility.", "minimum-variance"),
     "max_sharpe": MethodInfo(
-        "the mix with the most return above the risk-free rate for each unit of volatility.",
+        "the mix that earned the most above cash for each unit of swings (volatility) it "
+        "went through.",
         "maximum-sharpe",
     ),
     "risk_parity": MethodInfo("each asset adds the same amount of risk.", "risk-parity"),
@@ -158,6 +163,10 @@ METHOD_INFO = {
 
 HIGHLIGHT_NOTE = "Highlighted: the strongest value in each row among the methods shown."
 HIGHLIGHT_SECTION = "comparison-table"
+# Under the comparison table, above the tab bar, for everyone: where the rest of the page is.
+MORE_BELOW = "More below: weights, risk, inputs, data, returns and the methodology."
+# Under each table with a column for each method, at phone width, while it scrolls sideways.
+SWIPE_HINT = "Swipe the table to see the other methods."
 
 
 def label(key: str) -> str:
@@ -345,12 +354,14 @@ MAX_SHARPE = MaxSharpe.name  # the package's name for the method the line goes t
 LAYER_SECTIONS = {
     "cloud": "random-portfolios",
     "line": "capital-market-line",
+    "single": "single-assets",
     "target": "target-risk",
 }
 METHODOLOGY_SECTIONS.update(
     {
         "random-portfolios": "The cloud of random portfolios",
         "capital-market-line": "The capital market line",
+        "single-assets": "Single assets on the chart",
         "target-risk": "The target-volatility portfolio",
     }
 )
@@ -382,6 +393,21 @@ CLOUD_NOTE = (
     "and covariances as everything else on this chart. It is not a simulation of returns."
 )
 RISK_FREE_NAME = "Risk-free rate"  # hover title of the line's start, at zero volatility
+
+# Each asset on its own as a grey dot (merge F, H17). The note under the chart is the owner's
+# wording, to be confirmed by him.
+LAYER_SINGLE = "Single assets"  # the checkbox and the legend entry
+LAYER_SINGLE_HELP = (
+    "Shows each asset on its own as a dot, so you can compare holding one asset with the mixes."
+)
+SINGLE_NOTE = "Each grey dot is one asset held on its own."
+# Added while the max weight per asset is below 100%, the only case where a dot can sit beyond
+# the line.
+SINGLE_NOTE_CAPPED = (
+    SINGLE_NOTE + " The max weight per asset keeps the methods from holding a single asset, so "
+    "some dots can sit beyond the efficient frontier. Move it to 100% and the frontier reaches "
+    "the asset with the highest average return."
+)
 
 LAYER_TARGET = "Choose a volatility"  # the checkbox that shows the slider and its markers
 LAYER_TARGET_HELP = (
@@ -471,10 +497,11 @@ POINTS_REGION = "Points of the efficient frontier"  # the table's name
 ALT_CLOUD = "Random portfolios are dots behind the line."
 ALT_LINE = f"The capital market line runs from the risk-free rate through {MAX_SHARPE}."
 ALT_TARGET = "Diamond markers show the portfolio for the chosen volatility."
+ALT_SINGLE = "Grey dots show each asset held on its own."
 
 
-def frontier_alt(cloud: bool, line: bool, target: bool) -> str:
-    extra = [(cloud, ALT_CLOUD), (line, ALT_LINE), (target, ALT_TARGET)]
+def frontier_alt(cloud: bool, line: bool, target: bool, single: bool = False) -> str:
+    extra = [(cloud, ALT_CLOUD), (line, ALT_LINE), (single, ALT_SINGLE), (target, ALT_TARGET)]
     return " ".join([FRONTIER_ALT, *(text for shown, text in extra if shown)])
 
 
@@ -495,6 +522,7 @@ LINK_CONTROLS = {
     "cov": "the covariance estimator",
     "cloud": "the random portfolios",
     "line": "the capital market line",
+    "single": "the single assets",
     "target": "the target volatility",
     "scale": "the scale of the growth chart",
     "tab": "the open tab",
@@ -568,6 +596,48 @@ def assets_refused(count: int) -> str:
     return ASSETS_ONE_REFUSED if count == 1 else ASSETS_SEVERAL_REFUSED.format(count=count)
 
 
+# The expander under the answer sentence, closed on load, for someone new (merge F, H10). Three
+# parts; the framing is factual: what each method takes from the history, never a ranking and
+# never a backtest. Every word is the plan's (docs/PLAN.md, 9.3).
+START_TITLE = "New to this? Start here"
+START_WHY = (
+    "Putting all your money in one stock means its bad days are your bad days. Spreading it "
+    "across several softens the swings, because they rarely all fall at once. That is called "
+    "diversification. This page takes a set of stocks and shows five different ways to split "
+    "the money between them, and how each one would have done over the period you choose."
+)
+START_TAKES = "What each method takes from the history"
+# By method key, in the order of the plan's list; each line is the method's name (the package's),
+# a colon and this.
+START_TAKES_LINES = {
+    "equal_weight": "nothing. Every asset gets the same share.",
+    "inverse_volatility": "how much each asset moves on its own.",
+    "risk_parity": (
+        "how much each asset moves and how they move together, to give each one the same share "
+        "of the risk."
+    ),
+    "min_variance": "the same information, to find the calmest mix.",
+    "max_sharpe": "all of that, plus each asset's average return.",
+}
+START_TAKES_CLOSING = (
+    "The more a method takes from the history, the more its result depends on the future "
+    "looking like the past."
+)
+START_HOW = (
+    "How to read this page. Each of the five methods follows a different criterion. The "
+    "answer above describes how two of them behaved over this period: the one built for the "
+    "most return per unit of risk, and the one built to be the steadiest. The table compares "
+    "all five side by side. The tabs further down show the detail: the weights, the risk, the "
+    "data behind them and the methodology."
+)
+
+# The button inside the empty state (no asset selected) that brings the example back (H25).
+EXAMPLE_BUTTON = "Use the ready-made example"
+# The two buttons that open and close the control panel on screens narrower than 1024 px (H01).
+PANEL_OPEN = "Choose your assets"
+PANEL_CLOSE = "See the results"
+
+
 # The footer's opening (components/page.py): the short form of the first disclosure of
 # docs/PLAN.md section 7, in the owner's approved words for its last two ideas.
 FOOTER_DISCLAIMER = (
@@ -575,6 +645,11 @@ FOOTER_DISCLAIMER = (
     "security, and it does not consider your particular situation. Any securities named are "
     "used only to illustrate the method."
 )
+# The footer's last line (merge F, H22): the first name opens the owner's profile, "GitHub" the
+# public repository (GITHUB_URL), both in a new browser tab (components/page.py).
+FOOTER_AUTHOR = "Luis Cruz"
+FOOTER_CODE = "GitHub"
+FOOTER_MADE_BY = f"Made by {FOOTER_AUTHOR}, CFA. Source code and tests on {FOOTER_CODE}."
 
 # Methodology tab, Part 7c (components/tab_methodology.py). Its text is docs/methodology.md, read
 # when the tab is drawn; only the tab's own words are here, and the headings it looks up.
@@ -609,6 +684,9 @@ STATS_TITLE = "Statistics for each asset"
 STATS_HELP = "Each asset measured on its own over the dates you chose, before any portfolio."
 STATS_KEYS = "What the columns mean"  # before the row of info controls above the table
 STATS_FIRST_COLUMN = "Asset"
+# After the ticker (merge F, H11): the company or fund's name, only for the tickers the data
+# layer knows a name for (PriceData.names, the ready-made example's ten); empty for the rest.
+STATS_NAME_COLUMN = "Name"
 STATS_REGION = "Statistics for each asset on its own"  # the table's name
 
 
@@ -689,6 +767,7 @@ FILE_NAMES = {
 }
 # The statistics file's header, by the package's names; plus the risk-free rate the Sharpe used.
 CSV_ASSET = "asset"
+CSV_NAME = "name"
 CSV_DATE = "date"
 CSV_STATS_COLUMNS = {
     "mean": "average_return_annualized",
@@ -709,9 +788,9 @@ def file_name(table: str, start, end) -> str:
 # Inputs tab, merge D (components/tab_inputs.py). Three blocks, each with a heading and an info
 # control that links to its Methodology section: the average return of each asset (the
 # package's expected return, called "Average return" on screen, owner's decision at the Part 6
-# gate), the covariance matrix and the correlation heatmap (the Risk tab's chart). The
-# covariance and the correlation follow the estimator chosen under More options; the average
-# returns are the same with either one.
+# gate) and the covariance matrix, which follows the estimator chosen under More options (the
+# average returns are the same with either one). The correlation heatmap is on the Risk tab
+# only; the Inputs tab has one line that links to it (merge F, H15).
 TAB_INPUTS = "Inputs"
 INPUTS_INTRO = (
     "The numbers every method starts from: what each asset returned on average, and how much "
@@ -720,8 +799,12 @@ INPUTS_INTRO = (
 INPUTS_SECTIONS = {
     "average": "returns-and-inputs",
     "covariance": "returns-and-inputs",
-    "correlation": "correlation",
 }
+# The line next to the covariance table, as a link to the Risk tab's heatmap; HEATMAP_ANCHOR is
+# the id of that block's heading row there. It differs from the Methodology anchor
+# "correlation" on purpose: both tabs are on the page, and an id must be one.
+INPUTS_HEATMAP_LINK = "The correlation heatmap is on the Risk tab."
+HEATMAP_ANCHOR = "correlation-heatmap"
 
 AVERAGE_TITLE = "Average return of each asset"
 AVERAGE_HELP = (
@@ -794,10 +877,6 @@ GROWTH_NONE = "No method you ticked has a result here."
 GROWTH_ALT = (
     "Line chart of what 1 USD would have been worth on each day of the period in each selected "
     "portfolio, rebalanced daily to the same weights, with a dotted line at 1 USD."
-)
-GROWTH_IN_SAMPLE = (
-    "In-sample: this shows how the weights would have done on the very history they were "
-    "chosen from, so it is not a forecast."
 )
 # The chart's one control, above it beside its info control; off by default. In the page
 # address as scale=log (components/address.py).

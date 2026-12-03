@@ -6,27 +6,21 @@ example runs on its saved prices; Yahoo is replaced by a failing stub, or by the
 walk of test_app_smoke.fake_yahoo.
 """
 
-import json
 import re
 import sys
 from html import unescape
 
-import numpy as np
-
 from optimizer.estimators import build_inputs
-from optimizer.metrics import correlation
 from test_app_links import heading_ids
 from test_app_smoke import (
-    STYLE_FILE,
     example_prices,
     fake_yahoo,
     no_network,  # noqa: F401  (autouse: no Yahoo, fresh app modules and caches for every test)
     run_app,
 )
-from test_app_tabs import PALETTE, chart, numbers
 
 TABS = ["Comparison", "Weights", "Risk", "Inputs", "Data", "Returns", "Methodology"]
-INPUTS_LINKS = {"returns-and-inputs", "correlation"}
+INPUTS_LINKS = {"returns-and-inputs"}
 
 
 def inputs_tab(at):
@@ -107,7 +101,7 @@ def test_the_tab_draws_no_heading_with_an_id_and_its_tips_are_unique():
     assert [i for m in inputs_text(at) for i in heading_ids(m)] == []
     ids = re.findall(r' id="([^"]+)"', "\n".join(m.value for m in at.main.markdown))
     assert len(ids) == len(set(ids))
-    assert len(re.findall(r'id="po-def-inputs-[a-z]+"', markup)) == 3
+    assert len(re.findall(r'id="po-def-inputs-[a-z]+"', markup)) == 2
 
 
 def test_each_learn_more_opens_its_methodology_section():
@@ -115,7 +109,7 @@ def test_each_learn_more_opens_its_methodology_section():
 
     found = re.findall(r'href="\?tab=methodology#([^"]+)"', inputs_markup(at))
     assert set(found) == INPUTS_LINKS
-    assert len(found) == 3  # one per block heading
+    assert len(found) == 2  # one per block heading
 
 
 # The figures.
@@ -156,10 +150,6 @@ def test_everything_follows_the_chosen_estimator_and_says_which():
     assets = list(example_prices().columns)
     text = unescape(inputs_markup(at))
     assert labels.COVARIANCE_SOURCE["sample"] in text
-    assert labels.CORRELATION_SOURCE["sample"] in text
-    heat = chart(at, "correlation-inputs")["data"][0]
-    z = numbers(heat["z"]).reshape(len(assets), len(assets))
-    assert np.allclose(z, correlation(package(at).cov).to_numpy())
 
     at.radio(key="covariance").set_value("ledoit_wolf").run()
 
@@ -173,32 +163,47 @@ def test_everything_follows_the_chosen_estimator_and_says_which():
     assert {a: c[0][0] for a, c in average.items()} == {
         a: printed_percent(shrunk.mu[a]) for a in assets
     }
-    heat = chart(at, "correlation-inputs")["data"][0]
-    after = numbers(heat["z"]).reshape(len(assets), len(assets))
-    assert np.allclose(after, correlation(shrunk.cov).to_numpy())
-    assert not np.allclose(after, z)
     text = unescape(inputs_markup(at))
     assert labels.COVARIANCE_SOURCE["ledoit_wolf"] in text
-    assert labels.CORRELATION_SOURCE["ledoit_wolf"] in text
     assert labels.COVARIANCE_SOURCE["sample"] not in text
 
 
-def test_the_heatmap_is_the_risk_tabs_chart():
+def tab_text(at, name: str) -> str:
+    labels = [t.label for t in at.tabs]
+    return "\n".join(m.value for m in at.tabs[labels.index(name)].markdown)
+
+
+def test_the_heatmap_is_on_the_risk_tab_only_and_the_inputs_tab_links_to_it():
     at = run_app()
+    labels = sys.modules["labels"]
 
-    ours, risk = chart(at, "correlation-inputs"), chart(at, "correlation")
-    assert ours == risk  # same chart, same figures, the same choice of estimator
-    figure = json.dumps(ours)
-    assert set(re.findall(r"#[0-9A-Fa-f]{6}\b", figure)) <= PALETTE
+    # One heatmap on the page, the Risk tab's, drawn from the same covariance as the methods.
+    assert [p.id.rsplit("-", 1)[-1] for p in at.get("plotly_chart")].count("correlation") == 1
+    assert "correlation-inputs" not in {p.id for p in at.get("plotly_chart")}
+    risk = tab_text(at, "Risk")
+    assert f'<div class="po-block-head" id="{labels.HEATMAP_ANCHOR}">' in risk
+    assert risk.count(f'id="{labels.HEATMAP_ANCHOR}"') == 1
+    # The anchor is not the Methodology's "correlation": an id must be one on the page.
+    assert labels.HEATMAP_ANCHOR != labels.methodology_anchor(labels.CORRELATION_TITLE)
 
-
-def test_the_heatmap_figures_are_left_out_at_phone_width():
-    css = STYLE_FILE.read_text(encoding="utf-8")
-    phone = css.index("@media (max-width: 640px) {")
-    rule = re.search(
-        r"\.st-key-po-chart-inputs-correlation g\.heatmap-label \{\s*display: none;", css
+    # Next to the covariance table, one line with a link that opens Risk on it, in this tab.
+    line = (
+        f'<p class="po-table-note po-tab-pointer"><a href="?tab=risk#{labels.HEATMAP_ANCHOR}" '
+        'target="_self">The correlation heatmap is on the Risk tab.</a></p>'
     )
-    assert rule and rule.start() > phone
+    assert labels.INPUTS_HEATMAP_LINK == "The correlation heatmap is on the Risk tab."
+    text = inputs_markup(at)
+    assert text.count(line) == 1
+    assert text.index("po-table--covariance") < text.index(line)
+    assert labels.CORRELATION_TITLE not in unescape(text)
+
+
+def test_the_heatmap_link_carries_the_selection():
+    at = run_app()
+    at.slider(key="rf").set_value(2.5).run()
+
+    link = re.search(r'<a href="([^"]+)" target="_self">The correlation heatmap', inputs_markup(at))
+    assert unescape(link.group(1)) == "?rf=2.5&tab=risk#correlation-heatmap"
 
 
 # Other selections.
@@ -214,5 +219,3 @@ def test_one_asset_shows_its_inputs(monkeypatch):
     heads, cov = table_rows(at, "covariance")
     assert list(average) == ["AAPL"] and heads == ["Asset", "AAPL"]
     assert len(cov["AAPL"]) == 1 and "po-cov-diagonal" in cov["AAPL"][0][1]
-    heat = chart(at, "correlation-inputs")["data"][0]
-    assert np.allclose(numbers(heat["z"]), [1.0])

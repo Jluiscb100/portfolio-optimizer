@@ -60,10 +60,13 @@ def test_clean_drops_asset_without_full_history(fixture_prices):
     prices, dropped, notes = clean(raw, list(raw.columns), START)
     assert dropped == ["KO"]
     assert "KO" not in prices.columns
-    assert "no full history" in texts(notes)[0] and "KO" in texts(notes)[0]
     assert len(prices) == len(raw)
-    assert texts(notes)[0].endswith("window starts 2 Jan 2020.")
-    assert "first price on " in texts(notes)[0] and "-" not in texts(notes)[0].split("on ")[1]
+    assert texts(notes)[0].startswith(
+        "KO is left out of this period: no full history (first price on "
+    )
+    assert "removed" not in texts(notes)[0]
+    assert texts(notes)[0].endswith("the period starts on 2 Jan 2020).")
+    assert "-" not in texts(notes)[0].split("first price on ")[1]
 
 
 def test_format_day_has_no_leading_zero_and_a_short_month():
@@ -78,7 +81,9 @@ def test_clean_drops_asset_with_too_much_missing_data(fixture_prices):
     raw.iloc[10 : 10 + n_missing, raw.columns.get_loc("JNJ")] = np.nan
     prices, dropped, notes = clean(raw, list(raw.columns), START)
     assert dropped == ["JNJ"]
-    assert texts(notes)[0] == "JNJ removed: no price on 9.7% of the trading days (limit 5%)."
+    assert texts(notes)[0] == (
+        "JNJ is left out of this period: no price on 9.7% of the trading days (limit 5%)."
+    )
 
 
 def test_clean_removes_dates_with_small_gaps_and_reports_them(fixture_prices):
@@ -162,7 +167,11 @@ def test_f1_dropped_ticker_does_not_remove_dates():
     raw.iloc[::4, raw.columns.get_loc("JP")] = np.nan  # 25% missing, dropped
     prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)
     assert dropped == ["JP"]
-    assert "JP removed" in texts(notes)[0] and "JP" not in texts(notes)[1] and len(notes) == 2
+    assert (
+        "JP is left out of this period" in texts(notes)[0]
+        and "JP" not in texts(notes)[1]
+        and len(notes) == 2
+    )
     assert texts(notes)[1] == data.TEXT_CRYPTO
     assert len(prices) == int((raw.index.day_of_week < 5).sum())
 
@@ -383,7 +392,7 @@ def test_r4_window_after_the_saved_data_says_so(monkeypatch):
     assert "The saved data ends on 31 Mar 2020, before the requested start." in texts(result.notes)
 
 
-NOT_USD = "removed: only US-dollar assets in this version; other currencies are coming."
+NOT_USD = "removed: this version only accepts assets quoted in US dollars."
 
 
 def set_currencies(monkeypatch, table, types=None):
@@ -518,6 +527,63 @@ def test_u2_dropped_is_in_request_order(monkeypatch, fixture_prices):
     assert result.dropped == ["ZZZZ", "KO", "YYYY"]
 
 
+def assert_one_note_per_drop(result):
+    """Each dropped ticker has exactly one note carrying it; no other note has a ticker."""
+    carried = [n.ticker for n in result.notes if n.ticker is not None]
+    assert sorted(carried) == sorted(result.dropped)
+
+
+def test_note_ticker_defaults_to_none():
+    assert data.Note("info", "x").ticker is None
+
+
+def test_clean_drop_notes_carry_their_ticker(fixture_prices):
+    raw = fixture_prices.copy()
+    raw.loc[raw.index[:20], "KO"] = np.nan  # no full history
+    n_missing = int(len(raw) * (MAX_MISSING_FRACTION + 0.05))
+    raw.iloc[10 : 10 + n_missing, raw.columns.get_loc("JNJ")] = np.nan  # too many gaps
+    raw["NOPE"] = np.nan  # no prices
+    raw.iloc[30, 0] = np.nan  # a small gap: a note about a date, not a drop
+    _, dropped, notes = clean(raw, list(raw.columns), START)
+    assert sorted(dropped) == ["JNJ", "KO", "NOPE"]
+    by_ticker = {n.ticker: n for n in notes if n.ticker is not None}
+    assert sorted(by_ticker) == sorted(dropped)
+    assert len([n for n in notes if n.ticker is not None]) == len(dropped)
+    assert all(n.ticker is None for n in notes if n.ticker not in dropped)
+    assert any(n.ticker is None for n in notes)  # the gaps note
+
+
+def test_get_prices_drop_notes_carry_their_ticker(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"KO": "EUR"}, {"^GSPC": "INDEX"})
+    monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[["AAPL"]])
+    result = get_prices(["ZZZZ", "KO", "AAPL", "^GSPC"], START, END)
+    assert result.dropped == ["ZZZZ", "KO", "^GSPC"]
+    assert_one_note_per_drop(result)
+
+
+def test_get_prices_unanswered_ticker_note_carries_its_ticker(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {})  # Yahoo's lookup knows every symbol
+    monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[["AAPL"]])
+    result = get_prices(["AAPL", "KO"], START, END)
+    assert result.dropped == ["KO"]
+    assert_one_note_per_drop(result)
+
+
+def test_snapshot_path_drop_notes_carry_their_ticker(monkeypatch):
+    def fail(*a):
+        raise OSError("down")
+
+    monkeypatch.setattr(data, "download_yahoo", fail)
+    monkeypatch.setattr(data, "quote_info", lambda tickers: {t: (None, None) for t in tickers})
+    result = get_prices(["AAPL", "ZZZZ"], START, END)
+    assert result.source == "snapshot" and result.dropped == ["ZZZZ"]
+    assert_one_note_per_drop(result)
+    assert result.notes[0].ticker is None  # the fallback note is not about one ticker
+    nothing = get_prices(["ZZZZ", "YYYY"], START, END)
+    assert nothing.dropped == ["ZZZZ", "YYYY"]
+    assert_one_note_per_drop(nothing)
+
+
 def irx_frame(values):
     idx = pd.bdate_range("2026-11-16", periods=len(values))
     cols = pd.MultiIndex.from_tuples([("Close", "^IRX")])
@@ -578,7 +644,7 @@ def scripts_in_tmp(monkeypatch, tmp_path):
 
     Also checks at the end that the repo's real data files are byte-for-byte unchanged.
     """
-    real = [data.SNAPSHOT_PATH, data.RISK_FREE_PATH]
+    real = [data.SNAPSHOT_PATH, data.RISK_FREE_PATH, data.SNAPSHOT_PATH.with_name(data.NAMES_FILE)]
     before = [p.read_bytes() for p in real]
     defaults = tmp_path / "defaults"
     explicit = tmp_path / "explicit"
@@ -724,7 +790,7 @@ def test_kinds_by_meaning(monkeypatch, fixture_prices):
     assert kind("clean", "removed because") == ["info"]
     assert kind("clean", data.TEXT_CRYPTO) == ["info"]
     assert kind("clean, late", "left out") == ["info"]
-    assert set(kind("clean, missing", "removed: ")) == {"warning"}
+    assert set(kind("clean, missing", "left out of this period: ")) == {"warning"}
     assert kind("ends early", "Data ends") == ["warning"]
     assert kind("currency", "Could not confirm") == ["warning"]
     assert kind("type", "removed") == ["warning"]
@@ -841,6 +907,72 @@ def test_saved_prices_equal_the_snapshot_path_of_get_prices(monkeypatch, years):
     assert texts(via_get.notes) == [data.TEXT_FALLBACK]  # the one thing saved_prices leaves out
     assert calls == []
     assert saved.start >= start and (saved.start - start).days <= data.START_TOLERANCE_DAYS
+
+
+def test_currency_note_reads_as_the_owner_wrote_it(monkeypatch):
+    monkeypatch.setattr(data, "quote_info", lambda t: dict.fromkeys(t, ("MXN", "EQUITY")))
+    result = get_prices(["WALMEX.MX"], START, END)
+    assert texts(result.notes) == [
+        "WALMEX.MX removed: this version only accepts assets quoted in US dollars."
+    ]
+
+
+def test_every_example_ticker_has_a_saved_name():
+    names = pd.read_csv(data.SNAPSHOT_PATH.with_name(data.NAMES_FILE), index_col=0)["name"]
+    assert list(names.index) == data.DEFAULT_PRESET
+    assert all(isinstance(n, str) and n.strip() for n in names)
+
+
+def test_saved_prices_carry_names_with_no_yahoo_call(monkeypatch):
+    calls = no_yahoo(monkeypatch)
+    result = data.saved_prices(["KO", "AAPL"], 3)
+    assert list(result.names) == ["KO", "AAPL"]  # column order
+    assert result.names["AAPL"] == "Apple Inc."
+    assert calls == []
+
+
+def test_names_only_for_tickers_the_saved_file_holds(monkeypatch, tmp_path):
+    prices = pd.read_csv(FIXTURE, index_col=0, parse_dates=True)
+    path = tmp_path / "preset_prices.csv"
+    prices.to_csv(path)
+    pd.DataFrame({"name": {"AAPL": "Apple Inc.", "KO": " "}}).rename_axis("ticker").to_csv(
+        path.with_name(data.NAMES_FILE)
+    )
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL", "KO", "JNJ"], START, END, path)
+    assert result.source == "snapshot"
+    assert result.names == {"AAPL": "Apple Inc."}  # blank name and absent ticker: nothing
+    (tmp_path / "other").mkdir()
+    prices.to_csv(tmp_path / "other" / "preset_prices.csv")
+    bare = get_prices(["AAPL"], START, END, tmp_path / "other" / "preset_prices.csv")
+    assert bare.names == {}  # no names file next to the prices
+
+
+def test_names_are_empty_when_no_ticker_survives():
+    assert get_prices([], START, END).names == {}
+
+
+def test_yahoo_path_names_come_from_the_saved_list_only(monkeypatch, fixture_prices):
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices)
+    result = get_prices(list(fixture_prices.columns), START, END)
+    assert result.source == "yahoo"
+    assert set(result.names) <= set(result.prices.columns)
+    assert all(result.names[t] for t in result.names)
+
+
+def test_refresh_names_writes_fetched_names_and_keeps_the_file_on_an_empty_one(
+    monkeypatch, scripts_in_tmp
+):
+    (prices_script, _), _, explicit = scripts_in_tmp
+    target = explicit / data.NAMES_FILE
+    monkeypatch.setattr(prices_script, "download_names", lambda t: {k: f"{k} Inc." for k in t})
+    prices_script.refresh_names(target)
+    saved = pd.read_csv(target, index_col=0)["name"]
+    assert list(saved.index) == data.DEFAULT_PRESET and saved["KO"] == "KO Inc."
+    monkeypatch.setattr(prices_script, "download_names", lambda t: dict.fromkeys(t, ""))
+    with pytest.raises(SystemExit):
+        prices_script.refresh_names(target)
+    assert pd.read_csv(target, index_col=0)["name"]["KO"] == "KO Inc."
 
 
 def test_saved_prices_ends_on_the_last_saved_date_and_follows_request_order(monkeypatch):
@@ -967,7 +1099,7 @@ def test_crypto_with_real_gaps_on_trading_days_is_dropped(monkeypatch):
     mixed_download(monkeypatch, ["AAPL", "MSFT", "BTC-USD"], BTC_USD=(slice(10, 40), np.nan))
     result = get_prices(["AAPL", "MSFT", "BTC-USD"], *WINDOW)
     assert result.dropped == ["BTC-USD"] and list(result.prices.columns) == ["AAPL", "MSFT"]
-    assert texts(result.notes)[0].startswith("BTC-USD removed: no price on ")
+    assert texts(result.notes)[0].startswith("BTC-USD is left out of this period: no price on ")
     assert "of the trading days (limit 5%)." in texts(result.notes)[0]
     assert data.TEXT_CRYPTO not in texts(result.notes)  # no crypto asset left
 
@@ -1189,6 +1321,68 @@ def test_saved_prices_has_no_unanswered():
     assert saved_prices(["AAPL"], 1).unanswered == []
 
 
+# --- period_dependent: drops by rule 1 (no full history) or rule 2 (too much missing data) ---
+
+
+def _poor(fixture_prices):
+    """KO has no full history (rule 1), JNJ too many gaps (rule 2); AAPL, MSFT are fine."""
+    frame = fixture_prices[["AAPL", "KO", "JNJ", "MSFT"]].copy()
+    frame.loc[frame.index[:20], "KO"] = np.nan
+    frame.iloc[10 : 10 + int(len(frame) * 0.1), frame.columns.get_loc("JNJ")] = np.nan
+    return frame
+
+
+def test_period_dependent_rule_1_and_rule_2_only_in_dropped_order(monkeypatch, fixture_prices):
+    frame = _poor(fixture_prices)
+    period = []
+    _, dropped, _ = clean(frame, list(frame.columns), START, period_dependent=period)
+    assert dropped == ["KO", "JNJ"] and period == ["KO", "JNJ"]
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: frame)
+    result = get_prices(["JNJ", "AAPL", "KO", "MSFT"], START, END)
+    assert result.source == "yahoo"
+    assert result.dropped == ["JNJ", "KO"]
+    assert result.period_dependent == ["JNJ", "KO"]  # same order as dropped
+
+
+def test_period_dependent_leaves_out_the_other_drops(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"EURX": "EUR"}, {"^GSPC": "INDEX"})
+    frame = _poor(fixture_prices)  # no column for ZZZZQQ or EURX
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: frame)
+    result = get_prices(["AAPL", "KO", "ZZZZQQ", "EURX", "^GSPC", "JNJ"], START, END)
+    assert result.dropped == ["KO", "ZZZZQQ", "EURX", "^GSPC", "JNJ"]
+    assert result.period_dependent == ["KO", "JNJ"]
+    assert set(result.period_dependent) <= set(result.dropped)
+
+
+def test_period_dependent_on_the_saved_data_and_the_fallback(monkeypatch, fixture_prices, tmp_path):
+    from optimizer.data import saved_prices
+
+    assert saved_prices(["AAPL"], 1).period_dependent == []
+    path = tmp_path / "poor_prices.csv"
+    _poor(fixture_prices).to_csv(path)
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["AAPL", "KO", "TSLA", "JNJ"], START, END, snapshot_path=path)
+    assert result.source == "snapshot"
+    assert result.dropped == ["KO", "TSLA", "JNJ"]
+    assert result.period_dependent == ["KO", "JNJ"]  # TSLA: not in the saved data
+
+
+def test_period_dependent_is_empty_for_the_empty_results(monkeypatch):
+    assert get_prices([], START, END).period_dependent == []
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["ZZZZQQ"], START, END, snapshot_path=FIXTURE)
+    assert result.prices.empty and result.period_dependent == []
+
+
+def test_period_dependent_when_nothing_is_usable(monkeypatch, fixture_prices):
+    frame = fixture_prices[["AAPL"]].copy()
+    frame.loc[frame.index[:20], "AAPL"] = np.nan
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: frame)
+    result = get_prices(["AAPL"], START, END)
+    assert result.prices.empty
+    assert result.dropped == ["AAPL"] and result.period_dependent == ["AAPL"]
+
+
 # --- the note for a ticker Yahoo knows but sent no prices for (owner, 2 Dec) ---
 
 NO_ANSWER_NVDA = "NVDA: Yahoo Finance sent no prices this time. Try again later."
@@ -1256,7 +1450,10 @@ def test_saved_data_with_no_prices_in_the_window_keeps_no_prices_returned(monkey
 
 
 def removed_for_missing(ticker, share):
-    return f"{ticker} removed: no price on {share:.1%} of the trading days (limit 5%)."
+    return (
+        f"{ticker} is left out of this period: "
+        f"no price on {share:.1%} of the trading days (limit 5%)."
+    )
 
 
 def two_stocks(n=100):

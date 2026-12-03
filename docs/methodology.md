@@ -6,6 +6,8 @@ You pick a set of assets and a period. The app gets their daily prices from Yaho
 
 Every portfolio follows the same three rules: no short selling (every weight is zero or more), fully invested (the weights add up to 100%), and no asset above the maximum weight you set (the cap).
 
+**What each method takes from the history.** Equal weight takes nothing: every asset gets the same share. Inverse volatility takes only each asset's own volatility (with Ledoit-Wolf, each volatility is pulled slightly towards the average of all the assets). Risk parity takes the covariance matrix, that is, how much each asset moves and how the assets move together, and uses it to give each asset the same share of the risk. Minimum variance takes the same covariance matrix and uses it to find the mix with the lowest volatility. Maximum Sharpe takes the covariance matrix and each asset's average return; it also uses the risk-free rate, which is a setting, not part of the history. The volatilities and the covariance matrix come from the estimator you choose (see Returns and inputs). The more a method takes from the history, the more its result depends on the future looking like the past.
+
 ## Equal weight
 
 Equal weight puts the same share in every asset.
@@ -100,12 +102,12 @@ Prices are daily adjusted closing prices from Yahoo Finance, read through the op
 
 **How the data is cleaned.** The same rules apply every time:
 
-1. **Full history.** An asset whose first price is more than 7 days after the start of your period does not cover the period and is removed. The 7 days allow for weekends and holidays.
+1. **Full history.** An asset whose first price is more than 7 days after the start of your period does not cover the period and is left out of that period (it can come back with another period). The 7 days allow for weekends and holidays.
 2. **The trading days.** The dates used are the trading days of the stocks and ETFs in your selection: the dates on which more than half of them have a price. Dates outside those trading days are left out. When every asset is a cryptocurrency, every calendar day is used. An asset whose type Yahoo Finance cannot confirm is counted with the stocks.
-3. **Missing data.** An asset with no price on more than 5% of those trading days is removed. When exactly two assets set the trading days (two stocks or ETFs, or two cryptocurrencies on their own) there is no majority, so each is checked against the other's trading days: one with many missing prices is removed instead of costing the other its dates, and the one that remains keeps all of its own.
+3. **Missing data.** An asset with no price on more than 5% of those trading days is left out of that period (it can come back with another period). When exactly two assets set the trading days (two stocks or ETFs, or two cryptocurrencies on their own) there is no majority, so each is checked against the other's trading days: one with many missing prices is left out instead of costing the other its dates, and the one that remains keeps all of its own.
 4. **Nothing is filled in.** If a remaining asset has no price on one of those days, that date is removed for every asset. No price is ever estimated, carried forward or interpolated.
 
-After these steps all assets share exactly the same dates. Whenever an asset or a date is removed, the app tells you which one and why, in notes such as "no price on N% of the trading days (limit 5%)" for an asset, or "N dates left out: half or more of your stocks and ETFs had no price on them" for dates.
+After these steps all assets share exactly the same dates. Whenever an asset or a date is removed, the app tells you which one and why, in notes such as "X is left out of this period: no full history (first price on 27 Dec 2019, the period starts on 2 Dec 2016)" or "X is left out of this period: no price on 13.0% of the trading days (limit 5%)" for an asset, or "N dates left out: half or more of your stocks and ETFs had no price on them" for dates.
 
 **Unusually large one-day moves.** This is a note, not a cleaning rule. When an asset moves +100% or more, or -50% or less, in a single day on the cleaned prices, the app says so in a note and removes nothing, because one such day weighs heavily on that asset's average return and volatility and on every portfolio that holds it.
 
@@ -161,7 +163,7 @@ An asset's volatility is $\sigma_i = \sqrt{\Sigma_{ii}}$.
 
 **Annualizing: 252 or 365 periods a year.** Averages and covariances are annualized with 252 periods a year, the usual count of trading days, except when every selected asset is a cryptocurrency, which trades every day: then 365 is used. Volatilities are therefore multiplied by $\sqrt{252}$ or $\sqrt{365}$. A selection that mixes cryptocurrencies with stocks or ETFs is measured on stock trading days (see Data), so 252 applies to every asset in it; so does a selection with an asset whose type Yahoo Finance cannot confirm. The average return is annualized by simple multiplication, without compounding. One-day figures (VaR, CVaR, an asset's worst and best day) are not annualized.
 
-The Inputs tab shows these inputs: the average return of each asset (the same with either estimator), the annualized covariance matrix and the correlation heatmap. The covariance matrix and the heatmap follow the estimator chosen under "More options" (sample or Ledoit-Wolf), so they are the numbers the methods use.
+The Inputs tab shows these inputs: the average return of each asset (the same with either estimator) and the annualized covariance matrix. The covariance matrix follows the estimator chosen under "More options" (sample or Ledoit-Wolf), so it holds the numbers the methods use. The correlation heatmap, built from the same covariance matrix, is on the Risk tab.
 
 Every method, every metric and every chart uses these same inputs.
 
@@ -241,7 +243,7 @@ How closely two assets move together, from $-1$ (opposite) to $1$ (as one).
 
 $$\rho_{ij} = \frac{\Sigma_{ij}}{\sigma_i \sigma_j}$$
 
-The heatmap is computed from the covariance estimator you chose (sample or Ledoit-Wolf, see Returns and inputs), so it is the same one the methods use. With Ledoit-Wolf the correlations are pulled towards zero, so they look less extreme than with the sample covariance, above all when there are many assets and a short period.
+The heatmap, on the Risk tab, is computed from the covariance estimator you chose (sample or Ledoit-Wolf, see Returns and inputs), so it is the same one the methods use. With Ledoit-Wolf the correlations are pulled towards zero, so they look less extreme than with the sample covariance, above all when there are many assets and a short period.
 
 ### Statistics for each asset
 
@@ -319,6 +321,14 @@ where $S_{\max}$ is the maximum Sharpe ratio, which is the slope of the line. Ev
 
 When maximum Sharpe has no answer, because nothing within the cap beats the risk-free rate, there is no line to draw and the app says so.
 
+## Single assets on the chart
+
+Each grey dot is one asset held on its own: all the money in that asset. It sits at the asset's own average return, $\mu_i$, and its own volatility, $\sigma_i = \sqrt{\Sigma_{ii}}$, taken from the same $\mu$ and $\Sigma$ as everything else on the chart, so it follows the covariance estimator you chose.
+
+Holding one asset is a portfolio like any other, but it is outside the rules whenever the max weight per asset is below 100%. That is why a dot can sit where the efficient frontier does not reach, beyond its end or even to its left: the methods and the line are not allowed to hold all the money in one asset. With the max weight at 100% the line ends at the asset with the highest average return, and no dot sits above and to the left of the line. With one asset there is nothing to compare, so no dot is added.
+
+The tickers are written beside the dots when there are at most 12 assets and the labels do not cover each other; otherwise, and on a phone, pointing at a dot shows its ticker.
+
 ## The target-volatility portfolio
 
 The slider in the Comparison tab lets you choose a volatility and shows the portfolio that had the highest average return at that volatility over the period you chose, long-only and without borrowing. Two answers are shown when both exist and their figures differ; when they print the same, as from the maximum-Sharpe volatility upwards, only the fully invested one is shown.
@@ -339,17 +349,17 @@ Below $\sigma_T$ the mix with cash has the higher average return of the two; fro
 
 The slider moves in steps of 0.1 percentage point. It goes from zero (everything in cash) to the last step at or below the volatility of the highest-return portfolio, the right end of the frontier. When maximum Sharpe has no answer there is no mix with cash to show, so the slider covers the fully invested portfolios only and starts at the first step at or above the minimum-variance volatility.
 
-## The sentence above the results
+## The answer above the results
 
-The sentence above the results is built from fixed wording filled with numbers the code has computed; none of it is written by hand or by a language model. It speaks only for the methods you have ticked, and only for those that have a result.
+The answer above the results is two to four short sentences built from fixed wording filled with numbers the code has computed; none of it is written by hand or by a language model. The first names the method that earned the most above cash for the risk it took, with its figures after a colon; the second names the steadiest mix. It speaks only for the methods you have ticked, and only for those that have a result. Where the first sentence would pass 25 words, the count of methods that could be computed becomes a sentence of its own, and if that is not enough the best's figures get one too. Two sentences are the usual case; three appear when the best is a portfolio shared by several methods, when several methods tie, or when the long first sentence is split; four appear only when a method you ticked has no result and the answer is also in one of those three-sentence forms with a count too long to stay inside the opener (for example, a portfolio shared by two methods, with one other method that could not be computed).
 
 - "Earned the most above cash for the risk it took" means the highest Sharpe ratio among those methods. "Cash" means the risk-free rate, which by default is the US Treasury bill rate described under Data.
-- "The steadiest mix" is the one with the lowest volatility, and "swings" is volatility.
+- "The steadiest mix" is the one with the lowest volatility, and "swings" is volatility (the answer says so the first time it uses the word).
 - Methods whose Sharpe ratio shows the same at two decimals, as in the comparison table, are named together as tied for the most above cash, and a method that did not beat cash is never among them. In the same way, methods whose volatility shows the same at one decimal are named together as the steadiest mixes.
-- A comparison says once that it is made looking back: "With hindsight" when all five methods are compared, "Looking back at the 3 methods you selected" (with your own count) when you have ticked only some of them, and, when a method has no result, how many could be computed, as in "Looking back at the 5 methods, of which 4 could be computed". Each is a reminder that the portfolios are built and measured on the same period.
-- When none of the methods compared averaged more than cash, the sentence says so and names only the steadiest mix.
-- Methods whose weights all agree to within 0.0001 percentage points are treated as one portfolio. The sentence says the cap is the reason only when those methods, computed again without the cap, would differ.
-- Percentages are rounded to one decimal.
+- A comparison says once that it is made looking back: "With hindsight" when all five methods are compared, "Looking back at the 3 methods you selected" (with your own count) when you have ticked only some of them, and, when a method has no result, how many could be computed. The short form "Looking back at the 4 methods you selected, ..." (or "Looking back, ..." with the count in the opening words) is used whenever the sentence stays within 25 words; only when it would pass 25 words does the count become a sentence of its own, as in "Of the 5 methods, 4 could be computed. Looking back, ...". Each is a reminder that the portfolios are built and measured on the same period.
+- When none of the methods compared averaged more than cash, the answer says so and names only the steadiest mix.
+- Methods whose weights all agree to within 0.0001 percentage points are treated as one portfolio. The answer says the cap is the reason only when those methods, computed again without the cap, would differ.
+- Percentages are rounded to one decimal, except the risk-free rate, which is shown with two decimals, as on its slider.
 
 ## Numerical tolerances
 

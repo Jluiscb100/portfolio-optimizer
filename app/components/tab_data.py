@@ -25,6 +25,7 @@ from components import page
 from labels import (
     CSV_ASSET,
     CSV_DATE,
+    CSV_NAME,
     CSV_RISK_FREE,
     CSV_STATS_COLUMNS,
     DATA_INTRO,
@@ -44,6 +45,7 @@ from labels import (
     STATS_HELP,
     STATS_KEYS,
     STATS_LEDOIT_WOLF,
+    STATS_NAME_COLUMN,
     STATS_NOTE,
     STATS_REGION,
     STATS_SAMPLE,
@@ -83,12 +85,17 @@ def keys(links: dict[str, str]) -> str:
     )
 
 
-def stats_table(stats: pd.DataFrame) -> str:
-    head = f'<th scope="col">{escape(STATS_FIRST_COLUMN)}</th>' + "".join(
-        f'<th scope="col">{escape(c.label)}</th>' for c in STATS_COLUMNS.values()
+def stats_table(stats: pd.DataFrame, names: dict[str, str]) -> str:
+    """names: PriceData.names. The Name column follows the ticker; a ticker the data layer has
+    no name for gets an empty cell, never a guess."""
+    head = (
+        f'<th scope="col">{escape(STATS_FIRST_COLUMN)}</th>'
+        f'<th scope="col">{escape(STATS_NAME_COLUMN)}</th>'
+        + "".join(f'<th scope="col">{escape(c.label)}</th>' for c in STATS_COLUMNS.values())
     )
     body = "".join(
         f'<tr><th scope="row">{escape(str(asset))}</th>'
+        f'<td class="po-table__text">{escape(names.get(asset, ""))}</td>'
         + "".join(cell(key, row[key]) for key in STATS_COLUMNS)
         + "</tr>"
         for asset, row in stats.iterrows()
@@ -101,10 +108,12 @@ def stats_table(stats: pd.DataFrame) -> str:
     )
 
 
-def stats_csv(stats: pd.DataFrame, rf: float) -> str:
+def stats_csv(stats: pd.DataFrame, rf: float, names: dict[str, str]) -> str:
     """The statistics as the package gave them, at full precision, with the rate the Sharpe
-    ratios used; a missing value is an empty field."""
+    ratios used; a missing value is an empty field. The name column is the screen table's own
+    (same names, empty where there is none), right after the asset."""
     table = stats[list(CSV_STATS_COLUMNS)].rename(columns=CSV_STATS_COLUMNS)
+    table.insert(0, CSV_NAME, [names.get(asset, "") for asset in table.index])
     table[CSV_RISK_FREE] = rf
     return table.rename_axis(CSV_ASSET).to_csv()
 
@@ -164,12 +173,12 @@ def render(view) -> None:
             view.links.get(DATA_SECTIONS["statistics"]),
         )
         + keys(view.links)
-        + stats_table(stats)
+        + stats_table(stats, view.names)
         + f'<p class="po-table-note">{escape(note)}</p>'
     )
     download(
         DOWNLOAD_STATS,
-        lambda: stats_csv(stats, view.rf),
+        lambda: stats_csv(stats, view.rf, view.names),
         file_name("statistics", start, end),
         "po-download-statistics",
     )

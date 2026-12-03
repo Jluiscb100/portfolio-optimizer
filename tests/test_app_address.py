@@ -104,7 +104,9 @@ def everything_shown(at: AppTest, box_copies: bool = True) -> str:
 
 
 def period(at: AppTest) -> str:
-    return at.button_group[0].value
+    """What the period controls show: "Exact dates" while that box is ticked (the address
+    still has one parameter for both), else the quick period selected."""
+    return "Exact dates" if at.checkbox(key="exact_dates").value else at.button_group[0].value
 
 
 def controls(at: AppTest) -> dict:
@@ -307,7 +309,7 @@ def test_each_control_writes_its_parameter_and_a_default_takes_it_out():
 def test_exact_dates_are_always_written_with_both_days():
     at = run_app()
 
-    at.button_group[0].set_value("Exact dates").run()
+    at.checkbox(key="exact_dates").check().run()
 
     today = date.today()
     start = at.date_input(key="start").value
@@ -826,29 +828,31 @@ def test_back_onto_an_address_with_unknown_assets_names_none_of_them(monkeypatch
     assert len(method_columns(at)) == 5
 
 
-# An asset the visitor typed and the data layer dropped keeps its note by name, and stays in
-# the asset box, but is not written into the address or into a link of that run: a reload,
-# Back and the app's own links then carry only what is used, and count nothing (review N1).
+# An asset the visitor typed and the data layer dropped for good is named with the reason once,
+# on the run that takes it out of the asset box (owner, 2 Dec, H07, replacing his earlier rule
+# that it stays in the box). It is never written into the address or into a link: a reload,
+# Back and the app's own links carry only what is used, and count nothing (review N1).
 
 
-def test_a_typed_unknown_ticker_is_named_with_the_reason_and_kept_out_of_the_address(monkeypatch):
+def test_a_typed_unknown_ticker_is_named_once_and_taken_out_of_the_box(monkeypatch):
     yahoo_that_knows(monkeypatch)
     at = run_app()
 
     at.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO", "locked"]).run()
 
     assert not at.exception
-    assert at.multiselect(key="assets").value == [*THREE, "LOCKED"]  # the visitor's own word
-    assert "LOCKED removed" in page_text(at) and input_notices(at) == []
+    assert at.multiselect(key="assets").value == THREE  # the chip is gone
+    assert "LOCKED removed: no prices returned." in page_text(at) and input_notices(at) == []
+    assert "<strong>3 assets</strong>" in page_text(at)  # the header counts the chips
     assert len(method_columns(at)) == 5
     assert dict(at.query_params) == {"assets": "AAPL MSFT KO"}
     links = [href for href in hrefs(at) if "tab=methodology" in href]
     assert links and all("assets=AAPL+MSFT+KO&" in href for href in links)
     assert not [href for href in hrefs(at) if "LOCKED" in href]
 
-    at.slider(key="rf").set_value(2.0).run()  # still theirs on a later run, still named
-    assert at.multiselect(key="assets").value == [*THREE, "LOCKED"]
-    assert "LOCKED removed" in page_text(at) and input_notices(at) == []
+    at.slider(key="rf").set_value(2.0).run()  # the note was said; the next run is quiet
+    assert at.multiselect(key="assets").value == THREE
+    assert "LOCKED" not in page_and_box(at) and input_notices(at) == []
     assert dict(at.query_params) == {"assets": "AAPL MSFT KO", "rf": "2"}
 
     # A reload, or one of the app's own links: the address the app wrote, in a new session.
@@ -869,55 +873,156 @@ def test_a_typed_unknown_ticker_is_named_with_the_reason_and_kept_out_of_the_add
     assert f"<p>{one_left_out()}</p>" in notices(theirs, LINK_TITLE)[0]
 
 
-def test_adding_an_asset_after_a_dropped_one_writes_the_ones_in_use(monkeypatch):
+def test_typing_a_dropped_ticker_again_names_it_again(monkeypatch):
     yahoo_that_knows(monkeypatch)
     at = run_app()
     at.multiselect(key="assets").set_value(["AAPL", "ZZZZQQ", "MSFT"]).run()
+    assert at.multiselect(key="assets").value == ["AAPL", "MSFT"]
     assert dict(at.query_params) == {"assets": "AAPL MSFT"}
 
-    at.multiselect(key="assets").set_value(["AAPL", "ZZZZQQ", "MSFT", "KO"]).run()
+    at.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO", "ZZZZQQ"]).run()
 
-    assert at.multiselect(key="assets").value == ["AAPL", "ZZZZQQ", "MSFT", "KO"]
+    assert at.multiselect(key="assets").value == THREE
     assert "ZZZZQQ removed" in page_text(at)  # asked again with the new selection, named again
     assert dict(at.query_params) == {"assets": "AAPL MSFT KO"}
 
-    at.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO"]).run()  # the visitor removes it
-    assert "ZZZZQQ" not in page_text(at) and dict(at.query_params) == {"assets": "AAPL MSFT KO"}
 
-
-def test_a_dropped_ticker_beside_the_example_leaves_the_address_clean(monkeypatch):
+def test_a_dropped_ticker_beside_the_example_leaves_the_example(monkeypatch):
     yahoo_that_knows(monkeypatch)
     at = run_app()
 
     at.multiselect(key="assets").set_value([*DEFAULT_PRESET, "ZZZZQQ"]).run()
 
-    # What is in use is the example, and the example's address has no parameter.
+    # What is left is the example, on its saved prices, and its address has no parameter.
+    assert at.multiselect(key="assets").value == list(DEFAULT_PRESET)
     assert "ZZZZQQ removed" in page_text(at) and len(method_columns(at)) == 5
+    assert "<strong>10 assets</strong>" in page_text(at)
+    assert "Ready-made example: Diversified US large caps." in [c.value for c in at.sidebar.caption]
     assert dict(at.query_params) == {}
     assert "?tab=methodology#limitations" in page_text(at)
+
+
+@pytest.mark.parametrize(
+    ("ticker", "quote", "reason"),
+    [
+        ("WALMEX.MX", {"currency": "MXN", "quoteType": "EQUITY"}, optimizer.data.REJECT_REASON),
+        ("^GSPC", {"currency": "USD", "quoteType": "INDEX"}, optimizer.data.REJECT_TYPE_REASON),
+    ],
+)
+def test_a_typed_ticker_of_another_currency_or_type_is_named_and_taken_out(
+    monkeypatch, ticker, quote, reason
+):
+    yahoo_that_knows(monkeypatch, known=[*THREE, ticker])
+    known_quote = yfinance.Ticker
+
+    class Quote:
+        def __init__(self, symbol):
+            known_quote(symbol)  # recorded, and refused when unknown, as before
+            self.fast_info = (
+                quote if symbol == ticker else {"currency": "USD", "quoteType": "EQUITY"}
+            )
+
+    monkeypatch.setattr(yfinance, "Ticker", Quote)
+    at = run_app()
+
+    at.multiselect(key="assets").set_value([*THREE, ticker]).run()
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == THREE
+    assert escape(f"{ticker} removed: {reason}") in page_text(at)
+    assert "<strong>3 assets</strong>" in page_text(at)
+    assert dict(at.query_params) == {"assets": "AAPL MSFT KO"}
+
+
+def test_back_to_the_example_after_a_removal_says_nothing_more(monkeypatch):
+    yahoo_that_knows(monkeypatch)
+    at = run_app()
+    at.multiselect(key="assets").set_value([*THREE, "ZZZZQQ"]).run()
+
+    back = [b for b in at.sidebar.button if b.label.startswith("Back to the example")]
+    back[0].click().run()
+
+    assert at.multiselect(key="assets").value == list(DEFAULT_PRESET)
+    assert "ZZZZQQ" not in page_and_box(at) and dict(at.query_params) == {}
 
 
 def test_dropped_tickers_stay_out_of_the_address_on_exact_dates(monkeypatch):
     yahoo_that_knows(monkeypatch)
     at = run_app()
     at.multiselect(key="assets").set_value([*THREE, "ZZZZQQ"]).run()
+    assert "ZZZZQQ removed" in page_text(at)
 
     exact_dates(at, 400)
 
-    assert not at.exception and "ZZZZQQ removed" in page_text(at)
+    assert not at.exception and at.multiselect(key="assets").value == THREE
     assert dict(at.query_params) == {"assets": "AAPL MSFT KO"} | EXACT
     again = open_at(dict(at.query_params))
     assert again.multiselect(key="assets").value == THREE and input_notices(again) == []
 
 
-def test_use_the_latest_prices_writes_only_the_assets_yahoo_kept(monkeypatch):
+def test_use_the_latest_prices_takes_out_what_yahoo_dropped(monkeypatch):
     kept = [t for t in DEFAULT_PRESET if t != "XOM"]
     yahoo_that_knows(monkeypatch, known=kept)  # one asset of the example has no prices today
     at = latest_prices(run_app())
 
     assert not at.exception and "XOM removed" in page_text(at)
-    assert at.multiselect(key="assets").value == list(DEFAULT_PRESET)  # the box is as it was
+    assert at.multiselect(key="assets").value == kept  # taken out of the box with its note
+    assert "<strong>9 assets</strong>" in page_text(at)
     assert dict(at.query_params) == {"assets": " ".join(kept)}
+
+    at.run()
+    assert "XOM removed" not in page_text(at)  # said once
+    assert at.multiselect(key="assets").value == kept
+
+
+def test_a_period_change_keeps_what_the_period_dropped_in_the_box(monkeypatch):
+    # Merge F, F1: ABNB has about 7 years of prices. On 5 years it is used; on 10 years the data
+    # layer drops it for no full history, which depends on the period, so on a run where
+    # nothing was typed it stays in the box with its note and 5 years brings it back.
+    yahoo_that_knows(monkeypatch, known=[*THREE, "ABNB"])
+    all_prices = yfinance.download
+
+    def listed_seven_years_ago(*args, **kwargs):
+        prices = all_prices(*args, **kwargs)
+        before_listing = prices.index < pd.Timestamp.today() - pd.DateOffset(years=7)
+        if not prices.empty and ("Close", "ABNB") in prices.columns:
+            prices.loc[before_listing, ("Close", "ABNB")] = np.nan
+        return prices
+
+    monkeypatch.setattr(yfinance, "download", listed_seven_years_ago)
+    with_abnb = [*THREE, "ABNB"]
+    at = open_at({"assets": " ".join(with_abnb)})
+    assert at.multiselect(key="assets").value == with_abnb
+    assert "<strong>4 assets</strong>" in page_text(at) and "ABNB removed" not in page_text(at)
+
+    at.button_group[0].set_value("10 years").run()
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == with_abnb  # still a chip
+    assert "ABNB is left out of this period: no full history" in page_text(
+        at
+    )  # the data layer's note
+    assert "<strong>3 assets</strong>" in page_text(at)  # used: the three that fit
+    assert at.query_params["assets"] == " ".join(with_abnb)
+
+    at.button_group[0].set_value("5 years").run()
+
+    assert at.multiselect(key="assets").value == with_abnb
+    assert "ABNB removed" not in page_text(at) and "<strong>4 assets</strong>" in page_text(at)
+
+    # Typing another ticker does not take out what stayed for the period (G4): ABNB stays, and
+    # only the ticker just typed and not usable (H07) leaves.
+    at.button_group[0].set_value("10 years").run()
+    at.multiselect(key="assets").set_value([*with_abnb, "ZZZZQQ"]).run()
+    assert at.multiselect(key="assets").value == with_abnb
+    assert "ZZZZQQ removed" in page_text(at) and "ABNB removed" not in page_text(at)
+
+    # Typing the period-dependent ticker itself on a run is the visitor's own: H07 applies.
+    at.multiselect(key="assets").set_value([*THREE, "ABNB"]).run()
+    assert at.multiselect(key="assets").value == with_abnb  # it was already in the box: stays
+    at.multiselect(key="assets").set_value(THREE).run()
+    at.multiselect(key="assets").set_value([*THREE, "ABNB"]).run()
+    assert at.multiselect(key="assets").value == THREE  # added on this run: taken out
 
 
 def test_use_the_latest_prices_without_an_answer_leaves_the_address_clean():
@@ -937,6 +1042,7 @@ def test_when_every_typed_asset_is_dropped_the_address_keeps_them(monkeypatch):
 
     at.multiselect(key="assets").set_value(["ZZZZQQ", "XQZWVV"]).run()
 
+    assert at.multiselect(key="assets").value == ["ZZZZQQ", "XQZWVV"]  # nothing taken out
     assert "None of these tickers could be used" in page_text(at)
     assert "ZZZZQQ removed" in page_text(at)  # typed: named, as before
     assert dict(at.query_params) == {"assets": "ZZZZQQ XQZWVV"}
@@ -1125,15 +1231,15 @@ def test_a_good_asset_whose_lookup_also_fails_is_still_counted_as_dropped(monkey
 
 def test_a_typed_asset_yahoo_sent_no_prices_for_is_named_and_kept_in_the_address(monkeypatch):
     # As while Yahoo does not answer at all: a typed asset is named in the data notes, stays
-    # in the box, and is not dropped from the address or the links. An unknown one beside it
-    # is dropped as before.
+    # in the box, and is not dropped from the address or the links, since it is retried. An
+    # unknown one beside it is dropped for good and taken out of the box (H07).
     yahoo_that_knows(monkeypatch, known=GOOD, no_prices=["NVDA"])
     at = run_app()
 
     at.multiselect(key="assets").set_value(["AAPL", "NVDA", "ZZZZQQ", "TSLA"]).run()
 
     assert not at.exception
-    assert at.multiselect(key="assets").value == ["AAPL", "NVDA", "ZZZZQQ", "TSLA"]
+    assert at.multiselect(key="assets").value == ["AAPL", "NVDA", "TSLA"]
     text = page_text(at)
     assert "NVDA: Yahoo Finance sent no prices this time. Try again later." in text
     assert "ZZZZQQ removed" in text
@@ -1392,11 +1498,13 @@ def click_tab(at: AppTest, name: str) -> AppTest:
 
 def layers(at: AppTest) -> dict[str, tuple[bool, bool]]:
     """(ticked, disabled) for each layer checkbox beside the chart."""
-    boxes = {name: at.checkbox(key=f"layer-{name}") for name in ["cloud", "line", "target"]}
+    boxes = {
+        name: at.checkbox(key=f"layer-{name}") for name in ["cloud", "line", "single", "target"]
+    }
     return {name: (box.value, box.disabled) for name, box in boxes.items()}
 
 
-OFF = {"cloud": (False, False), "line": (False, False), "target": (False, False)}
+OFF = {name: (False, False) for name in ["cloud", "line", "single", "target"]}
 HELD = (True, True)  # the line beside a mix with cash: on, and not the visitor's to untick
 
 
@@ -1481,6 +1589,7 @@ def test_a_click_on_a_tab_writes_it_and_the_first_tab_takes_it_out():
     [
         ({"cloud": "1"}, {"cloud": (True, False)}, None, None),
         ({"line": "1"}, {"line": (True, False)}, None, None),
+        ({"single": "1"}, {"single": (True, False)}, None, None),
         ({"target": "auto"}, {"target": (True, False), "line": HELD}, EXAMPLE_DEFAULT, None),
         ({"target": STEP_TEXT}, {"target": (True, False), "line": HELD}, STEP, None),
         (
@@ -1497,13 +1606,18 @@ def test_a_click_on_a_tab_writes_it_and_the_first_tab_takes_it_out():
             None,
         ),
         (
-            {"cloud": "1", "line": "1", "target": HIGH_TEXT},
-            {"cloud": (True, False), "line": HELD, "target": (True, False)},
+            {"cloud": "1", "line": "1", "single": "1", "target": HIGH_TEXT},
+            {
+                "cloud": (True, False),
+                "line": HELD,
+                "single": (True, False),
+                "target": (True, False),
+            },
             HIGH_STEP,
             None,
         ),
     ],
-    ids=["cloud", "line", "auto", "a step", "no decimal", "0", "top", "all three"],
+    ids=["cloud", "line", "single", "auto", "a step", "no decimal", "0", "top", "all four"],
 )
 def test_the_layers_of_an_address_are_on_the_chart(params, ticked, slider, written):
     at = open_at(params)
@@ -1516,6 +1630,7 @@ def test_the_layers_of_an_address_are_on_the_chart(params, ticked, slider, writt
     drawn = kinds(chart(at, "frontier"))
     assert ("cloud" in drawn) == ("cloud" in params)
     assert ("cml" in drawn) == ("line" in params or "target" in params)
+    assert ("asset" in drawn) == ("single" in params)
     assert ("target" in drawn) == ("target" in params)
     assert bool(cards(at)) == ("target" in params)
     assert controls(at) == DEFAULTS and opening_index(at) == 0
@@ -1528,8 +1643,12 @@ def test_each_layer_writes_its_parameter_and_unticking_takes_it_out():
     assert dict(at.query_params) == {"cloud": "1"}
     tick(at, "line")
     assert dict(at.query_params) == {"cloud": "1", "line": "1"}
+    tick(at, "single")
+    assert dict(at.query_params) == {"cloud": "1", "line": "1", "single": "1"}
     at.checkbox(key="layer-cloud").uncheck().run()
     at.checkbox(key="layer-line").uncheck().run()
+    assert dict(at.query_params) == {"single": "1"}
+    at.checkbox(key="layer-single").uncheck().run()
     assert dict(at.query_params) == {}
 
     tick(at, "target")
@@ -1544,6 +1663,37 @@ def test_each_layer_writes_its_parameter_and_unticking_takes_it_out():
     assert dict(at.query_params) == {"target": f"{EXAMPLE_DEFAULT:.1f}"}
     at.checkbox(key="layer-target").uncheck().run()
     assert dict(at.query_params) == {} and not at.exception
+
+
+def single_assets(at: AppTest) -> list[dict]:
+    return [t for t in chart(at, "frontier")["data"] if t["meta"]["kind"] == "asset"]
+
+
+def test_with_one_asset_the_single_assets_box_stays_and_adds_nothing(monkeypatch):
+    # The one asset is the chart's single point already: like the random portfolios, the box
+    # stays ticked and in the address, and the chart, its legend and its notes leave it out.
+    fake_yahoo(monkeypatch)
+    at = open_at({"assets": "NVDA", "single": "1"})
+    labels = sys.modules["labels"]
+
+    assert not at.exception and notices(at, LINK_TITLE) == []
+    assert layers(at) == OFF | {"single": (True, False)}
+    assert dict(at.query_params) == {"assets": "NVDA", "single": "1"}
+    assert single_assets(at) == []
+    assert labels.LAYER_SINGLE not in legend(at, 0)
+    assert labels.SINGLE_NOTE not in page_text(at)
+
+
+def test_thirty_single_assets_are_dots_with_their_tickers_in_hover_only(monkeypatch):
+    fake_yahoo(monkeypatch)
+    tickers = [f"T{chr(65 + i // 26)}{chr(65 + i % 26)}" for i in range(30)]
+    at = open_at({"assets": " ".join(tickers), "single": "1"})
+
+    assert not at.exception
+    (trace,) = single_assets(at)
+    assert len(trace["customdata"]) == 30 and trace["text"] == [""] * 30
+    # No name for a ticker the data layer has none for: the ticker alone, never a guess.
+    assert [row[0] for row in trace["customdata"]] == [f"<b>{t}</b>" for t in tickers]
 
 
 def test_the_line_held_on_by_the_slider_is_not_written_as_the_visitors_choice():
@@ -1582,6 +1732,9 @@ def test_the_line_held_on_by_the_slider_is_not_written_as_the_visitors_choice():
         ({"cloud": ""}, "the random portfolios"),
         ({"line": "2"}, "the capital market line"),
         ({"line": "true"}, "the capital market line"),
+        ({"single": "yes"}, "the single assets"),
+        ({"single": "0"}, "the single assets"),
+        ({"single": ""}, "the single assets"),
         ({"target": "-3"}, "the target volatility"),
         ({"target": "abc"}, "the target volatility"),
         ({"target": "15.25"}, "the target volatility"),  # between two steps of the slider
@@ -1713,7 +1866,7 @@ def test_an_address_that_opens_on_a_state_without_results_keeps_its_tab_and_laye
     at.slider(key="max_weight").set_value(30).run()
 
     assert opening_index(at) == 6 and target(at) == STEP
-    assert layers(at) == {"cloud": (True, False), "line": HELD, "target": (True, False)}
+    assert layers(at) == OFF | {"cloud": (True, False), "line": HELD, "target": (True, False)}
     assert dict(at.query_params) == shared | {"cap": "30"}
 
 
@@ -1744,7 +1897,7 @@ def test_back_and_forward_restore_the_tab_and_the_layers():
 
     go_to(last)
     assert opening_index(at) == 0 and target(at) == OTHER_STEP
-    assert layers(at) == {"cloud": (True, False), "line": HELD, "target": (True, False)}
+    assert layers(at) == OFF | {"cloud": (True, False), "line": HELD, "target": (True, False)}
     assert dict(at.query_params) == last and input_notices(at) == []
 
 
@@ -1776,7 +1929,7 @@ def test_a_full_address_gives_the_same_view_as_the_same_choices_made_by_hand():
     mine.slider(key="max_weight").set_value(45).run()
     mine.checkbox(key="pick-risk_parity").uncheck().run()
     mine.radio(key="covariance").set_value("ledoit_wolf").run()
-    tick(mine, "cloud", "line", "target")
+    tick(mine, "cloud", "line", "single", "target")
     slider = mine.slider(key="target")
     chosen = round(slider.max - 1.0, 1)
     assert slider.min < chosen < slider.max and chosen != slider.value
@@ -1796,8 +1949,13 @@ def test_a_full_address_gives_the_same_view_as_the_same_choices_made_by_hand():
     assert whole_view(theirs) == whole_view(mine)
     view = whole_view(theirs)
     assert view["tab"] == 1 and view["target"] == chosen and len(view["cards"]) >= 1
-    assert view["layers"] == {"cloud": (True, False), "line": HELD, "target": (True, False)}
-    assert {"cloud", "cml", "target"} <= set(kinds(view["chart"]))
+    assert view["layers"] == OFF | {
+        "cloud": (True, False),
+        "line": HELD,
+        "single": (True, False),
+        "target": (True, False),
+    }
+    assert {"cloud", "cml", "asset", "target"} <= set(kinds(view["chart"]))
     assert view["table"] != "" and view["answer"] != []
     assert dict(theirs.query_params) == shared
 
@@ -1826,7 +1984,7 @@ def test_a_shared_address_gives_the_same_results_as_the_selection_made_by_hand()
 
 def test_shared_exact_dates_give_the_same_results():
     mine = run_app()
-    mine.button_group[0].set_value("Exact dates").run()
+    mine.checkbox(key="exact_dates").check().run()
     mine.date_input(key="end").set_value(SAVED)
     mine.date_input(key="start").set_value(SAVED - timedelta(days=500)).run()
     assert len(method_columns(mine)) == 5
@@ -2041,6 +2199,7 @@ def test_every_period_estimator_and_method_has_a_code_that_round_trips():
         "cov",
         "cloud",
         "line",
+        "single",
         "target",
         "scale",
         "tab",

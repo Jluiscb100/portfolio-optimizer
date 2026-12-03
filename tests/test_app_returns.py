@@ -157,7 +157,7 @@ def test_the_chart_says_in_sample_and_rebalanced_daily():
     text = unescape(returns_markup(at))
     assert "rebalanced daily to the same weights" in text
     assert "In-sample" in text
-    assert labels.GROWTH_IN_SAMPLE in text
+    assert "In-sample: this shows how the weights" not in text  # said once, above the chart
     assert "rebalanced daily to the same weights" in labels.GROWTH_ALT
     # Never the name of the other figure (owner's decision of 2 Dec), in any tab's own words
     # (the methodology names it once, to say this is not it).

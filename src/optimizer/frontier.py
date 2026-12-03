@@ -209,6 +209,21 @@ def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = FRONTIER_
     return Frontier(points, pd.DataFrame(weights, columns=inputs.mu.index), methods, unchecked)
 
 
+def asset_points(inputs: Inputs) -> pd.DataFrame:
+    """Each asset held on its own, measured with the same mu and cov as everything else.
+
+    One row per asset, in the inputs' order (index: the tickers); columns `volatility` (the
+    square root of the asset's own variance in `cov`, so it follows the chosen covariance
+    estimator) and `expected_return` (its own average return in `mu`)."""
+    return pd.DataFrame(
+        {
+            "volatility": np.sqrt(np.diag(inputs.cov.to_numpy())),
+            "expected_return": inputs.mu.to_numpy(),
+        },
+        index=inputs.mu.index,
+    )
+
+
 # The random-portfolio cloud ------------------------------------------------------------------
 
 # 5,000 portfolios of 10 assets take about 10 ms to draw and evaluate (20,000: 35 to 65 ms),

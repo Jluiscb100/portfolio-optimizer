@@ -15,7 +15,7 @@ import streamlit as st
 import cache
 from charts import risk as risk_chart
 from components import page
-from components.table import head_row, method_note, no_value
+from components.table import head_row, method_note, no_value, swipe_hint
 from labels import (
     CONCENTRATION_HELP,
     CONCENTRATION_REGION,
@@ -34,6 +34,7 @@ from labels import (
     CORRELATION_READ,
     CORRELATION_SOURCE,
     CORRELATION_TITLE,
+    HEATMAP_ANCHOR,
     METRICS,
     RISK_INTRO,
     RISK_SECTIONS,
@@ -45,10 +46,13 @@ from optimizer.methods import METHODS
 from optimizer.metrics import correlation
 
 
-def heading(title: str, definition: str, block: str, links: dict[str, str]) -> str:
-    """A block's heading with its info control (page.block_heading: no id)."""
+def heading(
+    title: str, definition: str, block: str, links: dict[str, str], anchor: str | None = None
+) -> str:
+    """A block's heading with its info control (page.block_heading: no id on the title; the
+    row has `anchor` when a link lands on it)."""
     return page.block_heading(
-        title, definition, f"po-def-risk-{block}", links.get(RISK_SECTIONS[block])
+        title, definition, f"po-def-risk-{block}", links.get(RISK_SECTIONS[block]), anchor
     )
 
 
@@ -77,7 +81,7 @@ def concentration_table(methods, by_key: dict, links: dict[str, str]) -> str:
         'tabindex="0"><table class="po-table po-table--risk">'
         f'<caption class="po-sr">{escape(CONCENTRATION_REGION)}</caption>'
         f"<thead><tr>{head_row('Metric', methods)}</tr></thead>"
-        f"<tbody>{''.join(body)}</tbody></table></div>"
+        f"<tbody>{''.join(body)}</tbody></table></div>" + swipe_hint()
     )
 
 
@@ -98,7 +102,7 @@ def shares_table(assets: list[str], methods, by_key: dict) -> str:
         'tabindex="0"><table class="po-table po-table--weights">'
         f'<caption class="po-sr">{escape(CONTRIBUTION_REGION)}</caption>'
         f"<thead><tr>{head_row(WEIGHTS_FIRST_COLUMN, methods)}</tr></thead>"
-        f"<tbody>{''.join(body)}</tbody></table></div>"
+        f"<tbody>{''.join(body)}</tbody></table></div>" + swipe_hint()
     )
 
 
@@ -153,6 +157,8 @@ def render(view) -> None:
 
     inputs = cache.inputs_for(view.prices, view.rf, view.max_weight, view.covariance, view.types)
     with st.container(key="po-chart-correlation"):
-        page.html(heading(CORRELATION_TITLE, CORRELATION_HELP, "correlation", view.links))
+        page.html(
+            heading(CORRELATION_TITLE, CORRELATION_HELP, "correlation", view.links, HEATMAP_ANCHOR)
+        )
         page.chart(risk_chart.correlation(correlation(inputs.cov)), "correlation", CORRELATION_ALT)
         page.html(note(CORRELATION_READ) + note(CORRELATION_SOURCE[view.covariance]))

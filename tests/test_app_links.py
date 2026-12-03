@@ -41,6 +41,7 @@ from test_app_smoke import (
     exact_dates,
     footer,
     method_columns,
+    methodology_on_github,
     no_network,  # noqa: F401  (autouse: no Yahoo, fresh app modules and caches for every test)
     page_text,
     run_app,
@@ -50,7 +51,6 @@ from test_app_tabs import TARGETS, cards, tick
 
 ASSETS = HOME.parent / "assets"
 SCRIPT_FILE = ASSETS / "anchor.js"
-GITHUB = "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
 THREE = ["AAPL", "MSFT", "KO"]
 
 
@@ -103,12 +103,11 @@ def check_links(at: AppTest) -> dict[str, str]:
     found = sorted(parts(href(tag))[1] for tag in tags)
     # Effective N and Largest weight have a bubble in the comparison table and another in the
     # Risk tab's concentration block, with the same link; the Data tab's statistics block has
-    # seven with one link, its heading's and its six columns'. The Inputs tab's correlation
-    # heading links where the Risk tab's does, its other two headings where the Data tab's
-    # series heading does; the Returns tab's chart heading and its ending-value row share one.
+    # seven with one link, its heading's and its six columns'. The Inputs tab's two headings
+    # link where the Data tab's series heading does; the Returns tab's chart heading and its
+    # ending-value row share one.
     assert sorted(set(found)) == sorted({a for owner, a in wanted.items() if owner != "footer"})
     assert sorted(a for a in set(found) if found.count(a) > 1) == [
-        "correlation",
         "effective-n",
         "growth-of-1-usd",
         "largest-weight",
@@ -116,9 +115,9 @@ def check_links(at: AppTest) -> dict[str, str]:
         "statistics-for-each-asset",
     ]
     # metrics, methods, layers, the highlight note, the Risk tab's three headings and three
-    # rows, the Data tab's two headings and six columns, the Inputs tab's three headings, the
+    # rows, the Data tab's two headings and six columns, the Inputs tab's two headings, the
     # Returns tab's two headings and three rows
-    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 2 + 6 + 3 + 5
+    assert len(tags) == 7 + 5 + 4 + 1 + 3 + 3 + 2 + 6 + 2 + 5
     for tag in tags:
         assert tag.endswith(' target="_self">') and "rel=" not in tag and "_blank" not in tag
         assert parts(href(tag))[0] == expected, tag
@@ -168,6 +167,8 @@ def test_every_link_carries_the_selection_after_each_change():
     assert check_links(at)["cloud"] == "1"
     tick(at, "line")
     assert check_links(at)["line"] == "1"
+    tick(at, "single")
+    assert check_links(at)["single"] == "1"
     tick(at, "target")
     assert check_links(at)["target"] == "auto"
     slider = at.slider(key="target")
@@ -185,6 +186,7 @@ def test_every_link_carries_the_selection_after_each_change():
         "cov",
         "cloud",
         "line",
+        "single",
         "target",
         "tab",
     ]
@@ -340,7 +342,9 @@ def test_use_the_latest_prices_is_the_one_thing_a_link_does_not_carry():
 # Methodology tab. It opens the public document instead, in a new browser tab, so the full
 # disclosures can be reached from every state (reviews I1 and B6).
 
-PUBLIC_DOCUMENT = f'<a href="{GITHUB}" target="_blank" rel="noopener">'
+
+def public_document() -> str:
+    return f'<a href="{methodology_on_github()}" target="_blank" rel="noopener">'
 
 
 def too_low_a_cap(at):
@@ -391,8 +395,9 @@ def test_without_the_tabs_the_footer_link_opens_the_public_document_in_a_new_tab
     at = state(at)
 
     assert not at.exception and len(at.tabs) == 0 and method_columns(at) == []
-    assert footer_tag(at) == PUBLIC_DOCUMENT
-    assert footer(at).count("<a ") == 2 and "_self" not in footer(at)  # and the owner's site
+    assert footer_tag(at) == public_document()
+    # and the owner's site and the repository
+    assert footer(at).count("<a ") == 3 and "_self" not in footer(at)
     assert "tab=methodology" not in page_text(at) and learn_more_tags(at) == []
     assert dict(at.query_params) == written | mine  # the selection stays in the address
 
@@ -403,14 +408,14 @@ def test_without_the_tabs_the_footer_link_opens_the_public_document_in_a_new_tab
     if name == "wrong dates":
         assert len(notices(landed, LINK_TITLE)) == 1 and len(landed.tabs) > 0
         return
-    assert len(landed.tabs) == 0 and footer_tag(landed) == PUBLIC_DOCUMENT
+    assert len(landed.tabs) == 0 and footer_tag(landed) == public_document()
 
 
 @pytest.mark.parametrize("name", list(WITHOUT_TABS))
 def test_the_footer_link_opens_the_tab_again_once_the_tabs_are_back(name):
     state, _ = WITHOUT_TABS[name]
     at = state(run_app())
-    assert len(at.tabs) == 0 and footer_tag(at) == PUBLIC_DOCUMENT
+    assert len(at.tabs) == 0 and footer_tag(at) == public_document()
 
     at.multiselect(key="assets").set_value(THREE).run()
     at.button_group[0].set_value("3 years").run()
@@ -424,7 +429,7 @@ def test_the_footer_link_opens_the_tab_again_once_the_tabs_are_back(name):
 def test_an_address_with_the_methodology_tab_on_a_state_without_tabs_opens_the_document():
     # What the footer's link used to be in these states: it reloaded a page with no tabs.
     at = open_at({"cap": "5", "tab": "methodology"})
-    assert len(at.tabs) == 0 and footer_tag(at) == PUBLIC_DOCUMENT
+    assert len(at.tabs) == 0 and footer_tag(at) == public_document()
 
     at.slider(key="max_weight").set_value(30).run()
 
@@ -441,7 +446,7 @@ def test_after_an_unexpected_error_the_footer_link_opens_the_public_document(mon
 
     assert len(at.exception) == 1 and len(at.tabs) == 0
     # The run stopped before the tabs: the full disclosures are still one click away.
-    assert footer_tag(at) == PUBLIC_DOCUMENT
+    assert footer_tag(at) == public_document()
     assert learn_more_tags(at) == []
 
 
@@ -470,7 +475,7 @@ def test_with_the_links_off_the_footer_opens_the_document_on_github_in_a_new_tab
 
     assert not at.exception
     assert learn_more_tags(at) == [] and "Learn more" not in page_text(at)
-    assert footer_tag(at) == f'<a href="{GITHUB}" target="_blank" rel="noopener">'
+    assert footer_tag(at) == public_document()
     assert sys.modules["components.address"].methodology_links({}) == {}
 
 
@@ -515,8 +520,8 @@ def test_an_address_is_escaped_where_it_is_written_into_a_link():
 
     assert not at.exception
     tags = [*learn_more_tags(at), footer_tag(at)]
-    # The Data tab's eight, the Inputs tab's three, the Returns tab's five, the footer.
-    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 2 + 6 + 3 + 5 + 1
+    # The Data tab's eight, the Inputs tab's two, the Returns tab's five, the footer.
+    assert len(tags) == 7 + 5 + 4 + 1 + 3 + 3 + 2 + 6 + 2 + 5 + 1
     for tag in tags:
         assert 'href="?x=&quot;&gt;&lt;b onmouseover=alert(1)&gt;&amp;y=&#x27;#z"' in tag
         assert href(tag) == hostile
@@ -628,7 +633,9 @@ def test_the_script_is_one_instance_lets_go_on_input_and_has_a_time_limit():
     assert "INPUT.forEach((name) => addEventListener(name, stop, " in source
     assert "const LIMIT = 15000;" in source
     assert "if (performance.now() - began > LIMIT) return stop();" in source
-    assert source.count("setInterval(") == 1 and source.count("clearInterval(timer)") == 1
+    assert source.count("timer = setInterval(") == 1 and source.count("clearInterval(timer)") == 1
+    # The panel buttons add two short waits of their own, each bounded (2 and 5 seconds).
+    assert source.count("setInterval(") == 3 and source.count("performance.now() - began > ") == 3
 
 
 def test_the_script_brings_the_selected_tab_into_the_bar_sideways_only():
@@ -646,7 +653,7 @@ def test_the_script_brings_the_selected_tab_into_the_bar_sideways_only():
     assert code.count("scrollLeft = ") == 1 and "bar.scrollLeft = " in code
     # Nothing that could move the page: the one scrollIntoView is the heading's own.
     assert code.count("scrollIntoView") == 1 and "heading.scrollIntoView" in code
-    for word in ["scrollTo", "scrollBy", "scrollTop", "window.scroll", "focus("]:
+    for word in ["scrollTo", "scrollBy", "scrollTop", "window.scroll"]:
         assert word not in code, word
     # The bar is placed by the same timed check as the heading, so it lets go on the visitor's
     # first input (a tap or a click on a tab, a swipe of the bar) and at the time limit.
@@ -702,3 +709,46 @@ def test_the_script_depends_on_one_attribute_of_streamlit_and_streamlit_still_ha
     assert front, "Streamlit's front end no longer writes data-test-script-state"
     assert any('"notRunning"' in text or "notRunning" in text for text in front)
     assert any("stApp" in text for text in front)
+
+
+def test_the_panel_buttons_press_streamlits_own_controls_and_those_names_still_exist():
+    # H01 (merge F): below 1024 px "Choose your assets" and "See the results" press the sidebar's
+    # own expand and collapse controls, found by their test ids, and the opening on load reads
+    # the sidebar's data-collapsed. If Streamlit renames any of them, this test says so.
+    source = SCRIPT_FILE.read_text(encoding="utf-8")
+    for name in [
+        "'[data-testid=\"stExpandSidebarButton\"]'",
+        "'[data-testid=\"stSidebarCollapseButton\"] button'",
+        "'[data-testid=\"stSidebar\"]'",
+        '"data-collapsed"',
+        ".po-panel-open, .po-panel-close",
+    ]:
+        assert name in source, name
+    # It presses and focuses; it writes nothing into the page and reads no input.
+    assert source.count(".click()") == 1 and source.count(".focus()") == 1
+    # The one focus() is inside the click listener, and the two waits stay bounded.
+    listener = source[
+        source.index('addEventListener("click"') : source.index("if (innerWidth >= 768")
+    ]
+    assert listener.count(".focus()") == 1
+    assert "performance.now() - began > 2000) clearInterval(back)" in source
+    assert "performance.now() - began > 5000) clearInterval(once)" in source
+    assert "innerWidth >= 768 && 1024 > innerWidth" in source
+
+    front = "".join(
+        b.read_text("utf-8")
+        for b in (Path(streamlit.__file__).parent / "static" / "static" / "js").glob("*.js")
+    )
+    for name in ["stExpandSidebarButton", "stSidebarCollapseButton", "stSidebar", "data-collapsed"]:
+        assert name in front, f"Streamlit's front end no longer has {name}"
+
+
+def test_both_panel_buttons_are_drawn_and_only_the_stylesheet_hides_them():
+    at = run_app()
+    open_button = '<button type="button" class="po-panel-open">Choose your assets</button>'
+    close_button = '<button type="button" class="po-panel-close">See the results</button>'
+    assert any(open_button in m.value for m in at.main.markdown)
+    assert any(close_button in m.value for m in at.sidebar.markdown)
+    css = (ASSETS / "style.css").read_text(encoding="utf-8")
+    assert "@media (min-width: 1024px) {\n  .po-panel-open,\n  .po-panel-close {" in css
+    assert 'stSidebar"][data-collapsed="false"]) .po-panel-open' in css

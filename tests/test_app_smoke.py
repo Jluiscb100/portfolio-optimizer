@@ -100,8 +100,8 @@ ROW_LABELS = [
     "Average return",
     "Volatility",
     "Sharpe",
-    "Effective N",
     "Largest weight",
+    "Effective N",
     "1-day VaR (95%)",
     "1-day CVaR (95%)",
 ]
@@ -230,7 +230,7 @@ def exact_dates(at: AppTest, days_back: int) -> AppTest:
     """Exact dates: the `days_back` days up to the saved prices' own last date. Nothing here
     goes by today's date, so the saved file's age (a late monthly refresh) cannot change how
     many prices a test gets."""
-    at.button_group[0].set_value("Exact dates").run()
+    at.checkbox(key="exact_dates").check().run()
     at.date_input(key="end").set_value(SAVED)
     return at.date_input(key="start").set_value(SAVED - timedelta(days=days_back)).run()
 
@@ -280,7 +280,30 @@ def test_no_ticker_shows_the_empty_state():
     assert method_columns(at) == []
     text = page_text(at)
     assert "Pick at least one asset" in text
+    # Owner's wording (V3, 3 Dec): true at every width, also before the panel is opened on a phone
+    assert "Type a ticker in the asset panel, or use the ready-made example." in text
     assert "could be used" not in text
+
+
+def test_the_empty_state_brings_the_example_back_in_one_tap():
+    # H25: the button is in the message, in the main area, so it works with the panel closed.
+    at = run_app()
+    at.multiselect(key="assets").set_value([]).run()
+
+    button = at.main.button(key="example_button")
+    assert button.label == "Use the ready-made example"
+    button.click().run()
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == list(DEFAULT_PRESET)
+    assert len(method_columns(at)) == 5 and "Pick at least one asset" not in page_text(at)
+    assert [b for b in at.main.button if b.key == "example_button"] == []
+    assert dict(at.query_params) == {}
+
+
+def test_the_example_button_sits_inside_the_empty_state_card():
+    css = STYLE_FILE.read_text(encoding="utf-8")
+    assert ".st-key-po-empty-assets" in css
 
 
 def test_quick_period_changes_the_dates():
@@ -462,6 +485,54 @@ def test_the_educational_line_comes_before_the_answer_and_the_table():
     assert values.index(next(v for v in values if "po-meta" in v)) < values.index(
         next(v for v in values if "po-edu" in v)
     )
+
+
+def test_a_closed_block_under_the_answer_says_where_to_start_and_what_each_method_takes():
+    # H10. Its words are the plan's (docs/PLAN.md 9.3); the list is facts about inputs, in the
+    # plan's order, each method with its color dot; nothing in it ranks the methods.
+    at = run_app()
+    labels = sys.modules["labels"]
+
+    found = [e for e in at.expander if e.label == "New to this? Start here"]
+    assert len(found) == 1 and labels.START_TITLE == found[0].label
+    block = found[0]
+    assert block.proto.expanded is False  # closed on load: the answer is the first thing read
+    paragraphs = [m.value for m in block.markdown]
+    assert paragraphs[0].startswith("Putting all your money in one stock")
+    assert paragraphs[0].endswith("over the period you choose.")
+    assert paragraphs[2] == (
+        "The more a method takes from the history, the more its result depends on the future "
+        "looking like the past."
+    )
+    assert paragraphs[3].startswith("How to read this page. Each of the five methods follows")
+    assert paragraphs[3].endswith("the data behind them and the methodology.")
+    heading_and_list = paragraphs[1]
+    assert '<div class="po-start__heading" role="heading" aria-level="3">' in heading_and_list
+    assert "What each method takes from the history</div>" in heading_and_list
+    lines = [
+        unescape(re.sub(r"<[^>]+>", "", li))
+        for li in re.findall(r"<li[^>]*>(.*?)</li>", heading_and_list)
+    ]
+    assert lines == [
+        "Equal weight: nothing. Every asset gets the same share.",
+        "Inverse volatility: how much each asset moves on its own.",
+        "Risk parity: how much each asset moves and how they move together, to give each one the "
+        "same share of the risk.",
+        "Minimum variance: the same information, to find the calmest mix.",
+        "Maximum Sharpe: all of that, plus each asset's average return.",
+    ]
+    colors = re.findall(r'<li class="po-method--([a-z_]+)"><span class="po-dot">', heading_and_list)
+    assert colors == list(labels.START_TAKES_LINES)
+    # Never a claim about trust, bets or a ranking.
+    everything = " ".join(paragraphs).lower()
+    for word in ["trust", "bet", "best", "worst", "winner", "backtest"]:
+        assert not re.search(rf"\b{word}\b", everything), word
+    # In place: after the answer sentence, before the comparison table.
+    values = [m.value for m in at.markdown]
+    answer = next(i for i, v in enumerate(values) if "po-answer__text" in v)
+    first = next(i for i, v in enumerate(values) if v == paragraphs[0])
+    table = next(i for i, v in enumerate(values) if "po-table" in v and i > answer)
+    assert answer < first < table
 
 
 @pytest.mark.parametrize(
@@ -669,6 +740,12 @@ def test_every_class_in_the_markup_has_a_rule_and_every_rule_is_used(monkeypatch
     for layer in LAYERS:  # the chart's layers: their legend marks and the target's cards
         at.checkbox(key=f"layer-{layer}").check().run()
     seen |= markup_classes(at)
+    few = ["min_variance", "max_sharpe", "risk_parity", "inverse_volatility"]
+    for key in few:  # one method: the swipe hint's mark for a table too narrow to overflow
+        at.checkbox(key=f"pick-{key}").uncheck().run()
+    seen |= markup_classes(at)
+    for key in few:
+        at.checkbox(key=f"pick-{key}").check().run()
     at.slider(key="max_weight").set_value(10).run()  # a frontier of one point: the ring
     seen |= markup_classes(at)
     at.slider(key="max_weight").set_value(5).run()  # alerts with a detail line, in both places
@@ -694,17 +771,18 @@ DEFINITIONS = {
     "Average return": "The historical average of the daily returns over the period, "
     "annualized, not a forecast.",
     "Volatility": "How much the value swings in a year; lower is calmer.",
-    "Sharpe": "Return above the risk-free rate for each unit of volatility.",
-    "Effective N": "How many equal-sized holdings the mix is worth; higher means more spread out.",
+    "Sharpe": "What it earned above cash for each unit of swings (volatility) it went through; "
+    "higher is better.",
     "Largest weight": "The share of money in the biggest single holding.",
+    "Effective N": "How many equal-sized holdings the mix is worth; higher means more spread out.",
     "1-day VaR (95%)": "On 1 day in 20, the loss was at least this much.",
     "1-day CVaR (95%)": "On the worst 1 day in 20, the loss averaged this much.",
 }
 METHOD_LINES = {
     "equal_weight": "Equal weight: the same share in every asset.",
     "min_variance": "Minimum variance: the mix with the lowest past volatility.",
-    "max_sharpe": "Maximum Sharpe: the mix with the most return above the risk-free rate for "
-    "each unit of volatility.",
+    "max_sharpe": "Maximum Sharpe: the mix that earned the most above cash for each unit of swings "
+    "(volatility) it went through.",
     "risk_parity": "Risk parity: each asset adds the same amount of risk.",
     "inverse_volatility": "Inverse volatility: calmer assets get more, in proportion to one over "
     "their volatility.",
@@ -715,6 +793,7 @@ HIGHLIGHT_NOTE = "Highlighted: the strongest value in each row among the methods
 LAYERS = {
     "cloud": "Random portfolios",
     "line": "Capital market line",
+    "single": "Single assets",
     "target": "Choose a volatility",
 }
 # The Risk tab's info controls (tests/test_app_risk.py holds their wording): one beside each
@@ -742,7 +821,7 @@ DATA_CONTROLS = [
 ]
 # The Inputs and Returns tabs' info controls (tests/test_app_inputs.py and test_app_returns.py):
 # one beside each block's heading, and one for each row of the Returns summary.
-INPUTS_CONTROLS = ["Average return of each asset", "Covariance matrix (annualized)", "Correlation"]
+INPUTS_CONTROLS = ["Average return of each asset", "Covariance matrix (annualized)"]
 RETURNS_CONTROLS = [
     "Growth of 1 USD",
     "Log scale",  # the chart's checkbox, its info control beside it (merge E)
@@ -849,6 +928,42 @@ def test_the_highlight_note_is_exact_and_links_to_how_the_metrics_are_built():
         f'<p class="po-table-note">{HIGHLIGHT_NOTE} <a class="po-learn" '
         'href="?tab=methodology#the-metrics" target="_self">Learn more</a></p>'
     ) in table_markup(at)
+
+
+def test_under_the_table_a_quiet_line_says_where_the_rest_of_the_page_is():
+    at = run_app()
+    markup = table_markup(at)
+
+    line = "More below: weights, risk, inputs, data, returns and the methodology."
+    assert sys.modules["labels"].MORE_BELOW == line
+    assert markup.endswith(f'<p class="po-more-below">{line}</p>')  # after the table and its notes
+    assert [t.label for t in at.tabs][:6] == [
+        "Comparison",
+        "Weights",
+        "Risk",
+        "Inputs",
+        "Data",
+        "Returns",
+    ]
+    # Quiet and left-aligned at every width (the stylesheet's rule).
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+    rule = re.search(r"p\.po-more-below \{(.*?)\}", css, flags=re.S).group(1)
+    assert "color: #6B6878;" in rule and "text-align: left;" in rule
+
+
+def test_a_table_with_a_column_for_each_method_has_a_swipe_hint_for_phones():
+    at = run_app()
+    hint = "Swipe the table to see the other methods."
+
+    assert sys.modules["labels"].SWIPE_HINT == hint
+    assert f'<p class="po-swipe">{hint}</p>' in table_markup(at)
+    # The stylesheet shows it on phones only, and only while the frame can scroll.
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+    assert re.search(r"p\.po-swipe \{\s*display: none;", css)
+    assert "animation-timeline: --po-table;" in css and "timeline-scope: --po-table;" in css
+    # Below 1024 px: from 640 to 1023 px the open panel narrows the page and the table scrolls.
+    swipe = css.split("@media (max-width: 1023px)")[1].split("\n}")[0]
+    assert "p.po-swipe" in swipe and "animation-timeline: --po-table;" in swipe
 
 
 def test_every_definition_and_the_note_link_to_the_methodology_tab():
@@ -1097,11 +1212,11 @@ WITHOUT_EQUAL_WEIGHT = METHOD_NAMES[1:]
         ),
         (
             lambda at: exact_dates(at, 0),
-            lambda at: at.button_group[0].set_value("5 years").run(),
+            lambda at: at.checkbox(key="exact_dates").uncheck().run(),
         ),
         (
             lambda at: exact_dates(at, 30),  # too little history: an input error
-            lambda at: at.button_group[0].set_value("5 years").run(),
+            lambda at: at.checkbox(key="exact_dates").uncheck().run(),
         ),
     ],
     ids=["cap warning", "empty selection", "wrong dates", "input error"],
@@ -1164,8 +1279,24 @@ FOOTER_SENTENCE = (
     "(survivorship bias), and rest on simplified model assumptions described in the "
     "{link}methodology</a>."
 )
-METHODOLOGY_ON_GITHUB = (
-    "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
+
+
+def github_url() -> str:
+    """The repository's address, from the app's one constant for the GitHub user (asked after
+    the app has run, which is when its modules are loaded)."""
+    labels = sys.modules["labels"]
+    return f"https://github.com/{labels.GITHUB_USER}/{labels.GITHUB_REPO}"
+
+
+def methodology_on_github() -> str:
+    return f"{github_url()}/blob/main/docs/methodology.md"
+
+
+# The footer's last line (H22): the owner's site and the repository, both in a new browser tab.
+MADE_BY = (
+    '<p>Made by <a href="https://www.linkedin.com/in/joseluiscruzbalderas/" target="_blank" '
+    'rel="noopener">Luis Cruz</a>, CFA. Source code and tests on <a href="{github}" '
+    'target="_blank" rel="noopener">GitHub</a>.</p>'
 )
 
 
@@ -1189,9 +1320,10 @@ def check_frame(at: AppTest) -> None:
     else:
         # No tabs in this run, so no Methodology tab to open: the public document, which holds
         # the full disclosures, in a new browser tab.
-        link = f'<a href="{METHODOLOGY_ON_GITHUB}" target="_blank" rel="noopener">'
+        link = f'<a href="{methodology_on_github()}" target="_blank" rel="noopener">'
     sentence = FOOTER_SENTENCE.format(link=link)
     assert sentence in text
+    assert text.endswith(MADE_BY.format(github=github_url()) + "</div>")
     assert text.startswith('<div class="po-footer">' + FOOTER_OPENING)
     # After the earlier disclosures, before the data source.
     assert text.index("guarantee future results.") < text.index(sentence)
@@ -1246,13 +1378,13 @@ def test_the_footer_link_opens_the_methodology_tab_at_limitations():
     assert labels.METHODOLOGY_URL == "?tab=methodology"  # the "Learn more" links' address too
     links = sys.modules["components.address"].methodology_links({})  # the example
     assert links[labels.FOOTER_SECTION] == "?tab=methodology#limitations"
-    assert labels.METHODOLOGY_GITHUB_URL == (
-        "https://github.com/Jluiscb100/portfolio-optimizer/blob/main/docs/methodology.md"
-    )
-    assert footer(at).count("<a ") == 2
-    # The methodology in this browser tab; the owner's site, which leaves the app, in a new one.
+    assert labels.METHODOLOGY_GITHUB_URL == methodology_on_github()
+    assert labels.GITHUB_URL == github_url()  # one constant for the user, both addresses on it
+    assert footer(at).count("<a ") == 3
+    # The methodology in this browser tab; the owner's site and the repository, which leave the
+    # app, in a new one each.
     assert footer(at).count('target="_self"') == 1
-    assert footer(at).count('target="_blank" rel="noopener"') == 1
+    assert footer(at).count('target="_blank" rel="noopener"') == 2
 
 
 # Escaping of text that reaches markup.
@@ -1288,7 +1420,7 @@ def test_the_empty_state_and_a_one_line_notice_are_escaped(monkeypatch):
     at = run_app()
     page = sys.modules["components.page"]
 
-    def with_markup():
+    def with_markup(back_to_example):
         page.empty_state("<b>Title</b>", "<i>Text</i>")
         page.notice("<b>Notice</b>", "<i>One line</i>", detail="<u>Detail</u>")
 
@@ -1356,7 +1488,7 @@ def test_the_period_help_does_not_promise_the_latest_close():
     assert "latest close" not in help_text
     assert help_text == (
         "How much price history to learn from, up to the most recent prices the app has; the "
-        "exact dates are shown above the results. Pick exact dates to compare two different "
+        "exact dates are shown above the results. Tick exact dates to compare two different "
         "periods."
     )
 
@@ -1369,15 +1501,24 @@ def test_narrow_text_aligns_left_by_its_own_width_not_the_screens():
 
     containers = re.search(r"([^{}]+)\{\s*container-type: inline-size;\s*\}", css).group(1)
     assert {s.strip() for s in containers.split(",")} == {
-        ".po-answer",
         ".po-notice",
         ".po-method-notes",
         ".po-footer",
     }
     query = re.search(r"@container \(max-width: 23em\) \{(.*?)\}\s*\}", css, flags=re.S).group(1)
-    for paragraph in ["p.po-answer__text", ".po-notice p", "p.po-method-note", ".po-footer p"]:
+    for paragraph in [".po-notice p", "p.po-method-note", ".po-footer p"]:
         assert paragraph in query
     assert "text-align: left;" in query and "hyphens: manual;" in query
+
+
+def test_the_answer_sentence_is_left_aligned_at_every_width():
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+
+    rule = re.search(
+        re.escape(".stMainBlockContainer .po-answer p.po-answer__text") + r" \{(.*?)\}", css, re.S
+    ).group(1)
+    assert "text-align: left;" in rule and "hyphens: manual;" in rule
+    assert "justify" not in rule
 
 
 def test_body_paragraphs_are_justified_on_desktop_only():
@@ -1390,7 +1531,8 @@ def test_body_paragraphs_are_justified_on_desktop_only():
     assert "text-align: justify;" in default and "hyphens: auto;" in default
 
     # Phone: below 640px the same paragraphs align left, whatever their block's width.
-    phone = re.search(r"@media \(max-width: 640px\) \{(.*)\n\}\n", css, flags=re.S).group(1)
+    start = css.rindex("@media (max-width: 640px) {", 0, css.rindex(body + " {"))
+    phone = re.match(r"@media \(max-width: 640px\) \{(.*?)\n\}\n", css[start:], flags=re.S).group(1)
     rule = re.search(re.escape(body) + r" \{(.*?)\}", phone, flags=re.S).group(1)
     assert "text-align: left;" in rule and "hyphens: manual;" in rule
     assert "justify" not in phone
@@ -1551,3 +1693,64 @@ def test_the_sentence_is_built_from_inputs_that_carry_the_asset_types(monkeypatc
     pd.testing.assert_series_equal(seen[0].mu, expected.mu)
     pd.testing.assert_frame_equal(seen[0].cov, expected.cov)
     assert (seen[0].rf, seen[0].max_weight) == (expected.rf, expected.max_weight)
+
+
+# The panel, merge F (H04, H06, H28, H32, H34, H36, H39, O1).
+
+
+def css_text() -> str:
+    return re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+
+
+def test_the_period_is_three_options_and_an_exact_dates_checkbox_below():
+    at = run_app()
+
+    assert at.button_group[0].options == ["3 years", "5 years", "10 years"]
+    box = at.checkbox(key="exact_dates")
+    assert box.label == "Exact dates" and box.value is False and box.help
+    assert not at.date_input  # the date pickers appear only when it is ticked
+
+    at = box.check().run()
+    assert not at.exception
+    assert [d.label for d in at.date_input] == ["From", "To"]
+
+    # While the box is ticked no quick period is shown as selected (owner, 3 Dec); the period
+    # the app remembers (the address's) is still there.
+    assert at.button_group[0].value is None and at.session_state["period"] == "5 years"
+
+    at.button_group[0].set_value("10 years").run()  # a quick period leaves exact dates
+    assert at.checkbox(key="exact_dates").value is False and not at.date_input
+    assert at.button_group[0].value == "10 years" and at.session_state["period"] == "10 years"
+
+    at = at.checkbox(key="exact_dates").check().run()  # ticking again clears it, keeps 10 years
+    assert at.button_group[0].value is None and at.session_state["period"] == "10 years"
+    at = at.checkbox(key="exact_dates").uncheck().run()
+    assert at.button_group[0].value == "10 years"
+
+
+def test_the_asset_box_asks_for_a_ticker_and_has_no_select_all():
+    box = run_app().multiselect(key="assets").proto
+
+    assert box.placeholder == "Type a ticker, press Enter"
+    assert box.select_all == 0  # False: the menu does not offer "Select all"
+
+
+def test_the_panel_stylesheet_rules_of_merge_f():
+    css = css_text()
+
+    # H04: the two quiet buttons carry the border of "More options".
+    button = re.search(r'\[data-testid="stBaseButton-tertiary"\]\s*\{([^}]*)\}', css).group(1)
+    assert "border: 1px solid #E4E1EC" in button
+    # H28: the chips scroll inside the box past a maximum height.
+    chips = re.search(r'\[data-testid="stMultiSelectTagsContainer"\]\s*\{([^}]*)\}', css).group(1)
+    assert "max-height: 12.5rem" in chips and "overflow-y: auto" in chips
+    # O1: the title is pulled up beside the collapse button.
+    assert re.search(r'\[data-testid="stSidebarUserContent"\]\s*\{\s*margin-top: -', css)
+    # H32 and H34 hold at phone width only: both are inside the block's media query.
+    raw = STYLE_FILE.read_text(encoding="utf-8")
+    block = raw[raw.index("The panel, merge F") :]
+    phone = block[block.index("@media (max-width: 640px)") :]
+    assert "grid-template-columns: repeat(2, minmax(0, 1fr))" in phone
+    assert phone.count("inset: -5px;") == 1 and "inset: -9px -5px;" in phone
+    assert '[data-testid="stCheckbox"] label::after' in phone
+    assert "grid-template-columns" not in block[: block.index("@media (max-width: 640px)")]

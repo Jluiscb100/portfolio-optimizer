@@ -469,19 +469,17 @@ def test_every_bubble_the_note_and_the_footer_link_to_their_section_in_the_same_
     assert len(set(found)) >= 7 + 5 + 1  # seven metrics, five methods, the note
     # Only the two metrics that both the comparison table and the Risk tab's concentration
     # block show have two bubbles, each with the same link; and the Data tab's statistics block
-    # has seven, its heading's and one for each of its six columns. The Inputs tab adds one more
-    # to the correlation and two more to the returns and inputs; the Returns tab's growth heading
-    # and ending-value row share one.
+    # has seven, its heading's and one for each of its six columns. The Inputs tab adds two more
+    # to the returns and inputs; the Returns tab's growth heading and ending-value row share one.
     twice = sorted(h.split("#")[1] for h in set(found) if found.count(h) > 1)
     assert twice == [
-        "correlation",
         "effective-n",
         "growth-of-1-usd",
         "largest-weight",
         "returns-and-inputs",
         "statistics-for-each-asset",
     ]
-    assert len(found) == len(set(found)) + 2 + 6 + 1 + 2 + 1
+    assert len(found) == len(set(found)) + 2 + 6 + 2 + 1
     assert set(found) == expected
     assert markup.count('class="po-learn"') == markup.count(
         'class="po-learn" href="?tab=methodology#'

@@ -56,16 +56,23 @@ def data_markup(at) -> str:
     return "\n".join(data_text(at))
 
 
-def stats_rows(at) -> tuple[list[str], dict[str, list[str]]]:
-    """(column headers, {asset: [cell text, ...]}) of the statistics table."""
+def stats_table(at) -> tuple[list[str], dict[str, list[str]]]:
+    """(column headers, {asset: [cell text, ...]}) of the statistics table, the Name column
+    included (the first cell of each row)."""
     found = [v for v in data_text(at) if "po-table--data" in v]
     assert len(found) == 1
     markup = found[0]
     heads = [unescape(h) for h in re.findall(r'<th scope="col">([^<]*)</th>', markup)]
     rows = {}
     for asset, cells in re.findall(r'<tr><th scope="row">([^<]*)</th>(<td.*?)</tr>', markup):
-        rows[unescape(asset)] = re.findall(r"<td[^>]*>([^<]*)</td>", cells)
+        rows[unescape(asset)] = [unescape(c) for c in re.findall(r"<td[^>]*>([^<]*)</td>", cells)]
     return heads, rows
+
+
+def stats_rows(at) -> tuple[list[str], dict[str, list[str]]]:
+    """The same without the Name column: the figures only, as the package computes them."""
+    heads, rows = stats_table(at)
+    return [h for h in heads if h != "Name"], {a: cells[1:] for a, cells in rows.items()}
 
 
 def package_stats(at, prices: pd.DataFrame | None = None, covariance: str = "sample"):
@@ -154,6 +161,27 @@ def test_the_statistics_are_the_packages_figures():
     for asset, cells in rows.items():
         assert cells == [printed(key, stats.loc[asset, key]) for key in stats.columns], asset
     assert list(stats.columns) == list(labels.STATS_COLUMNS)
+
+
+def test_the_name_column_follows_the_ticker_and_holds_the_data_layers_names(monkeypatch):
+    # H11: the example's ten tickers have a name (PriceData.names, from the saved names file,
+    # no network call); a typed ticker has none and its cell stays empty, never a guess.
+    at = run_app()
+    labels = sys.modules["labels"]
+    saved = pd.read_csv(
+        STYLE_FILE.parents[2] / "data" / "snapshots" / "preset_names.csv", index_col="ticker"
+    )["name"].to_dict()
+
+    heads, rows = stats_table(at)
+    assert heads == [labels.STATS_FIRST_COLUMN, labels.STATS_NAME_COLUMN, *STATS_LABELS]
+    assert labels.STATS_NAME_COLUMN == "Name" and len(saved) == 10
+    assert {asset: cells[0] for asset, cells in rows.items()} == saved
+
+    fake_yahoo(monkeypatch)
+    at.multiselect(key="assets").set_value(["AAPL", "NVDA"]).run()
+    assert not at.exception
+    _, rows = stats_table(at)
+    assert {asset: cells[0] for asset, cells in rows.items()} == {"AAPL": saved["AAPL"], "NVDA": ""}
 
 
 def test_a_mean_of_zero_or_below_shows_n_a(monkeypatch):
@@ -332,7 +360,12 @@ def test_each_csv_holds_the_packages_numbers_at_full_precision(downloads):
 
     saved = read_csv(downloads["po-download-statistics"]["data"](), labels.CSV_ASSET, False)
     expected = stats.rename(columns=labels.CSV_STATS_COLUMNS).assign(**{labels.CSV_RISK_FREE: rf})
-    pd.testing.assert_frame_equal(saved, expected.rename_axis("asset"), check_exact=True)
+    # The file carries the screen table's names, right after the asset (the example's ten).
+    assert list(saved.columns[:1]) == [labels.CSV_NAME]
+    assert saved[labels.CSV_NAME].notna().all() and saved[labels.CSV_NAME].str.len().min() > 0
+    pd.testing.assert_frame_equal(
+        saved.drop(columns=labels.CSV_NAME), expected.rename_axis("asset"), check_exact=True
+    )
 
     saved = read_csv(downloads["po-download-prices"]["data"](), labels.CSV_DATE, True)
     pd.testing.assert_frame_equal(
@@ -356,10 +389,11 @@ def test_a_missing_statistic_is_an_empty_field_in_the_file(downloads, monkeypatc
 
     text = downloads["po-download-statistics"]["data"]()
     row = next(line for line in text.splitlines() if line.startswith(f"{first},"))
-    assert row.split(",")[5] == ""  # the coefficient of variation
+    assert row.split(",")[6] == ""  # the coefficient of variation, after the name
     labels = sys.modules["labels"]
     assert text.splitlines()[0].split(",") == [
         labels.CSV_ASSET,
+        labels.CSV_NAME,
         *labels.CSV_STATS_COLUMNS.values(),
         labels.CSV_RISK_FREE,
     ]

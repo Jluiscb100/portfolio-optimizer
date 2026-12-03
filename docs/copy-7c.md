@@ -13,6 +13,10 @@ The source is `app/labels.py`; this page copies it for the owner's review, and a
 | Draws the straight line from the risk-free rate through Maximum Sharpe: the mixes of cash and that portfolio. | Info bubble beside the "Capital market line" checkbox |
 | Beyond Maximum Sharpe the line is dashed: reaching it would mean borrowing at the risk-free rate, which this app does not model, so it is shown only as theory. | Under the chart while the line's dashed stretch is drawn; hidden when there is no dashed stretch to see (for example a frontier of one point) |
 | Risk-free rate | Title of the hover box on the small ring where the line starts, at zero volatility |
+| Single assets | Checkbox above the chart (merge F, H17); also the legend entry while its dots are drawn |
+| Shows each asset on its own as a dot, so you can compare holding one asset with the mixes. | Info bubble beside the "Single assets" checkbox |
+| Each grey dot is one asset held on its own. | Under the chart while "Single assets" is ticked and there are two or more assets, when the max weight per asset is 100%. Each dot's hover box has the ticker, the company or fund name when the app has one, and its average return and volatility |
+| Each grey dot is one asset held on its own. The max weight per asset keeps the methods from holding a single asset, so some dots can sit beyond the efficient frontier. Move it to 100% and the frontier reaches the asset with the highest average return. | The same note while the max weight per asset is below 100% (the owner's wording, to be confirmed) |
 | Efficient frontier (one point) | Legend entry when the frontier is a single point (drawn as a ring) |
 | {names} share a point on the chart, marked {sign}. | Under the chart when two or more ticked methods sit on the same point; the sign is also drawn beside that point |
 | The efficient frontier's points as a table | Label of the expander under the chart |
@@ -56,6 +60,7 @@ Read by screen readers; each sentence is added after the chart's existing descri
 |---|---|
 | Random portfolios are dots behind the line. | Alt text while "Random portfolios" is ticked |
 | The capital market line runs from the risk-free rate through Maximum Sharpe. | Alt text while the line is drawn |
+| Grey dots show each asset held on its own. | Alt text while the single assets are drawn |
 | Diamond markers show the portfolio for the chosen volatility. | Alt text while a chosen volatility is shown |
 
 ## Methodology tab
@@ -73,11 +78,11 @@ The tab's body is `docs/methodology.md`; only the tab's own words are listed her
 
 ## Page address
 
-The selection is kept in the page address, with the open tab, the two chart layers and the chosen volatility, so it can be shared by link. A value in a link that cannot be used falls back to the default, with one notice above the results that names the controls and never repeats the value. `{names}` is filled in from the control names below (for example "the period and the risk-free rate") and `{limit}` with the most assets the app takes (30). Each notice is shown once: it is gone at the visitor's next action.
+The selection is kept in the page address, with the open tab, the three chart layers and the chosen volatility, so it can be shared by link. A value in a link that cannot be used falls back to the default, with one notice above the results that names the controls and never repeats the value. `{names}` is filled in from the control names below (for example "the period and the risk-free rate") and `{limit}` with the most assets the app takes (30). Each notice is shown once: it is gone at the visitor's next action.
 
 Assets, typed or in a link, are used only if they look like a ticker symbol: at most 20 plain characters, letters and digits (at least one letter) that may be joined by a single ".", "-" or "=", with "^" allowed in front. Anything else is left out before any lookup and is never repeated on the page: one notice gives the number of entries left out, `{count}`.
 
-An asset that looks like a ticker but cannot be used is treated by who wrote it. Typed by the visitor, it is named with the reason in "A note on the data", as before, and it stays in the asset box; it is not written into the page address or into the app's own links, so a reload, Back or "Learn more" carry only the assets in use and show no notice. In a link, it is taken out of the selection and never named, in the asset box or in a note: the link notice gives only the number, and the address is rewritten without it.
+An asset that looks like a ticker but cannot be used is treated by who wrote it. Typed by the visitor, it is named with the reason in "A note on the data", as before, and taken out of the asset box on the same run, so the note is shown once, as its tag disappears (owner, 2 Dec, H07); it is never written into the page address or into the app's own links, so a reload, Back or "Learn more" carry only the assets in use and show no notice. An asset Yahoo Finance did not answer for is not taken out: it stays in the box, named in the data notes, and is tried again. In a link, an asset that cannot be used is taken out of the selection and never named, in the asset box or in a note: the link notice gives only the number, and the address is rewritten without it.
 
 When Yahoo Finance gives nothing for the selection as a whole (it did not answer, or every asset is unknown to it: the two look the same), nothing is dropped and the address keeps every asset. Typed assets are named in the data notes as before. A link's assets that cannot be confirmed are not shown or named: the link notice gives their number and says to try again later, and opening the link again once Yahoo answers brings them back (owner's decision of 2 Dec).
 
@@ -95,6 +100,7 @@ When Yahoo Finance gives nothing for the selection as a whole (it did not answer
 | the covariance estimator | In `{names}`: an unknown estimator |
 | the random portfolios | In `{names}`: a "cloud" that is not 1 |
 | the capital market line | In `{names}`: a "line" that is not 1 |
+| the single assets | In `{names}`: a "single" that is not 1 |
 | the target volatility | In `{names}`: a "target" that is not "auto" or a percent on the slider's steps, or is outside the range these assets can reach |
 | the open tab | In `{names}`: an unknown tab |
 | the scale of the growth chart | In `{names}`: a "scale" that is not "log" |
@@ -108,6 +114,40 @@ When Yahoo Finance gives nothing for the selection as a whole (it did not answer
 | 1 entry was left out because it does not look like a ticker symbol such as AAPL or BTC-USD. | Body of that notice for one entry |
 | {count} entries were left out because they do not look like ticker symbols such as AAPL or BTC-USD. | Body of that notice for two or more entries |
 
+## Empty state
+
+Added in merge F (H25). With no asset selected, the message "Pick at least one asset" holds a button that brings the example back in one tap, also on a phone with the panel closed.
+
+| Text | Where it appears |
+|---|---|
+| Use the ready-made example | Button inside the empty state's message |
+
+## Under the answer: "New to this? Start here"
+
+Added in merge F (H10). A closed expander right under the answer sentence, built like "The efficient frontier's points as a table". It says which inputs each method takes from the history; it never ranks the methods and never reads as a backtest. In the list each method's name is bold and follows its color dot, as in the legend and the table.
+
+| Text | Where it appears |
+|---|---|
+| New to this? Start here | Label of the expander |
+| Putting all your money in one stock means its bad days are your bad days. Spreading it across several softens the swings, because they rarely all fall at once. That is called diversification. This page takes a set of stocks and shows five different ways to split the money between them, and how each one would have done over the period you choose. | First paragraph inside it |
+| What each method takes from the history | Heading of the list inside it |
+| nothing. Every asset gets the same share. | After "Equal weight:" in that list |
+| how much each asset moves on its own. | After "Inverse volatility:" |
+| how much each asset moves and how they move together, to give each one the same share of the risk. | After "Risk parity:" |
+| the same information, to find the calmest mix. | After "Minimum variance:" |
+| all of that, plus each asset's average return. | After "Maximum Sharpe:" |
+| The more a method takes from the history, the more its result depends on the future looking like the past. | Closing line of that list |
+| How to read this page. Each of the five methods follows a different criterion. The answer above describes how two of them behaved over this period: the one built for the most return per unit of risk, and the one built to be the steadiest. The table compares all five side by side. The tabs further down show the detail: the weights, the risk, the data behind them and the methodology. | Last paragraph inside it |
+
+## Inputs and Data tabs
+
+Added in merge F. The Inputs tab no longer draws the correlation heatmap (it is on the Risk tab only); one line under the covariance table opens the Risk tab on it. The Data tab's statistics table gets a column with the company or fund name.
+
+| Text | Where it appears |
+|---|---|
+| The correlation heatmap is on the Risk tab. | Link under the covariance table in the Inputs tab; it opens the Risk tab on the heatmap |
+| Name | Column header after the ticker in the Data tab's statistics table; empty for a ticker the app has no name for (only the ready-made example's ten have one) |
+
 ## Footer
 
 The footer is on every page, in every state. Only its opening changed in this part (the owner's wording of 2 Dec for the first disclosure); the rest is as before.
@@ -115,3 +155,4 @@ The footer is on every page, in every state. Only its opening changed in this pa
 | Text | Where it appears |
 |---|---|
 | For education only. This is not investment advice or a recommendation to buy or sell any security, and it does not consider your particular situation. Any securities named are used only to illustrate the method. | The first sentences of the footer |
+| Made by Luis Cruz, CFA. Source code and tests on GitHub. | The footer's last line (merge F, H22). "Luis Cruz" opens the owner's profile and "GitHub" the public repository, each in a new browser tab |

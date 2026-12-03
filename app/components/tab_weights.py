@@ -11,7 +11,7 @@ from html import escape
 import streamlit as st
 
 from components.page import html
-from components.table import head_row, no_value
+from components.table import head_row, no_value, swipe_hint
 from labels import (
     WEIGHTS_FIRST_COLUMN,
     WEIGHTS_INTRO,
@@ -46,7 +46,7 @@ def table(assets: list[str], run, selected: list[str], cap: float) -> str:
         f'tabindex="0"><table class="po-table po-table--weights" style="--cap: {cap:.4f}">'
         f'<caption class="po-sr">{escape(WEIGHTS_REGION)}</caption>'
         f"<thead><tr>{head_row(WEIGHTS_FIRST_COLUMN, methods)}</tr></thead>"
-        f"<tbody>{''.join(body)}</tbody></table></div>"
+        f"<tbody>{''.join(body)}</tbody></table></div>" + swipe_hint()
     )
 
 

@@ -7,7 +7,14 @@ headers, the brand's highlight or a sticky first column in this look.
 from html import escape
 
 from components.page import html, info_control, learn_more
-from labels import HIGHLIGHT_NOTE, HIGHLIGHT_SECTION, METRICS, TABLE_ROWS
+from labels import (
+    HIGHLIGHT_NOTE,
+    HIGHLIGHT_SECTION,
+    METRICS,
+    MORE_BELOW,
+    SWIPE_HINT,
+    TABLE_ROWS,
+)
 from optimizer.methods import METHODS
 
 NO_VALUE = "–"  # a method with no result
@@ -62,6 +69,14 @@ def head_row(first: str, methods) -> str:
     )
 
 
+def swipe_hint() -> str:
+    """The line under a table with a column for each method, for narrow widths (below 1024 px). The
+    stylesheet shows it only while the table's frame can scroll sideways (a scroll timeline on
+    the frame); where the browser has none the hint stays hidden, since no count of methods
+    tells reliably whether a table overflows."""
+    return f'<p class="po-swipe">{SWIPE_HINT}</p>'
+
+
 def no_value() -> str:
     """The cell of a method with no result."""
     return f'<td class="po-table__none" aria-label="No result">{NO_VALUE}</td>'
@@ -90,7 +105,7 @@ def table(selected: list[str], values: dict[str, dict[str, float]], links: dict[
         '<div class="po-table-wrap" role="region" aria-label="Comparison of the methods" '
         'tabindex="0"><table class="po-table">'
         '<caption class="po-sr">How the selected methods compare</caption>'
-        f"<thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table></div>"
+        f"<thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table></div>" + swipe_hint()
     )
 
 
@@ -108,16 +123,18 @@ def render(run, tail, selected: list[str], links: dict[str, str]) -> None:
     links the "Learn more" address of each Methodology section (address.methodology_links)."""
     values = row_values(run, tail)
     by_key = {r.key: r for r in run.results}
+    one_asset = bool(run.results) and len(run.results[0].weights) == 1  # nothing to depend on
     notes = []
     for method in METHODS:
         if method.key not in selected:
             continue
         if method.key in run.failures:
             notes.append(method_note(method, run.failures[method.key], failed=True))
-        elif by_key[method.key].note:
+        elif by_key[method.key].note and not (method.key == "max_sharpe" and one_asset):
             notes.append(method_note(method, by_key[method.key].note, failed=False))
     html(
         table(selected, values, links)
         + f'<p class="po-table-note">{HIGHLIGHT_NOTE}{learn_more(links.get(HIGHLIGHT_SECTION))}</p>'
         + (f'<div class="po-method-notes">{"".join(notes)}</div>' if notes else "")
+        + f'<p class="po-more-below">{MORE_BELOW}</p>'
     )

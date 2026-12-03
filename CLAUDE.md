@@ -4,7 +4,7 @@
 
 Read this first. Everything below it is detail.
 
-**Status: v1 is complete (2 Dec 2026): merge E is on `main` and passed the final deployed check.** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and seven tabs: Comparison, Weights, Risk, Inputs, Data, Returns and Methodology. The selection lives in the page address, so it can be shared by link. Every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: the owner's GitHub rename, then `METHODOLOGY_GITHUB_URL` and a deployed check, then the handover to the site project. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
+**Status (3 Dec 2026): v1 is live on `main`; merge F, the corrections from the user and design review (`docs/PLAN.md` Part 9), was merged to `main` on 3 Dec after its full review and two clean full runs; the owner reboots the app, then the deployed check.** v1 was completed on 2 Dec: merge E is on `main` and passed the final deployed check. The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and seven tabs: Comparison, Weights, Risk, Inputs, Data, Returns and Methodology. The selection lives in the page address, so it can be shared by link. Every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: the deployed check of merge F, then his GitHub rename (one line, `GITHUB_USER` in `app/labels.py`) and a deployed check, then the handover to the site project. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
 
 ## What this is
 
@@ -111,11 +111,11 @@ uv run pytest                                            # tests
 uv run ruff check                                        # lint
 uv run ruff format                                       # format (CI uses --check)
 uv export --no-dev --no-emit-project --no-hashes -o requirements.txt   # after changing dependencies
-uv run python scripts/refresh_snapshot.py                # refresh the saved prices of the example (writes only that file)
+uv run python scripts/refresh_snapshot.py                # refresh the saved prices and names of the example (writes only those two files)
 uv run python scripts/refresh_risk_free.py               # refresh the saved T-bill rate (writes only that file)
 # Both refresh scripts are run by hand on the first Monday of each month (v1); the example and the rate slider use the saved files.
 # After a refresh: run the tests, update the pinned example figures in tests/test_example_figures.py (the only tests that
-# depend on the saved data), run the tests again, then commit the two data files and that test file together.
+# depend on the saved data), run the tests again, then commit the three data files and that test file together.
 ```
 
 ## Public repo hygiene

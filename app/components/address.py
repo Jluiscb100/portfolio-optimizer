@@ -34,12 +34,12 @@ the same check as for typed ones); the rest are counted for a notice and never l
 shown. The tickers kept go on to the data layer's checks, and here a link differs from typed
 input: a word with a ticker's shape is still someone else's word, so the assets of a link that
 the data layer drops are taken out of the selection before anything is drawn and only counted
-(Home.py, `screen_link_assets`), where a typed one is named with the reason. A typed asset
-that was dropped stays in the asset box but is not written into the address or a link. An
-asset Yahoo did not answer for is not dropped: when Yahoo gave no answer for the selection as
-a whole, every asset, and in a partial answer each one Yahoo knows but sent no prices for
-(`PriceData.unanswered`). The address keeps them; a link's are held back from the page, still
-unnamed, and a typed one is named in the data notes as before.
+(Home.py, `screen_assets`), where the visitor's own is named with the reason once, on the run
+that takes it out of the asset box (H07); so neither is ever written into the address or a
+link. An asset Yahoo did not answer for is not dropped: when Yahoo gave no answer for the
+selection as a whole, every asset, and in a partial answer each one Yahoo knows but sent no
+prices for (`PriceData.unanswered`). The address keeps them; a link's are held back from the
+page, still unnamed, and the visitor's own stays in the box and is named in the data notes.
 """
 
 from collections.abc import Callable, Mapping
@@ -178,15 +178,31 @@ def keyed(key: str, default: Callable[[], object]):
 
 
 def get_assets():
-    """The assets in use: an asset the data layer dropped in this run stays in the asset box,
-    with its note, but is not written into the address or a link (sidebar.assets_used), so a
-    reload, Back and the app's own links carry only what is used."""
-    tickers = sidebar.assets_used()
-    return None if tickers == DEFAULT_PRESET else tickers
+    """The assets in the box. An asset the data layer dropped for good was taken out of the box
+    before it was drawn (Home.py, `screen_assets`), so a reload, Back and the app's own links
+    carry only what is used."""
+    tickers = st.session_state["assets"]
+    return None if tickers == DEFAULT_PRESET else list(tickers)
 
 
 def put_assets(tickers) -> None:
     sidebar.hold_assets(list(DEFAULT_PRESET) if tickers is None else tickers)
+
+
+def get_period():
+    """The period in the address's one parameter: the quick period, or exact dates (a checkbox
+    on screen); None for the default."""
+    if st.session_state[sidebar.EXACT_KEY]:
+        return sidebar.EXACT_DATES
+    period = st.session_state["period"]
+    return None if period == sidebar.DEFAULT_PERIOD else period
+
+
+def put_period(value) -> None:
+    exact = value == sidebar.EXACT_DATES
+    st.session_state[sidebar.EXACT_KEY] = exact
+    if not exact:
+        st.session_state["period"] = sidebar.DEFAULT_PERIOD if value is None else value
 
 
 def dated(key: str):
@@ -195,8 +211,7 @@ def dated(key: str):
     whenever it is opened."""
 
     def get():
-        exact = st.session_state["period"] == sidebar.EXACT_DATES
-        return st.session_state[key] if exact else None
+        return st.session_state[key] if st.session_state[sidebar.EXACT_KEY] else None
 
     def put(day) -> None:
         if day is None:
@@ -277,12 +292,7 @@ DATES = ("from", "to")  # read only on exact dates
 
 PARAMS = [
     Param("assets", lambda raw: sidebar.clean_tickers([raw]), " ".join, get_assets, put_assets),
-    Param(
-        "period",
-        parse_period,
-        PERIOD_CODES.get,
-        *keyed("period", lambda: sidebar.DEFAULT_PERIOD),
-    ),
+    Param("period", parse_period, PERIOD_CODES.get, get_period, put_period),
     Param("from", parse_date, date.isoformat, *dated("start")),
     Param("to", parse_date, date.isoformat, *dated("end")),
     Param(
@@ -298,6 +308,7 @@ PARAMS = [
     ),
     Param("cloud", parse_on, lambda on: "1", *layer("cloud")),
     Param("line", parse_on, lambda on: "1", *layer("line")),
+    Param("single", parse_on, lambda on: "1", *layer("single")),
     Param("target", parse_target, show_target, get_target, put_target),
     Param("scale", parse_scale, lambda on: LOG, get_scale, put_scale),
     Param("tab", tabs.named, str.lower, get_tab, tabs.open_on),
@@ -386,6 +397,15 @@ def methodology_links(selection_now: dict[str, object] | None = None) -> dict[st
         key: f"?{opened}#{labels.methodology_anchor(heading)}"
         for key, heading in labels.METHODOLOGY_SECTIONS.items()
     }
+
+
+def tab_link(tab: str, anchor: str) -> str:
+    """The address of a place on one of the tabs, for a link inside the app (the Inputs tab's
+    line about the heatmap): the selection on screen with that tab open and the element with
+    this id as the fragment. It is followed in the same browser tab like the Methodology
+    links, and the landing script (assets/anchor.js) brings the element into view. Asked after
+    the sidebar's controls are drawn."""
+    return f"?{urlencode(query(on_screen() | {'tab': tab}))}#{anchor}"
 
 
 def write() -> None:

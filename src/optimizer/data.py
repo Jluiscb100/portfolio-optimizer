@@ -38,12 +38,20 @@ WARNING = "warning"  # changes what the user asked for, or how far to trust it
 # these strings.
 REMOVED = "{ticker} removed: {reason}"
 REASON_NO_PRICES = "no prices returned."
-REASON_NO_HISTORY = "no full history: first price on {first}, window starts {start}."
-REASON_MISSING = "no price on {missing:.1%} of the trading days (limit {limit:.0%})."
+# The two drops that depend on the period chosen (clean rules 1 and 2): their chip may stay in
+# the box, so these notes do not say "removed".
+TEXT_LEFT_OUT_NO_HISTORY = (
+    "{ticker} is left out of this period: "
+    "no full history (first price on {first}, the period starts on {start})."
+)
+TEXT_LEFT_OUT_MISSING = (
+    "{ticker} is left out of this period: "
+    "no price on {missing:.1%} of the trading days (limit {limit:.0%})."
+)
 REASON_NOT_SAVED = "the saved data only covers the example portfolio."
 # A ticker Yahoo knows (its lookup answered) but whose price download had nothing in it
 TEXT_NO_ANSWER = "{ticker}: Yahoo Finance sent no prices this time. Try again later."
-REJECT_REASON = "only US-dollar assets in this version; other currencies are coming."
+REJECT_REASON = "this version only accepts assets quoted in US dollars."
 REJECT_TYPE_REASON = (
     "only stocks, ETFs and crypto quoted in US dollars in this version; indices, futures, "
     "currency pairs and mutual funds are not supported."
@@ -83,6 +91,7 @@ TEXT_SAVED_STARTS = "The saved data starts on {first}, after the requested start
 TEXT_SAVED_ENDS = "The saved data ends on {last}, before the requested start."
 RISK_FREE_PATH = Path(__file__).resolve().parents[2] / "data" / "snapshots" / "risk_free.csv"
 SNAPSHOT_PATH = Path(__file__).resolve().parents[2] / "data" / "snapshots" / "preset_prices.csv"
+NAMES_FILE = "preset_names.csv"  # ticker,name of the example; sits next to the saved prices
 
 
 def format_day(d: date) -> str:
@@ -94,6 +103,9 @@ def format_day(d: date) -> str:
 class Note:
     kind: str  # INFO or WARNING; the app decides how to show a note by kind only
     text: str  # the sentence shown on screen
+    # The one ticker this note says was removed or dropped; None for every other note. Every
+    # ticker in `PriceData.dropped` has exactly one note carrying it.
+    ticker: str | None = None
 
 
 @dataclass
@@ -116,6 +128,15 @@ class PriceData:
     # A ticker whose lookup also failed cannot be told from a typo and is not listed. Request
     # order. Only from `get_prices` (the saved-data path makes no lookup).
     unanswered: list[str] = field(default_factory=list)
+    # Company or fund name of each kept ticker the saved names file holds (the example's tickers),
+    # in column order. Yahoo's per-ticker lookup used here carries no name, so a ticker the file
+    # does not hold has no entry: the name or nothing, never a guess. {} for the empty result.
+    names: dict[str, str] = field(default_factory=dict)
+    # The tickers in `dropped` that `clean` rule 1 (no full history for the window) or rule 2 (too
+    # much missing data) removed: they depend on the period chosen, so another period may keep
+    # them. Every other drop (unknown, no prices, other currency, unsupported type, not in the
+    # saved data) is period-independent. A subset of `dropped`, in its order.
+    period_dependent: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -130,13 +151,13 @@ def _dates(n: int) -> str:
 
 
 def _removed(ticker: str, reason: str) -> Note:
-    return Note(WARNING, REMOVED.format(ticker=ticker, reason=reason))
+    return Note(WARNING, REMOVED.format(ticker=ticker, reason=reason), ticker)
 
 
 def _no_prices(ticker: str, looked_up: tuple[str, ...]) -> Note:
     """Yahoo's download had nothing for the ticker; if its lookup answered, Yahoo knows it."""
     if ticker in looked_up:
-        return Note(WARNING, TEXT_NO_ANSWER.format(ticker=ticker))
+        return Note(WARNING, TEXT_NO_ANSWER.format(ticker=ticker), ticker)
     return _removed(ticker, REASON_NO_PRICES)
 
 
@@ -153,6 +174,7 @@ def clean(
     crypto: tuple[str, ...] = (),
     unknown: tuple[str, ...] = (),
     looked_up: tuple[str, ...] = (),
+    period_dependent: list[str] | None = None,
 ) -> tuple[pd.DataFrame, list[str], list[Note]]:
     """Apply the data quality rules. Returns (prices, dropped, notes).
 
@@ -161,19 +183,23 @@ def clean(
     not set the calendar unless every ticker is crypto. `unknown` lists tickers whose type could
     not be looked up: they vote like stocks, but do not by themselves justify saying that crypto
     was read on the stock calendar. `looked_up` lists tickers Yahoo's lookup answered for, on
-    Yahoo data only: one of them with no prices gets "try again later" instead.
+    Yahoo data only: one of them with no prices gets "try again later" instead. If a list is
+    given as `period_dependent`, the tickers dropped by rule 1 (no full history) or rule 2 (too
+    much missing data) are appended to it, in the order of the returned `dropped`.
     """
     raw = raw.reindex(columns=tickers).sort_index()
     dropped, notes, eligible = [], [], []
+    period = period_dependent if period_dependent is not None else []
     for t in tickers:  # rule 1, and tickers with no prices at all
         first = raw[t].first_valid_index()
         if first is None:
             note = _removed(t, REASON_NOT_SAVED) if t in unsaved else _no_prices(t, looked_up)
         elif first.date() > start + timedelta(days=START_TOLERANCE_DAYS):
-            reason = REASON_NO_HISTORY.format(
-                first=format_day(first.date()), start=format_day(start)
+            text = TEXT_LEFT_OUT_NO_HISTORY.format(
+                ticker=t, first=format_day(first.date()), start=format_day(start)
             )
-            note = _removed(t, reason)
+            note = Note(WARNING, text, t)
+            period.append(t)
         else:
             eligible.append(t)
             continue
@@ -193,8 +219,11 @@ def clean(
         missing = _missing(raw[t], reference.get(t, calendar))
         if missing > MAX_MISSING_FRACTION:
             dropped.append(t)
-            reason = REASON_MISSING.format(missing=missing, limit=MAX_MISSING_FRACTION)
-            notes.append(_removed(t, reason))
+            period.append(t)
+            text = TEXT_LEFT_OUT_MISSING.format(
+                ticker=t, missing=missing, limit=MAX_MISSING_FRACTION
+            )
+            notes.append(Note(WARNING, text, t))
     kept = raw[[t for t in eligible if t not in dropped]]
     outside = kept[[t for t in kept.columns if t in voters]].drop(index=calendar)
     outside = outside.loc[outside.notna().any(axis=1)]
@@ -232,11 +261,16 @@ def _package(
     types = types or {}
     crypto = tuple(t for t, q in types.items() if q == "cryptocurrency")
     unknown = tuple(t for t in tickers if not types.get(t))
-    prices, dropped, clean_notes = clean(raw, tickers, start, unsaved, crypto, unknown, looked_up)
+    period_dependent: list[str] = []
+    prices, dropped, clean_notes = clean(
+        raw, tickers, start, unsaved, crypto, unknown, looked_up, period_dependent
+    )
     notes = notes + clean_notes
     if prices.empty:
         notes.append(Note(WARNING, TEXT_NO_USABLE))
-        return PriceData(pd.DataFrame(), source, start, end, dropped, notes)
+        return PriceData(
+            pd.DataFrame(), source, start, end, dropped, notes, period_dependent=period_dependent
+        )
     prices.index = pd.DatetimeIndex(prices.index).tz_localize(None).normalize().as_unit("ns")
     prices.index.name = "Date"
     prices.columns.name = None
@@ -246,7 +280,14 @@ def _package(
     unlooked = "equity" if source == "snapshot" else "unknown"  # saved tickers are stocks
     asset_types = {t: types.get(t) or unlooked for t in prices.columns}
     return PriceData(
-        prices, source, prices.index[0].date(), prices.index[-1].date(), dropped, notes, asset_types
+        prices,
+        source,
+        prices.index[0].date(),
+        prices.index[-1].date(),
+        dropped,
+        notes,
+        asset_types,
+        period_dependent=period_dependent,
     )
 
 
@@ -280,6 +321,23 @@ def quote_info(tickers: list[str]) -> dict[str, tuple[str | None, str | None]]:
 
     with ThreadPoolExecutor(max_workers=10) as pool:
         return dict(zip(tickers, pool.map(one, tickers), strict=True))
+
+
+def download_names(tickers: list[str]) -> dict[str, str]:
+    """Long name of each ticker from Yahoo's full lookup (one request each); used only by the
+    snapshot refresh script, never while the app runs."""
+    import yfinance as yf
+
+    return {t: (yf.Ticker(t).info.get("longName") or "").strip() for t in tickers}
+
+
+def _saved_names(columns, prices_path: Path) -> dict[str, str]:
+    """Names of `columns` that the names file next to `prices_path` holds, in column order."""
+    path = prices_path.with_name(NAMES_FILE)
+    if not path.exists():
+        return {}
+    saved = pd.read_csv(path, index_col=0)["name"].dropna()
+    return {t: saved[t] for t in columns if t in saved.index and saved[t].strip()}
 
 
 def _normalise(tickers: list[str]) -> list[str]:
@@ -321,6 +379,7 @@ def saved_prices(tickers: list[str], years: int, path: Path = SNAPSHOT_PATH) -> 
     window = raw.loc[pd.Timestamp(start) : pd.Timestamp(end)]
     result = _package(window, tickers, start, end, "snapshot", [])  # no lookup: all "equity"
     result.notes += _move_notes(result.prices)
+    result.names = _saved_names(result.prices.columns, path)
     return result
 
 
@@ -383,6 +442,7 @@ def get_prices(
     result = _prices_for(tickers, start, end, snapshot_path, types, looked_up)
     removed = set(rejected + result.dropped)
     result.dropped = [t for t in requested if t in removed]
+    result.period_dependent = [t for t in result.dropped if t in result.period_dependent]
     no_answer = set(result.unanswered)  # _prices_for lists every ticker with no Yahoo prices
     result.unanswered = [
         t for t in result.dropped if t in no_answer and any(clean_info[t])
@@ -398,6 +458,7 @@ def get_prices(
             elif not quote_type:
                 result.notes.append(Note(WARNING, TEXT_UNCONFIRMED_TYPE.format(ticker=t)))
     result.notes += _move_notes(result.prices)
+    result.names = _saved_names(result.prices.columns, snapshot_path)
     return result
 
 

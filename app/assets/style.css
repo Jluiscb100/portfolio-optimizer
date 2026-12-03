@@ -28,10 +28,9 @@
 
 /* Narrow columns go by their own width, not the screen's: each block that holds body
    paragraphs is a size container in the font size of its text, and when it is narrower than
-   23em (about 45 characters of that text per line) its paragraphs align left. So the answer
-   card beside an open sidebar, a notice, the method notes and the footer each switch on their
-   own line length, at any screen width. */
-.po-answer,
+   23em (about 45 characters of that text per line) its paragraphs align left. So a notice,
+   the method notes and the footer each switch on their own line length, at any screen width.
+   (The answer sentence is left-aligned always, see .po-answer__text.) */
 .po-notice,
 .po-method-notes,
 .po-footer {
@@ -39,7 +38,6 @@
 }
 
 @container (max-width: 23em) {
-  .stMainBlockContainer .po-answer p.po-answer__text,
   .stMainBlockContainer .po-notice p,
   .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-method-note,
   .stMainBlockContainer .po-footer p {
@@ -60,13 +58,16 @@
   border-right: 1px solid #E4E1EC;
 }
 
-/* Assets box: show every chip row; Streamlit caps it at four and a half rows. */
+/* Assets box: the chips wrap onto as many rows as they need, up to five;
+   past that the box scrolls inside itself, so thirty assets leave the controls below
+   (Period, the rate) within reach (merge F, H28). */
 [data-testid="stSidebar"] [data-testid="stMultiSelect"] div:has(> [data-testid="stMultiSelectTagsContainer"]) {
   max-height: none;
 }
 
 [data-testid="stSidebar"] [data-testid="stMultiSelectTagsContainer"] {
-  overflow-y: visible;
+  max-height: 12.5rem;
+  overflow-y: auto;
   padding-bottom: 0.25rem;
 }
 
@@ -201,9 +202,8 @@
   display: none;
 }
 
-/* The one-sentence answer: the most important line on the page, in the text face; justified
-   like body text where its line is long enough. The card carries the sentence's font size, so
-   its container query measures in it. */
+/* The answer (two to four sentences): the most important line on the page, in the text face, left-aligned
+   at every width (merge F, H31): justified, its two figures left gaps between words. */
 .po-answer {
   background: #FFFFFF;
   border: 1px solid #E4E1EC;
@@ -232,6 +232,9 @@
   color: #1A1A24;
   max-width: 62ch;
   margin: 0.35rem 0 0;
+  text-align: left;
+  hyphens: manual;
+  -webkit-hyphens: manual;
 }
 
 .po-dot {
@@ -309,14 +312,20 @@
    beside an open sidebar. Numbers and metric names never wrap, so the table has a smallest
    width (each column as wide as its longest word or figure); only when the frame is narrower
    than that, as on a phone, does the wrapper scroll sideways while the metric column stays
-   put. The page itself never scrolls sideways. */
+   put. The page itself never scrolls sideways.
+   The right margin (merge F, H02) keeps the last column clear of the badge and avatar that
+   Streamlit Community Cloud floats in the bottom-right corner: measured on the public app,
+   the avatar is 32px wide with its left edge 117px from the screen's right edge and the badge
+   is 66px wide, so at 1280px (80px of page padding) 40px clears both. On a phone (16px of
+   padding) 48px clears the badge; clearing the avatar too would take about 100px of a 358px
+   frame, which is not small, so there it stays partly under the avatar. */
 .po-table-wrap {
   max-width: 100%;
   overflow-x: auto;
   background: #FFFFFF;
   border: 1px solid #E4E1EC;
   border-radius: 16px;
-  margin: 0.25rem 0 0.75rem;
+  margin: 0.25rem 2.5rem 0.75rem 0;
 }
 
 .po-table {
@@ -636,6 +645,99 @@
   text-align: left;
 }
 
+/* "New to this? Start here" (merge F, H10): an ordinary expander under the answer. Its text is
+   one column of a comfortable line length, like the Methodology tab's; paragraphs follow the
+   page's rules (justified on desktop, left on a phone and in a narrow column). The list of what
+   each method takes is a column of lines, each led by the method's color dot. */
+.st-key-po-start {
+  max-width: 50rem;
+  container-type: inline-size;
+}
+
+@container (max-width: 23em) {
+  .st-key-po-start [data-testid="stMarkdownContainer"] p {
+    text-align: left;
+    hyphens: manual;
+    -webkit-hyphens: manual;
+  }
+}
+
+.po-start__heading {
+  font-family: "Space Grotesk", Inter, sans-serif;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #1A1A24;
+  margin: 0.5rem 0 0.4rem;
+}
+
+.po-start__list {
+  list-style: none;
+  margin: 0 0 0.9rem;
+  padding: 0;
+}
+
+.po-start__list li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.3rem 0;
+  text-align: left;
+  line-height: 1.5;
+}
+
+.po-start__list .po-dot {
+  position: relative;
+  top: -0.05rem;
+}
+
+/* The Inputs tab's line that points to the Risk tab's heatmap (merge F, H15): a link in the
+   page's link blue, in the same quiet size as the notes around it. */
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-tab-pointer {
+  font-size: 0.95rem;
+  margin: 0.9rem 0 0.25rem;
+}
+
+.po-tab-pointer a {
+  color: #1F6FD4;
+}
+
+/* The pointer to the tabs, under the table and its notes (merge F, H13): a quiet caption in
+   the secondary color, left-aligned, that wraps like any line at every width. */
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-more-below {
+  color: #6B6878;
+  font-size: 0.85rem;
+  margin: 0.25rem 0 0;
+  text-align: left;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+}
+
+/* The swipe hint under a table with a column for each method (merge F, H08). Below 1024px only,
+   and only while the frame can scroll sideways: the frame's scroll timeline (the one that
+   draws the shadow on the metric column) is shared with the hint, and an animation on an
+   inactive timeline has no effect, so the hint stays collapsed until the table overflows. The
+   timeline is declared on the block that holds both. Elsewhere (no scroll timelines) the hint
+   stays hidden: no count of methods tells reliably whether a table overflows. */
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-swipe {
+  display: none;
+  text-align: left;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+  color: #6B6878;
+  font-size: 0.85rem;
+  margin: -0.35rem 0 0.6rem;
+}
+
+/* Collapsed, not display: none: an element with no box runs no animation. */
+@keyframes po-swipe-show {
+  from,
+  to {
+    max-height: 3rem;
+    opacity: 1;
+    margin: -0.35rem 0 0.6rem;
+  }
+}
+
 /* Tabs under the table: names in the heading face, a quiet rule, violet for the open one. */
 .st-key-po-tabs {
   margin-top: 0.75rem;
@@ -812,6 +914,7 @@
 .po-legend__ring,
 .po-legend__cloud,
 .po-legend__cml,
+.po-legend__asset,
 .po-legend__cash,
 .po-legend__invested {
   flex: none;
@@ -831,6 +934,16 @@
   height: 0.6rem;
   border-radius: 50%;
   background: #E4E1EC;
+}
+
+/* A single asset: a pale dot in a grey ring, as on the chart (equal weight is a filled grey
+   dot). */
+.po-legend__asset {
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  background: #E4E1EC;
+  border: 1.5px solid #6B6878;
 }
 
 .po-legend__cml {
@@ -1011,6 +1124,29 @@
 .po-empty h3 {
   font-family: "Space Grotesk", Inter, sans-serif;
   margin: 0 0 0.4rem;
+}
+
+/* The empty state with its button (H25): the keyed container is the card, so the button sits
+   inside the message; the message inside it drops its own frame. */
+.st-key-po-empty-assets {
+  background: #FFFFFF;
+  border: 1px dashed #E4E1EC;
+  border-radius: 16px;
+  padding: 2rem;
+  margin: 0.5rem 0 1rem;
+  align-items: center;
+  gap: 1rem;
+}
+
+.st-key-po-empty-assets .po-empty {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.st-key-po-empty-assets [data-testid="stButton"] {
+  margin-top: 0.5rem;
 }
 
 /* A short message, not a reading paragraph: centered at every width, phones included (the
@@ -1206,10 +1342,6 @@
     display: none;
   }
 
-  .st-key-po-chart-inputs-correlation g.heatmap-label {
-    display: none;
-  }
-
   .st-key-po-phone-notes .po-notice {
     margin: 0.25rem 0 0.5rem;
   }
@@ -1236,7 +1368,8 @@
     font-size: 1.1rem;
   }
 
-  .po-empty {
+  .po-empty,
+  .st-key-po-empty-assets {
     padding: 1.25rem 1rem;
   }
 
@@ -1290,6 +1423,12 @@
   line-height: 1.3;
 }
 
+/* A heading row that a link lands on (the Risk tab's heatmap, labels.HEATMAP_ANCHOR) stops
+   below Streamlit's fixed header, so it is not hidden behind it. */
+.po-block-head[id] {
+  scroll-margin-top: 5rem;
+}
+
 .po-block-head .po-info {
   position: static;
   margin-right: 0;
@@ -1303,7 +1442,6 @@
 
 .st-key-po-chart-risk,
 .st-key-po-chart-correlation,
-.st-key-po-chart-inputs-correlation,
 .st-key-po-chart-growth {
   background: #FFFFFF;
   border: 1px solid #E4E1EC;
@@ -1316,7 +1454,6 @@
 
 .st-key-po-chart-risk .po-block-head,
 .st-key-po-chart-correlation .po-block-head,
-.st-key-po-chart-inputs-correlation .po-block-head,
 .st-key-po-chart-growth .po-block-head {
   margin-top: 0.7rem;
 }
@@ -1341,7 +1478,6 @@
    drawn as a legend-like group. */
 .st-key-po-chart-risk .hoverlayer .hovertext path,
 .st-key-po-chart-correlation .hoverlayer .hovertext path,
-.st-key-po-chart-inputs-correlation .hoverlayer .hovertext path,
 .st-key-po-chart-growth .hoverlayer .hovertext path {
   stroke: #FFFFFF !important;
   stroke-width: 10px !important;
@@ -1429,6 +1565,32 @@
   font-weight: 600;
 }
 
+/* The Name column (merge F, H11): text, so left-aligned like its cells, and narrow enough to
+   wrap a long name onto a second line, so the figures keep their room. */
+.po-table--data thead th:nth-child(2) {
+  text-align: left;
+  min-width: 9rem;
+  padding-left: 0.7rem; /* where the names below it start, not the room a dot would need */
+}
+
+.po-table--data td.po-table__text {
+  max-width: 11rem;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+/* On a phone the names are narrower still, so the first figures show beside them. */
+@media (max-width: 640px) {
+  .po-table--data thead th:nth-child(2) {
+    min-width: 6.5rem;
+  }
+
+  .po-table--data td.po-table__text {
+    max-width: 7rem;
+    font-size: 0.85rem;
+  }
+}
+
 /* The two download buttons under the grids of prices and returns, side by side, wrapping on
    a phone. */
 .st-key-po-downloads {
@@ -1462,9 +1624,9 @@
 }
 
 /* Returns tab, merge D. The recovery time's unit sits on a small line under its row's name,
-   so the cells hold short counts. On a desktop the method names stay on one line, as in the
-   comparison table, and a long row name wraps instead, its later lines (and the unit) hanging
-   under the name, past the info control (1.05rem and its 0.45rem gap). On a phone the row
+   so the cells hold short counts. The method names may wrap onto two lines, as in the
+   comparison table (merge F, H05), so all five columns fit at 1280px; a long row name wraps
+   too, its later lines (and the unit) hanging under the name, past the info control (1.05rem and its 0.45rem gap). On a phone the row
    names wrap to the left edge, so the sticky column leaves room for the figures beside it. */
 .po-table--returns tbody th {
   white-space: normal;
@@ -1481,10 +1643,6 @@
 }
 
 @media (min-width: 641px) {
-  .po-table--returns thead th {
-    white-space: nowrap;
-  }
-
   .po-table--returns tbody th {
     padding-left: 2.2rem; /* 0.7rem, the cells' own, plus the hanging 1.5rem */
     text-indent: -1.5rem;
@@ -1512,4 +1670,202 @@
   .po-table--returns tbody th {
     min-width: 7.5rem;
   }
+}
+
+/* The panel, merge F (one block). */
+
+/* H04: the two quiet buttons in the panel ("Use the latest prices", "Back to the example")
+   get the border of the "More options" box, so they read as buttons at every width. */
+[data-testid="stSidebar"] [data-testid="stBaseButton-tertiary"] {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid #E4E1EC;
+  border-radius: 0.5rem;
+  background: #FFFFFF;
+  color: #1A1A24;
+}
+
+/* The wrappers around the button shrink to its text: they take the panel's width. */
+[data-testid="stSidebar"] [data-testid="stElementContainer"]:has([data-testid="stBaseButton-tertiary"]),
+[data-testid="stSidebar"] [data-testid="stElementContainer"]:has([data-testid="stBaseButton-tertiary"]) :is([data-testid="stButton"], [data-testid="stButton"] > div, [data-testid="stTooltipIcon"], [data-testid="stTooltipHoverTarget"]) {
+  width: 100% !important;
+}
+
+/* H06: the three periods on one row, in the panel's width. */
+[data-testid="stSidebar"] [data-testid="stButtonGroup"] button {
+  padding-left: 0.6rem;
+  padding-right: 0.6rem;
+}
+
+[data-testid="stSidebar"] [data-testid="stBaseButton-tertiary"]:hover {
+  border-color: #820AD1;
+  color: #820AD1;
+}
+
+/* O1: the title sits level with the panel's collapse button instead of below the band that
+   holds it. */
+[data-testid="stSidebarUserContent"] {
+  margin-top: -5.05rem;
+}
+
+@media (max-width: 640px) {
+  /* H32: the method checkboxes in two fixed columns, every row even except the last. */
+  .st-key-po-selector {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.5rem !important;
+  }
+
+  /* A method, its checkbox and its "i" stay on one line in a column; a long name wraps
+     inside its own label instead of pushing the "i" under it. */
+  .st-key-po-selector [class*="st-key-po-pick-"] {
+    flex-wrap: nowrap !important;
+    min-width: 0;
+    gap: 0.25rem !important;
+  }
+
+  .st-key-po-selector [class*="st-key-po-pick-"] [data-testid="stCheckbox"] {
+    min-width: 0;
+  }
+
+  /* The box's wrapper may shrink (it is fit-content and does not shrink by default), so the
+     label wraps and the "i" stays inside its column (review merge F, F7). */
+  .st-key-po-selector [class*="st-key-po-pick-"] > [data-testid="stElementContainer"]:has([data-testid="stCheckbox"]) {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .st-key-po-selector [data-testid="stCheckbox"] [data-testid="stMarkdownContainer"] p {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  /* H34: a touch area of at least 24px for the small controls: the help "?", the info "i",
+     the chips' remove mark and the checkboxes. The padding is invisible and lies outside
+     the drawing, so nothing moves or changes. */
+  [data-testid="stTooltipHoverTarget"] button,
+  .po-info__button,
+  [data-testid="stMultiSelectTagsContainer"] [data-tag] button,
+  [data-testid="stCheckbox"] label {
+    position: relative;
+  }
+
+  [data-testid="stTooltipHoverTarget"] button::after,
+  .po-info__button::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+  }
+
+  [data-testid="stMultiSelectTagsContainer"] [data-tag] button::after {
+    content: "";
+    position: absolute;
+    inset: -9px -5px;
+  }
+
+  [data-testid="stCheckbox"] label::after {
+    content: "";
+    position: absolute;
+    inset: -2px 0;
+  }
+}
+
+/* Tables at phone width, merge F. Last in the file, so the rules above that other blocks and
+   tests find by their first media query or support query stay where they were.
+   H02: the right margin is wider than on a desktop (see .po-table-wrap). */
+@media (max-width: 640px) {
+  .po-table-wrap {
+    margin-right: 3rem;
+  }
+}
+
+/* H08: the swipe hint (see .po-swipe) collapses to nothing and opens only while its table's
+   frame can scroll. Below 1024px, not only on phones: from 640 to 1023px the control panel
+   opens over a narrower page and the comparison table scrolls too. */
+@media (max-width: 1023px) {
+  @supports (animation-timeline: scroll()) {
+    [data-testid="stMarkdownContainer"]:has(.po-swipe) {
+      timeline-scope: --po-table;
+    }
+
+    .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-swipe {
+      display: block;
+      max-height: 0;
+      opacity: 0;
+      overflow: hidden;
+      margin: 0;
+      animation: po-swipe-show linear both;
+      animation-timeline: --po-table;
+    }
+  }
+  /* Without scroll timelines the hint stays hidden: the table's width depends on its content
+     (tickers, names), so a count of methods cannot say reliably whether it overflows. */
+}
+
+/* The single assets' tickers on the frontier chart (G3): their room is judged for a plot at
+   least LABEL_PLOT_WIDTH wide (charts/frontier.py), which only holds from 1024px, where the
+   panel is docked. Below it they are left out and hover (a tap on a phone) says each one.
+   Plotly draws each in a g.textpoint, the chart's only text points. */
+@media (max-width: 1023px) {
+  .st-key-po-chart-frontier g.textpoint {
+    display: none;
+  }
+}
+
+/* H01: the two buttons that open and close the control panel below 1024 px, where the panel
+   starts closed (assets/anchor.js presses the panel's own controls). "Choose your assets" sits
+   in the header band, white on the gradient; "See the results" ends the panel. Both are gone
+   at 1024 px and up, and the first is gone while the panel is open. */
+.po-panel-open,
+.po-panel-close {
+  display: block;
+  width: 100%;
+  max-width: 22rem;
+  min-height: 44px;
+  padding: 0.65rem 1.1rem;
+  border-radius: 0.75rem;
+  font: 600 1rem/1.2 Inter, sans-serif;
+  cursor: pointer;
+}
+
+.po-panel-open {
+  margin: 1rem 0 0;
+  border: 1px solid #FFFFFF;
+  background: #FFFFFF;
+  color: #820AD1;
+}
+
+.po-panel-close {
+  margin: 1rem 0 0;
+  border: 1px solid #820AD1;
+  background: #820AD1;
+  color: #FFFFFF;
+}
+
+.po-panel-open:hover,
+.po-panel-close:hover {
+  opacity: 0.9;
+}
+
+.po-panel-open:focus-visible {
+  outline: 3px solid #1A1A24;
+  outline-offset: 2px;
+}
+
+.po-panel-close:focus-visible {
+  outline: 3px solid #3A8DF2;
+  outline-offset: 2px;
+}
+
+@media (min-width: 1024px) {
+  .po-panel-open,
+  .po-panel-close {
+    display: none;
+  }
+}
+
+.stApp:has([data-testid="stSidebar"][data-collapsed="false"]) .po-panel-open {
+  display: none;
 }

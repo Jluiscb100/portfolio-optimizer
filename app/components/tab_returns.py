@@ -17,12 +17,11 @@ import streamlit as st
 
 from charts import returns as returns_chart
 from components import page
-from components.table import head_row, method_note, no_value
+from components.table import head_row, method_note, no_value, swipe_hint
 from labels import (
     GROWTH_ALT,
     GROWTH_ALT_LOG,
     GROWTH_HELP,
-    GROWTH_IN_SAMPLE,
     GROWTH_INTRO,
     GROWTH_LOG,
     GROWTH_LOG_HELP,
@@ -141,7 +140,7 @@ def summary_table(methods, growth: dict, unit: str, links: dict[str, str]) -> st
         'tabindex="0"><table class="po-table po-table--risk po-table--returns">'
         f'<caption class="po-sr">{escape(SUMMARY_REGION)}</caption>'
         f"<thead><tr>{head_row('Metric', methods)}</tr></thead>"
-        f"<tbody>{''.join(body)}</tbody></table></div>"
+        f"<tbody>{''.join(body)}</tbody></table></div>" + swipe_hint()
     )
 
 
@@ -174,7 +173,6 @@ def render(view) -> None:
             page.legend([(key, names[key]) for key in growth])
             alt = f"{GROWTH_ALT} {GROWTH_ALT_LOG}" if log else GROWTH_ALT
             page.chart(returns_chart.growth(growth, names, log), "growth", alt)
-            page.chart_note(GROWTH_IN_SAMPLE)
 
     page.html(
         heading(SUMMARY_TITLE, SUMMARY_HELP, "summary", view.links)

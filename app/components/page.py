@@ -7,7 +7,17 @@ from pathlib import Path
 import streamlit as st
 
 from charts.theme import CONFIG, METHOD_COLORS
-from labels import FOOTER_DISCLAIMER, METHODOLOGY_GITHUB_URL
+from labels import (
+    EXAMPLE_BUTTON,
+    FOOTER_AUTHOR,
+    FOOTER_CODE,
+    FOOTER_DISCLAIMER,
+    FOOTER_MADE_BY,
+    GITHUB_URL,
+    METHODOLOGY_GITHUB_URL,
+    PANEL_CLOSE,
+    PANEL_OPEN,
+)
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 STYLE = ASSETS / "style.css"
@@ -84,15 +94,21 @@ def info_control(
     )
 
 
-def block_heading(title: str, definition: str, tip_id: str, href: str | None) -> str:
+def block_heading(
+    title: str, definition: str, tip_id: str, href: str | None, anchor: str | None = None
+) -> str:
     """A tab block's heading with its info control: the one-line definition and "Learn more".
 
     Not an h3: Streamlit gives every markdown heading an id from its text, and these titles
     are also Methodology headings, so a link to that section would find this one first, in its
-    hidden tab. A heading role keeps it a heading for assistive technology, with no id."""
+    hidden tab. A heading role keeps it a heading for assistive technology, with no id of the
+    title's. `anchor`, when given, is the id of the whole row, for a link that lands on this
+    block (labels.HEATMAP_ANCHOR); it must not be the anchor of any Methodology heading."""
     info = info_control(title, definition, tip_id, href)
+    ident = f' id="{escape(anchor)}"' if anchor else ""
     return (
-        f'<div class="po-block-head"><div class="po-block-title" role="heading" aria-level="3">'
+        f'<div class="po-block-head"{ident}>'
+        f'<div class="po-block-title" role="heading" aria-level="3">'
         f"{escape(title)}</div>{info}</div>"
     )
 
@@ -101,8 +117,15 @@ def header() -> None:
     html(
         '<div class="po-header"><h1>Portfolio Optimizer</h1>'
         '<p class="po-lead">Pick a few assets and compare five ways to split money between '
-        "them, side by side, on the same history.</p></div>"
+        "them, side by side, on the same history.</p>"
+        f'<button type="button" class="po-panel-open">{PANEL_OPEN}</button></div>'
     )
+
+
+def panel_close_button() -> None:
+    """The button at the end of the control panel that closes it (assets/anchor.js presses the
+    panel's own close control). The stylesheet shows it only below 1024 px."""
+    html(f'<button type="button" class="po-panel-close">{PANEL_CLOSE}</button>')
 
 
 def day(d: date) -> str:
@@ -173,7 +196,7 @@ def legend(
     """A chart's legend, drawn by the page so it wraps on a phone and matches the table's
     headers: one colored dot per (method key, name), between the entries for what is not a
     method. Those are (mark, name), the mark being the stylesheet's drawing of the entry:
-    `line`, `ring`, `cloud`, `cml`, `cash`, `invested` (.po-legend__(mark))."""
+    `line`, `ring`, `cloud`, `cml`, `asset`, `cash`, `invested` (.po-legend__(mark))."""
 
     def entry(mark: str, name: str) -> str:
         return (
@@ -205,11 +228,16 @@ def empty_state(title: str, text: str) -> None:
     html(f'<div class="po-empty"><h3>{escape(title)}</h3><p>{escape(text)}</p></div>')
 
 
-def no_assets() -> None:
-    empty_state(
-        "Pick at least one asset",
-        "Type a ticker in the panel on the left, or go back to the ready-made example.",
-    )
+def no_assets(back_to_example) -> None:
+    """The empty state, with a button inside the message that brings the example back: in the
+    main area, so one tap does it on a phone with the panel closed (H25). The keyed container
+    is the card (stylesheet, .st-key-po-empty-assets)."""
+    with st.container(key="po-empty-assets"):
+        empty_state(
+            "Pick at least one asset",
+            "Type a ticker in the asset panel, or use the ready-made example.",
+        )
+        st.button(EXAMPLE_BUTTON, key="example_button", type="primary", on_click=back_to_example)
 
 
 def nothing_usable(notes, say_notes=None) -> None:
@@ -233,6 +261,10 @@ def footer(methodology_href: str | None) -> None:
         methodology = f'<a href="{escape(methodology_href)}" target="_self">'
     else:
         methodology = f'<a href="{METHODOLOGY_GITHUB_URL}" target="_blank" rel="noopener">'
+    made_by = escape(FOOTER_MADE_BY)
+    for text, address in [(FOOTER_AUTHOR, OWNER_SITE), (FOOTER_CODE, GITHUB_URL)]:
+        link = f'<a href="{address}" target="_blank" rel="noopener">{text}</a>'
+        made_by = made_by.replace(text, link, 1)
     html(
         '<div class="po-footer">'
         f"<p>{FOOTER_DISCLAIMER} The author "
@@ -243,7 +275,7 @@ def footer(methodology_href: str | None) -> None:
         "assumptions described in the "
         f"{methodology}methodology</a>.</p>"
         "<p>Prices from Yahoo Finance via yfinance (unofficial), which may contain errors or "
-        f'delays. Made by <a href="{OWNER_SITE}" target="_blank" rel="noopener">'
-        "Luis Cruz</a>.</p>"
+        "delays.</p>"
+        f"<p>{made_by}</p>"
         "</div>"
     )

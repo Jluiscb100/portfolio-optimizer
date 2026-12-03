@@ -41,7 +41,9 @@ from labels import (
 class View:
     """What a tab may read: the settings the cached calls are keyed on, the results the table
     shows, the methods ticked in the selector, and the "Learn more" address of each Methodology
-    section (address.methodology_links)."""
+    section (address.methodology_links). heatmap_link is the address of the Risk tab's
+    correlation heatmap, for the line in the Inputs tab that points to it; names, the names the
+    data layer knows, for the Data tab's Name column."""
 
     prices: pd.DataFrame
     rf: float
@@ -51,6 +53,8 @@ class View:
     run: object  # optimizer.metrics.RunResult
     selected: list[str]
     links: dict[str, str]
+    heatmap_link: str
+    names: dict[str, str]  # PriceData.names: the company or fund name of the tickers that have one
 
 
 TABS = [

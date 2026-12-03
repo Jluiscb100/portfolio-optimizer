@@ -1,6 +1,8 @@
 """Regenerate data/snapshots/preset_prices.csv: 10 years of the default preset.
 
-Writes only the price file. Refuses to overwrite it if a preset ticker is missing or has gaps.
+Also writes preset_names.csv (the example's company names, fetched from Yahoo). Writes only those
+two files. Refuses to overwrite the prices if a preset ticker is missing or has gaps, and the names
+if any name comes back empty.
 Run: uv run python scripts/refresh_snapshot.py
 """
 
@@ -9,9 +11,16 @@ from pathlib import Path
 
 import pandas as pd
 
-from optimizer.data import DEFAULT_PRESET, SNAPSHOT_PATH, download_yahoo
+from optimizer.data import (
+    DEFAULT_PRESET,
+    NAMES_FILE,
+    SNAPSHOT_PATH,
+    download_names,
+    download_yahoo,
+)
 
 MARGIN_DAYS = 14
+NAMES_PATH = SNAPSHOT_PATH.with_name(NAMES_FILE)
 
 
 def refresh(path: Path = SNAPSHOT_PATH) -> None:
@@ -31,5 +40,17 @@ def refresh(path: Path = SNAPSHOT_PATH) -> None:
     print(f"{path}: {prices.shape}, {prices.index[0].date()} to {prices.index[-1].date()}")
 
 
+def refresh_names(path: Path = NAMES_PATH) -> None:
+    """Fetch each preset ticker's name from Yahoo; keeps the file if any name is empty."""
+    names = download_names(DEFAULT_PRESET)
+    empty = [t for t, n in names.items() if not n]
+    if empty:
+        raise SystemExit(f"No name returned for {empty}; file kept.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pd.Series(names, name="name").rename_axis("ticker").to_csv(path)
+    print(f"{path}: {len(names)} names")
+
+
 if __name__ == "__main__":
     refresh()
+    refresh_names()

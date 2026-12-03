@@ -1,11 +1,11 @@
 """The Inputs tab: the numbers every method starts from.
 
-All three blocks are the inputs the methods used (`cache.inputs_for`, the one place the app
-builds them): the average return of each asset (`Inputs.mu`, the methods' expected return,
-called "Average return" on screen), the annualized covariance matrix (`Inputs.cov`) and its
-correlation heatmap (`metrics.correlation`, drawn with the Risk tab's chart). The covariance
-and the correlation follow the estimator chosen under More options, and a caption under each
-says which; the average returns are the same with either.
+Both blocks are the inputs the methods used (`cache.inputs_for`, the one place the app builds
+them): the average return of each asset (`Inputs.mu`, the methods' expected return, called
+"Average return" on screen) and the annualized covariance matrix (`Inputs.cov`). The covariance
+follows the estimator chosen under More options, and a caption under it says which; the
+average returns are the same with either. The correlation heatmap is on the Risk tab only: a
+line under the covariance table links to it (merge F, H15).
 """
 
 from html import escape
@@ -13,7 +13,6 @@ from html import escape
 import streamlit as st
 
 import cache
-from charts import risk as risk_chart
 from components import page
 from labels import (
     AVERAGE_COLUMN,
@@ -21,24 +20,19 @@ from labels import (
     AVERAGE_NOTE,
     AVERAGE_REGION,
     AVERAGE_TITLE,
-    CORRELATION_ALT,
-    CORRELATION_HELP,
-    CORRELATION_READ,
-    CORRELATION_SOURCE,
-    CORRELATION_TITLE,
     COVARIANCE_DECIMALS,
     COVARIANCE_HELP,
     COVARIANCE_READ,
     COVARIANCE_REGION,
     COVARIANCE_SOURCE,
     COVARIANCE_TITLE,
+    INPUTS_HEATMAP_LINK,
     INPUTS_INTRO,
     INPUTS_SECTIONS,
     WEIGHTS_FIRST_COLUMN,
     number,
     percent,
 )
-from optimizer.metrics import correlation
 
 
 def heading(title: str, definition: str, block: str, links: dict[str, str]) -> str:
@@ -115,14 +109,7 @@ def render(view) -> None:
         + note(COVARIANCE_READ)
         + note(COVARIANCE_SOURCE[view.covariance])
     )
-    with st.container(key="po-chart-inputs-correlation"):
-        page.html(heading(CORRELATION_TITLE, CORRELATION_HELP, "correlation", view.links))
-        page.chart(
-            risk_chart.correlation(correlation(inputs.cov)),
-            "correlation-inputs",
-            CORRELATION_ALT,
-        )
-        page.html(
-            f'<p class="po-chart-note">{escape(CORRELATION_READ)}</p>'
-            f'<p class="po-chart-note">{escape(CORRELATION_SOURCE[view.covariance])}</p>'
-        )
+    page.html(
+        f'<p class="po-table-note po-tab-pointer"><a href="{escape(view.heatmap_link)}" '
+        f'target="_self">{escape(INPUTS_HEATMAP_LINK)}</a></p>'
+    )
