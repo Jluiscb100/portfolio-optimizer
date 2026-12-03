@@ -208,7 +208,7 @@ The 2 Dec target is dropped (owner's decision of 1 Dec): the goal is the complet
 - [x] Merge A (Part 7c): the Comparison layers (random portfolios, capital market line, "Choose a volatility"), the Methodology tab, the selection in the page address, same-tab links with the landing script, cache limits, the methodology fix
 - [x] Merge B: Risk tab (with VaR and CVaR if time)
 - [x] Merge C: Data tab (with CSV download); also removes the temporary first sentence of `docs/methodology.md`; merged 2 Dec (`7d088fa`), deployed check passed
-- [ ] Merge D: Inputs and Returns tabs
+- [x] Merge D: Inputs and Returns tabs, the one-day move note, the single-asset fixes; merged 2 Dec
 Success: every chart uses the method colors and shows hover details; no empty tab.
 
 ## Part 8 · Polish and release (merge E)
