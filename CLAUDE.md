@@ -4,7 +4,7 @@
 
 Read this first. Everything below it is detail.
 
-**Status: merge C (2 Dec 2026, deployed and checked) and the two-voter data fix are on `main`.** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and five tabs: Comparison, Weights, Risk, Data (per-asset statistics, daily prices and returns, CSV downloads) and Methodology. The selection lives in the page address, so it can be shared by link. Every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: Inputs and Returns with the one-day move note and the single-asset fixes (merge D), then Part 8. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
+**Status: merge C (2 Dec 2026, deployed and checked) and the two-voter data fix are on `main`.** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and five tabs: Comparison, Weights, Risk, Data (per-asset statistics, daily prices and returns, CSV downloads) and Methodology. The selection lives in the page address, so it can be shared by link. Every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Merge D (Inputs and Returns, the one-day move note, the single-asset fixes) is built and reviewed on `wip/merge-d`, waiting for a full test run and the owner's go to merge; then Part 8. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
 
 ## What this is
 
