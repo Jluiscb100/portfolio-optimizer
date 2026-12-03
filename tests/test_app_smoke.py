@@ -742,6 +742,7 @@ DATA_CONTROLS = [
 INPUTS_CONTROLS = ["Average return of each asset", "Covariance matrix (annualized)", "Correlation"]
 RETURNS_CONTROLS = [
     "Growth of 1 USD",
+    "Log scale",  # the chart's checkbox, its info control beside it (merge E)
     "Over the whole period",
     "Ending value of 1 USD",
     "Maximum drawdown",

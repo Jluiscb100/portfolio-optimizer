@@ -4,7 +4,7 @@ A free, educational web app. You pick a set of assets and compare five ways to b
 
 Live app: https://luiscruz-portfolio-optimizer.streamlit.app/
 
-Educational only, not investment advice. See [Limits](#limits).
+Educational tool. Not investment advice. Past performance does not guarantee future results. See [Limits](#limits).
 
 ![The ready-made example on the Comparison tab: the one-sentence answer, the comparison table and the efficient frontier with each method marked](docs/screenshots/readme-desktop-comparison.png)
 
@@ -32,7 +32,7 @@ Educational only, not investment advice. See [Limits](#limits).
 
 ## How the numbers are built
 
-Prices are daily adjusted closes from Yahoo Finance, read through the open-source `yfinance` library, and turned into daily simple returns. From those the app estimates each asset's average return and the covariance between assets (the sample covariance, or Ledoit-Wolf shrinkage under "More options"). Minimum variance, maximum Sharpe and the frontier are solved with SciPy's SLSQP optimizer, long-only, fully invested and under the maximum weight per asset you set. The example opens on a saved copy of its prices, which is also the fallback when Yahoo Finance does not answer, and every figure on screen is computed by code.
+Prices are daily adjusted closes from Yahoo Finance, read through the open-source `yfinance` library, and turned into daily simple returns. From those the app estimates each asset's average return and the covariance between assets (the sample covariance, or Ledoit-Wolf shrinkage under "More options"). Minimum variance, maximum Sharpe and the frontier are solved with SciPy's SLSQP optimizer, long-only, fully invested and under the maximum weight per asset you set. The example opens on a saved copy of its prices, which is also the fallback when Yahoo Finance does not answer. Every result on screen is computed by code.
 
 The full formulas and assumptions are in [docs/methodology.md](docs/methodology.md), also shown in the app's [Methodology tab](https://luiscruz-portfolio-optimizer.streamlit.app/?tab=methodology).
 
@@ -40,7 +40,7 @@ The full formulas and assumptions are in [docs/methodology.md](docs/methodology.
 
 The app describes the past. It is a learning tool, and it is worth being clear about what it does not do.
 
-- **Educational only.** It is not investment advice or a recommendation to buy or sell any security, and it does not consider your situation. Any securities named are there only to illustrate the method.
+- **For educational and informational purposes only.** It is not investment advice or a recommendation to buy or sell any security, and it does not consider your particular situation. Any securities named are used only to illustrate the method.
 - **No responsibility for use.** The author accepts no responsibility for the use of this tool or for decisions made with it.
 - **Past performance does not guarantee future results.**
 - **Hypothetical and in-sample.** The portfolios are built and measured on the same period, so they show what would have worked then. They are not a forecast.
@@ -71,6 +71,14 @@ uv run ruff format --check
 ```
 
 `src/optimizer/` is the calculation package and never imports Streamlit; `app/` is the Streamlit screen.
+
+## About
+
+I'm Luis Cruz, a CFA charterholder. I built this app to be checked: every result comes from code, and the Methodology tab shows the data, the assumptions and what the model leaves out.
+
+I built it with Claude Code agents, working from a written plan. Each part passed an independent review before it was merged, and every review of a part that computes figures recomputed them separately. The plan, the reviews and the tests are in this repo.
+
+[LinkedIn](#placeholder)
 
 ## License
 

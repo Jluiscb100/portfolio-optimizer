@@ -323,14 +323,17 @@ def render(view) -> None:
 
     has_line = len(frontier.points) > 1
     limits = target_risk_range(frontier)
-    if view.prices.shape[1] == 1:
+    one_asset = view.prices.shape[1] == 1
+    if one_asset:
         st.markdown(FRONTIER_ONE_ASSET)
     else:
         st.markdown(FRONTIER_INTRO if has_line else FRONTIER_SINGLE_POINT)
     with st.container(key="po-chart-frontier"):
         on = layer_controls(limits.tangency is not None, view.links)
 
-        cloud = cache.cloud(*key) if on["cloud"] else None
+        # Every mix of one asset is the asset itself, so no random portfolio shows: the
+        # checkbox stays, but the chart, its legend and its note leave the layer out.
+        cloud = cache.cloud(*key) if on["cloud"] and not one_asset else None
         market_line = cache.market_line(*key) if on["line"] else None
         line = market_line if market_line is not None and market_line.reason is None else None
 

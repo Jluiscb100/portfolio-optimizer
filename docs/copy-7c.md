@@ -97,6 +97,7 @@ When Yahoo Finance gives nothing for the selection as a whole (it did not answer
 | the capital market line | In `{names}`: a "line" that is not 1 |
 | the target volatility | In `{names}`: a "target" that is not "auto" or a percent on the slider's steps, or is outside the range these assets can reach |
 | the open tab | In `{names}`: an unknown tab |
+| the scale of the growth chart | In `{names}`: a "scale" that is not "log" |
 | 1 asset in this link had no usable prices and was left out. | In the same notice ("A note on this link"), when one asset of a link looks like a ticker but could not be used (unknown to Yahoo Finance, no prices, or any other reason) |
 | {count} assets in this link had no usable prices and were left out. | The same for two or more assets |
 | Yahoo Finance returned no usable prices for 1 asset in this link, so it is not shown. Check the link or try again later. | In the same notice, when Yahoo Finance gave nothing for the link's selection as a whole and one asset could not be confirmed; the address keeps it |

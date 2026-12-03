@@ -319,6 +319,7 @@ Rules:
 | `cov` | `sample` or `ledoit_wolf` | `sample` | the sample estimator, notice |
 | `cloud`, `line` | `1` | the visitor has not ticked the box (the line held on beside a mix with cash is not written) | Anything but `1`: unticked, notice |
 | `target` | `auto` while the slider follows its default; otherwise the volatility in percent with one decimal (`12.3`) | "Choose a volatility" is off | Its presence ticks "Choose a volatility". Not `auto` and not plain digits on the 0.1 grid up to 1000: the box stays off, notice. On the grid but outside this selection's range: the box on, the slider at its default, notice, judged once there are results (both pending owner decision; conservative options in place) |
+| `scale` | `log` while "Log scale" is ticked above the Returns tab's Growth of 1 USD chart (merge E) | the box is off: the linear scale | Anything but `log`, in that case: the linear scale, notice |
 | `tab` | the tab's name in lower case (`methodology`) | the first tab, `comparison` | Read in any case. Not a tab's name: the first tab, notice |
 
 The fragment (`#the-metrics`) is the Methodology heading the page lands on; the anchors are below.

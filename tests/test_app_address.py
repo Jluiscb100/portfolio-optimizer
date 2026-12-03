@@ -1764,6 +1764,7 @@ def whole_view(at: AppTest) -> dict:
         "legend": legend(at, 0),
         "target": target(at),
         "cards": cards(at),
+        "growth": chart(at, "growth"),
     }
 
 
@@ -1780,9 +1781,11 @@ def test_a_full_address_gives_the_same_view_as_the_same_choices_made_by_hand():
     chosen = round(slider.max - 1.0, 1)
     assert slider.min < chosen < slider.max and chosen != slider.value
     slider.set_value(chosen).run()
+    mine.checkbox(key="growth-log").check().run()
     click_tab(mine, "Weights")
     assert not mine.exception
     shared = dict(mine.query_params)
+    assert shared["scale"] == "log"
     names = [p.name for p in address().PARAMS if p.name not in ("from", "to")]
     assert list(shared) == names  # every parameter, in the table's order
     assert shared["target"] == f"{chosen:.1f}" and shared["tab"] == "weights"
@@ -1897,6 +1900,7 @@ def test_parse_gives_values_the_controls_could_have_produced():
             "cloud": "1",
             "line": "1",
             "target": "015.20",
+            "scale": "log",
             "tab": "METHODOLOGY",
             "latest": "1",  # not the app's: not read
         }
@@ -1915,6 +1919,7 @@ def test_parse_gives_values_the_controls_could_have_produced():
         "cloud": True,
         "line": True,
         "target": 152,  # in slider steps, as the Comparison tab keeps it
+        "scale": True,
         "tab": "Methodology",
     }
     assert address().query(found) == {
@@ -1929,6 +1934,7 @@ def test_parse_gives_values_the_controls_could_have_produced():
         "cloud": "1",
         "line": "1",
         "target": "15.2",
+        "scale": "log",
         "tab": "methodology",
     }
     assert address().parse({"target": "auto"}) == ({"target": "auto"}, [])
@@ -2036,8 +2042,14 @@ def test_every_period_estimator_and_method_has_a_code_that_round_trips():
         "cloud",
         "line",
         "target",
+        "scale",
         "tab",
     ]
+    scale = params["scale"]
+    assert scale.parse(scale.show(True)) is True and scale.show(True) == "log"
+    for raw in ["LOG", "Log", "linear", "lin", "1", "", " log", "log ", SCRIPT]:
+        with pytest.raises(ValueError):
+            scale.parse(raw)
 
 
 def test_every_step_of_a_target_slider_round_trips_exactly():

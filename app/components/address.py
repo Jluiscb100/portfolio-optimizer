@@ -52,7 +52,7 @@ import streamlit as st
 
 import cache
 import labels
-from components import selection, sidebar, tab_comparison, tabs
+from components import selection, sidebar, tab_comparison, tab_returns, tabs
 from optimizer.data import DEFAULT_PRESET
 from optimizer.methods import METHODS
 
@@ -251,6 +251,23 @@ def put_target(value) -> None:
     tab_comparison.choose_target(None if value in (None, AUTO) else value)
 
 
+LOG = "log"  # the growth chart's scale while "Log scale" is ticked; linear is left out
+
+
+def parse_scale(raw: str) -> bool:
+    if raw != LOG:
+        raise ValueError
+    return True
+
+
+def get_scale():
+    return True if tab_returns.log_chosen() else None
+
+
+def put_scale(on) -> None:
+    tab_returns.choose_log(on is not None)
+
+
 def get_tab():
     name = tabs.open_tab()
     return None if name == tabs.FIRST_TAB else name
@@ -282,6 +299,7 @@ PARAMS = [
     Param("cloud", parse_on, lambda on: "1", *layer("cloud")),
     Param("line", parse_on, lambda on: "1", *layer("line")),
     Param("target", parse_target, show_target, get_target, put_target),
+    Param("scale", parse_scale, lambda on: LOG, get_scale, put_scale),
     Param("tab", tabs.named, str.lower, get_tab, tabs.open_on),
 ]
 
