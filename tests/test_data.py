@@ -62,6 +62,14 @@ def test_clean_drops_asset_without_full_history(fixture_prices):
     assert "KO" not in prices.columns
     assert "no full history" in texts(notes)[0] and "KO" in texts(notes)[0]
     assert len(prices) == len(raw)
+    assert texts(notes)[0].endswith("window starts 2 Jan 2020.")
+    assert "first price on " in texts(notes)[0] and "-" not in texts(notes)[0].split("on ")[1]
+
+
+def test_format_day_has_no_leading_zero_and_a_short_month():
+    assert data.format_day(date(2026, 8, 9)) == "9 Aug 2026"
+    assert data.format_day(date(2021, 12, 3)) == "3 Dec 2021"
+    assert data.format_day(date(2020, 1, 31)) == "31 Jan 2020"
 
 
 def test_clean_drops_asset_with_too_much_missing_data(fixture_prices):
@@ -208,7 +216,7 @@ def test_f3_snapshot_start_note(monkeypatch):
     monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
     result = get_prices(["AAPL"], date(2019, 1, 1), END, snapshot_path=FIXTURE)
     assert result.source == "snapshot" and result.prices.shape == (0, 0)
-    assert "The saved data starts on 2020-01-02, after the requested start." in texts(result.notes)
+    assert "The saved data starts on 2 Jan 2020, after the requested start." in texts(result.notes)
 
 
 def test_f4_empty_result_shape_when_all_dropped_but_dates_exist(monkeypatch):
@@ -238,7 +246,9 @@ def test_f9_f8_yahoo_and_snapshot_paths_match(monkeypatch, fixture_prices):
 def test_data_ends_note(monkeypatch, fixture_prices):
     monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices)
     result = get_prices(["AAPL"], START, date(2020, 4, 30))
-    assert texts(result.notes) == ["Data ends on 2020-03-31, before the requested end 2020-04-30."]
+    assert texts(result.notes) == [
+        "Data ends on 31 Mar 2020, before the requested end 30 Apr 2020."
+    ]
 
 
 def test_download_yahoo_passes_inclusive_end(monkeypatch):
@@ -370,7 +380,7 @@ def test_r4_window_after_the_saved_data_says_so(monkeypatch):
     monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
     result = get_prices(["AAPL"], date(2021, 1, 1), date(2021, 6, 30), snapshot_path=FIXTURE)
     assert result.prices.shape == (0, 0)
-    assert "The saved data ends on 2020-03-31, before the requested start." in texts(result.notes)
+    assert "The saved data ends on 31 Mar 2020, before the requested start." in texts(result.notes)
 
 
 NOT_USD = "removed: only US-dollar assets in this version; other currencies are coming."
@@ -850,7 +860,7 @@ def test_saved_prices_ticker_outside_the_saved_data_raises():
 
 
 def test_saved_prices_with_too_little_history_raises():
-    with pytest.raises(ValueError, match="starts on 2020-01-02, so it does not cover 1 years"):
+    with pytest.raises(ValueError, match="starts on 2 Jan 2020, so it does not cover 1 years"):
         data.saved_prices(["AAPL"], 1, FIXTURE)
     assert data.saved_prices(["AAPL"], 0, FIXTURE).source == "snapshot"  # a window it does cover
 
@@ -1363,3 +1373,93 @@ def test_two_voters_a_complete_stock_next_to_a_daily_ticker_of_unknown_type_is_k
     assert result.dropped == [] and list(result.prices.columns) == ["AAPL", "BTC-USD"]
     assert list(result.prices.index) == today_rule(raw, ["AAPL", "BTC-USD"], WINDOW[0])[1]
     assert (result.prices.index.day_of_week < 5).all()
+
+
+# Unusually large one-day moves: an INFO note per asset, on the cleaned prices, nothing removed
+
+
+def moving(**paths):
+    """Business-day prices from 2020-01-02 for each ticker; a path is a list of prices."""
+    n = len(next(iter(paths.values())))
+    index = pd.bdate_range("2020-01-02", periods=n)
+    return pd.DataFrame(paths, index=index, dtype=float)
+
+
+def move_notes(notes):
+    return [n for n in notes if "A single day this large" in n.text]
+
+
+@pytest.mark.parametrize(
+    ("after", "fires"), [(200.0, True), (199.9, False), (50.0, True), (50.1, False)]
+)
+def test_move_threshold_edges(monkeypatch, after, fires):
+    raw = moving(AAA=[100.0] * 5 + [after] * 5, BBB=[10.0] * 10)
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: raw)
+    result = get_prices(["AAA", "BBB"], date(2020, 1, 2), date(2020, 1, 15))
+    assert len(move_notes(result.notes)) == int(fires)
+    assert result.prices.shape == (10, 2)  # nothing removed
+
+
+def test_move_note_wording_kind_and_one_per_asset_with_its_largest_move(monkeypatch):
+    raw = moving(
+        AAA=[10.0, 30.0, 30.0, 12.0, 12.0, 4.0, 4.0, 4.0],  # +200%, -60%, -66.7%
+        BBB=[5.0] * 8,
+        CCC=[8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 3.0, 3.0],  # -62.5%
+    )
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: raw)
+    result = get_prices(["CCC", "BBB", "AAA"], date(2020, 1, 2), date(2020, 1, 13))
+    moves = move_notes(result.notes)
+    assert texts(moves) == [
+        "CCC moved -62.5% on 10 Jan 2020. A single day this large weighs heavily on its average "
+        "return and volatility, and on every portfolio that holds it.",
+        "AAA moved +200.0% on 3 Jan 2020. A single day this large weighs heavily on its average "
+        "return and volatility, and on every portfolio that holds it.",
+    ]
+    assert all(n.kind == data.INFO for n in moves)
+    assert result.notes[-2:] == moves  # after the other notes
+
+
+def test_move_note_is_measured_on_the_cleaned_prices(monkeypatch):
+    # In the raw prices AAA falls 40% on 2020-01-06 and 33% on 2020-01-07, neither past the
+    # threshold; 2020-01-06 is left out (BBB has no price), so on the prices the app uses AAA
+    # falls 60% on 2020-01-07
+    raw = moving(AAA=[100.0, 100.0, 60.0] + [40.0] * 43, BBB=[10.0] * 46)
+    raw.loc["2020-01-06", "BBB"] = np.nan
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: raw)
+    result = get_prices(["AAA", "BBB"], date(2020, 1, 2), raw.index[-1].date())
+    assert pd.Timestamp("2020-01-06") not in result.prices.index
+    assert texts(move_notes(result.notes)) == [
+        "AAA moved -60.0% on 7 Jan 2020. A single day this large weighs heavily on its average "
+        "return and volatility, and on every portfolio that holds it."
+    ]
+
+
+def test_move_note_never_for_a_dropped_asset(monkeypatch):
+    path = [100.0, 300.0] + [300.0] * 38
+    raw = moving(AAA=path, BBB=[10.0] * 40, CCC=[20.0] * 40)
+    raw.iloc[5:15, 0] = np.nan  # AAA misses 25% of the days: dropped
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: raw)
+    result = get_prices(["AAA", "BBB", "CCC"], date(2020, 1, 2), raw.index[-1].date())
+    assert result.dropped == ["AAA"]
+    assert move_notes(result.notes) == []
+
+
+def test_move_note_on_the_snapshot_paths(monkeypatch, tmp_path):
+    raw = moving(AAPL=[100.0] * 200 + [40.0] * 70, KO=[50.0] * 270)  # to 2021-01-13
+    path = tmp_path / "saved.csv"
+    raw.to_csv(path)
+    expected = (
+        "AAPL moved -60.0% on 8 Oct 2020. A single day this large weighs heavily on its average "
+        "return and volatility, and on every portfolio that holds it."
+    )
+    saved = data.saved_prices(["AAPL", "KO"], 1, path)
+    assert texts(saved.notes) == [expected]
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    fallback = get_prices(["AAPL", "KO"], date(2020, 1, 2), date(2021, 1, 13), snapshot_path=path)
+    assert fallback.source == "snapshot"
+    assert texts(fallback.notes) == [data.TEXT_FALLBACK, expected]
+
+
+@pytest.mark.parametrize("years", [3, 5, 10])
+def test_saved_example_has_no_move_note(years):
+    assert move_notes(data.saved_prices(EXAMPLE, years).notes) == []

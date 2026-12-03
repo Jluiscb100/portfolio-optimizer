@@ -111,11 +111,19 @@ def fail_max_sharpe(monkeypatch):
 # The frame.
 
 
-def test_the_risk_tab_sits_between_weights_and_data():
+def test_the_risk_tab_sits_between_weights_and_inputs():
     at = run_app()
 
     assert not at.exception
-    assert [t.label for t in at.tabs] == ["Comparison", "Weights", "Risk", "Data", "Methodology"]
+    assert [t.label for t in at.tabs] == [
+        "Comparison",
+        "Weights",
+        "Risk",
+        "Inputs",
+        "Data",
+        "Returns",
+        "Methodology",
+    ]
     assert sys.modules["labels"].TAB_RISK == "Risk"
     # An address names a tab by its name in lower case: "risk" opens it.
     assert sys.modules["components.tabs"].named("risk") == "Risk"
@@ -484,5 +492,6 @@ def test_the_risk_blocks_are_styled():
 
     for selector in [".po-block-head", ".st-key-po-chart-risk", ".st-key-po-chart-correlation"]:
         assert selector in css, selector
-    card = re.search(r"\.st-key-po-chart-correlation \{(.*?)\}", css, re.S).group(1)
+    # The card's rule may list the other chart cards beside it (merge D).
+    card = re.search(r"\.st-key-po-chart-correlation(?:,[^{}]*)? \{(.*?)\}", css, re.S).group(1)
     assert "border-radius: 16px" in card and "#E4E1EC" in card

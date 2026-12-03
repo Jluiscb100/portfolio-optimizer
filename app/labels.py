@@ -219,6 +219,11 @@ FRONTIER_SINGLE_POINT = (
     "There is no line here: with these assets and this max weight per asset, the calmest "
     "portfolio is also the one with the highest average return, so the line is a single point."
 )
+# Under the cap slider when the selection is one asset and the slider is below 100%: the cap
+# does not apply then (owner, 2 Dec; components/sidebar.py).
+CAP_ONE_ASSET = "With one asset the cap does not apply."
+# The owner's sentence (2 Dec), shown instead of both above when the selection is one asset.
+FRONTIER_ONE_ASSET = "With one asset there is only one portfolio, so the chart has a single point."
 FRONTIER_IN_SAMPLE = (
     "In-sample: the line and the points are measured on the same history, so this is not a "
     "forecast."
@@ -648,13 +653,15 @@ STATS_COLUMNS = {
 }
 NOT_AVAILABLE = "n/a"  # a coefficient of variation with a mean of zero or below (owner, 2 Dec)
 STATS_NOTE = (
-    "Average return and volatility are annualized; the worst and best day are single-day "
-    "returns. The volatility here is always the sample one."
+    "Average return and volatility are annualized; the worst and best day are single-day returns."
 )
-# Under the table while Ledoit-Wolf is chosen, after the note above.
+# After the note above: one of these two, by the estimator chosen, so the sample volatility is
+# said once (browser review of merge D, L2).
+STATS_SAMPLE = "The volatility here is always the sample one."
 STATS_LEDOIT_WOLF = (
-    "You chose Ledoit-Wolf under More options: the portfolios and the Risk tab's correlation "
-    "use it, while the volatility and Sharpe columns here keep the sample volatility."
+    "You chose Ledoit-Wolf under More options: the portfolios use it, and the Inputs tab "
+    "shows it. The volatility, coefficient of variation and Sharpe columns here keep the "
+    "sample figures."
 )
 
 SERIES_TITLE = "Daily prices and returns"
@@ -696,3 +703,155 @@ CSV_RISK_FREE = "risk_free_rate"
 def file_name(table: str, start, end) -> str:
     """start and end are dates; written as 2026-11-30."""
     return FILE_NAMES[table].format(start=f"{start:%Y-%m-%d}", end=f"{end:%Y-%m-%d}")
+
+
+# Inputs tab, merge D (components/tab_inputs.py). Three blocks, each with a heading and an info
+# control that links to its Methodology section: the average return of each asset (the
+# package's expected return, called "Average return" on screen, owner's decision at the Part 6
+# gate), the covariance matrix and the correlation heatmap (the Risk tab's chart). The
+# covariance and the correlation follow the estimator chosen under More options; the average
+# returns are the same with either one.
+TAB_INPUTS = "Inputs"
+INPUTS_INTRO = (
+    "The numbers every method starts from: what each asset returned on average, and how much "
+    "the assets moved, alone and together."
+)
+INPUTS_SECTIONS = {
+    "average": "returns-and-inputs",
+    "covariance": "returns-and-inputs",
+    "correlation": "correlation",
+}
+
+AVERAGE_TITLE = "Average return of each asset"
+AVERAGE_HELP = (
+    "The historical average of each asset's daily returns over the period, annualized. It "
+    "sets each portfolio's return in the comparison, and Maximum Sharpe and the efficient "
+    "frontier use it to choose weights. It describes the past, not a forecast."
+)
+AVERAGE_COLUMN = "Average return (annualized)"
+AVERAGE_REGION = "Average return of each asset"  # the table's name
+AVERAGE_NOTE = "The same with either covariance estimator."
+
+COVARIANCE_TITLE = "Covariance matrix (annualized)"
+COVARIANCE_HELP = (
+    "How much each asset's returns varied (the shaded diagonal) and how each pair varied "
+    "together (the other cells). The methods use it to measure risk."
+)
+COVARIANCE_REGION = "Annualized covariance between every pair of selected assets"
+COVARIANCE_DECIMALS = 4
+COVARIANCE_READ = (
+    "Each cell on the diagonal is an asset's variance, its volatility squared. A cell above "
+    "zero means the two assets tended to move the same way."
+)
+# Under the covariance table: which estimator it is (the sidebar's choice).
+COVARIANCE_SOURCE = {
+    "sample": "The sample covariance, the estimator chosen under More options.",
+    "ledoit_wolf": (
+        "The Ledoit-Wolf covariance, the estimator chosen under More options, which pulls the "
+        "sample covariance towards a simpler one to reduce noise."
+    ),
+}
+
+
+# Returns tab, merge D (components/tab_returns.py, charts/returns.py). Two blocks: the growth of
+# 1 USD for each ticked method, and a summary per method with its ending value, its maximum
+# drawdown and the recovery time of that deepest fall (owner's decisions of 2 Dec: constant
+# weights, labelled "rebalanced daily to the same weights"; the ending value, not a compound
+# rate; the depth as a fall; never "maximum drawdown duration").
+TAB_RETURNS = "Returns"
+RETURNS_INTRO = (
+    "What 1 USD in each portfolio would have become over the period you chose, and how deep "
+    "its worst fall was."
+)
+RETURNS_SECTIONS = {
+    "growth": "growth-of-1-usd",
+    "summary": "returns-over-the-period",
+    "ending": "growth-of-1-usd",
+    "drawdown": "maximum-drawdown",
+    "recovery": "recovery-time-of-the-deepest-fall",
+}
+METHODOLOGY_SECTIONS.update(
+    {
+        "returns-over-the-period": "Returns over the period",
+        "growth-of-1-usd": "Growth of 1 USD",
+        "maximum-drawdown": "Maximum drawdown",
+        "recovery-time-of-the-deepest-fall": "Recovery time of the deepest fall",
+    }
+)
+
+GROWTH_TITLE = "Growth of 1 USD"
+GROWTH_HELP = (
+    "What 1 USD put into each portfolio on the first day would have been worth on each later day."
+)
+GROWTH_INTRO = (
+    "In-sample and rebalanced daily to the same weights: each portfolio is measured on the "
+    "same prices its weights came from, and it is brought back to those weights every day, "
+    "not bought once and left alone. Hover over or tap the chart to read a date."
+)
+GROWTH_AXIS = "Value of 1 USD"
+GROWTH_NONE = "No method you ticked has a result here."
+GROWTH_ALT = (
+    "Line chart of what 1 USD would have been worth on each day of the period in each selected "
+    "portfolio, rebalanced daily to the same weights, with a dotted line at 1 USD."
+)
+GROWTH_IN_SAMPLE = (
+    "In-sample: this shows how the weights would have done on the very history they were "
+    "chosen from, so it is not a forecast."
+)
+
+SUMMARY_TITLE = "Over the whole period"
+SUMMARY_HELP = (
+    "For each portfolio: what 1 USD became, its deepest fall from a peak, and how long that "
+    "fall took to recover."
+)
+SUMMARY_REGION = "Ending value, maximum drawdown and recovery time of the selected methods"
+
+
+@dataclass(frozen=True)
+class SummaryRow:
+    label: str
+    definition: str  # one sentence
+
+
+SUMMARY_ROWS = {
+    "ending": SummaryRow(
+        "Ending value of 1 USD",
+        "What 1 USD invested on the first day was worth on the last day, rebalanced daily to "
+        "the same weights.",
+    ),
+    "drawdown": SummaryRow(
+        "Maximum drawdown",
+        "The deepest fall from a peak to a later low, shown as a fall.",
+    ),
+    "recovery": SummaryRow(
+        "Recovery time of the deepest fall",  # its unit goes on a line under it (RECOVERY_UNITS)
+        "From the peak before the deepest fall to the first day back at that peak.",
+    ),
+}
+NOT_YET_RECOVERED = "Not yet recovered"
+NO_FALL = "No fall"
+# The recovery time's unit: trading days, or days with a price when every asset is crypto
+# (the app's crypto-only rule, the one that annualizes over 365 days). It is stated once, on a
+# small line under the row's name, and the cells hold the bare count, so the method names stay
+# on one line on a desktop, as in the comparison table (browser review of merge D, L1).
+RECOVERY_UNITS = {
+    "trading": "in trading days",
+    "crypto": "in days with a price",
+}
+# Under the table: the unit in words, and what the recovery time is not.
+RECOVERY_NOTE = {
+    "trading": (
+        "Recovery time counts trading days, the dates with a price. It is the time the deepest "
+        "fall took to recover, not the longest time spent below a peak."
+    ),
+    "crypto": (
+        "Every asset here is crypto, which has a price every day, so recovery time counts days "
+        "with a price. It is the time the deepest fall took to recover, not the longest time "
+        "spent below a peak."
+    ),
+}
+
+
+def usd(value: float) -> str:
+    """A value of 1 USD invested, as "1.85 USD"."""
+    return f"{number(value, 2)} USD"

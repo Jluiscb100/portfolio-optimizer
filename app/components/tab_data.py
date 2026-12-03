@@ -46,6 +46,7 @@ from labels import (
     STATS_LEDOIT_WOLF,
     STATS_NOTE,
     STATS_REGION,
+    STATS_SAMPLE,
     STATS_TITLE,
     file_name,
     number,
@@ -153,7 +154,8 @@ def render(view) -> None:
 
     st.markdown(DATA_INTRO)
 
-    note = STATS_NOTE + (f" {STATS_LEDOIT_WOLF}" if view.covariance == "ledoit_wolf" else "")
+    chosen = STATS_LEDOIT_WOLF if view.covariance == "ledoit_wolf" else STATS_SAMPLE
+    note = f"{STATS_NOTE} {chosen}"
     page.html(
         page.block_heading(
             STATS_TITLE,

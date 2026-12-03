@@ -1367,12 +1367,12 @@ def test_the_tab_parameter_still_opens_the_methodology_tab():
 
     assert not at.exception
     assert dict(at.query_params) == {"tab": "methodology"}
-    assert opening_index(at) == 4
+    assert opening_index(at) == 6
 
 
 # The open tab, the chart's two layers and the chosen volatility.
 
-TAB_NAMES = ["Comparison", "Weights", "Risk", "Data", "Methodology"]
+TAB_NAMES = ["Comparison", "Weights", "Risk", "Inputs", "Data", "Returns", "Methodology"]
 
 
 def click_tab(at: AppTest, name: str) -> AppTest:
@@ -1434,10 +1434,12 @@ def target(at: AppTest) -> float | None:
     [
         ("weights", 1, "weights"),
         ("risk", 2, "risk"),
-        ("data", 3, "data"),
-        ("Data", 3, "data"),
-        ("methodology", 4, "methodology"),
-        ("Methodology", 4, "methodology"),
+        ("inputs", 3, "inputs"),
+        ("data", 4, "data"),
+        ("Data", 4, "data"),
+        ("returns", 5, "returns"),
+        ("methodology", 6, "methodology"),
+        ("Methodology", 6, "methodology"),
         ("WEIGHTS", 1, "weights"),
         ("comparison", 0, None),  # the default, spelled out
     ],
@@ -1468,7 +1470,7 @@ def test_a_click_on_a_tab_writes_it_and_the_first_tab_takes_it_out():
         at.run()  # a rerun for anything else keeps the tab open
         assert opening_index(at) == TAB_NAMES.index(name)
     at.slider(key="rf").set_value(2.0).run()  # and so does another control
-    assert opening_index(at) == 4 and dict(at.query_params) == {"rf": "2", "tab": "methodology"}
+    assert opening_index(at) == 6 and dict(at.query_params) == {"rf": "2", "tab": "methodology"}
 
     click_tab(at, "Comparison")
     assert opening_index(at) == 0 and dict(at.query_params) == {"rf": "2"}
@@ -1710,7 +1712,7 @@ def test_an_address_that_opens_on_a_state_without_results_keeps_its_tab_and_laye
 
     at.slider(key="max_weight").set_value(30).run()
 
-    assert opening_index(at) == 4 and target(at) == STEP
+    assert opening_index(at) == 6 and target(at) == STEP
     assert layers(at) == {"cloud": (True, False), "line": HELD, "target": (True, False)}
     assert dict(at.query_params) == shared | {"cap": "30"}
 

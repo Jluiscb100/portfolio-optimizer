@@ -116,13 +116,21 @@ def test_the_data_tab_sits_between_risk_and_methodology_and_opens_from_its_addre
     at = run_app()
 
     assert not at.exception
-    assert [t.label for t in at.tabs] == ["Comparison", "Weights", "Risk", "Data", "Methodology"]
+    assert [t.label for t in at.tabs] == [
+        "Comparison",
+        "Weights",
+        "Risk",
+        "Inputs",
+        "Data",
+        "Returns",
+        "Methodology",
+    ]
     assert sys.modules["labels"].TAB_DATA == "Data"
     assert sys.modules["components.tabs"].named("data") == "Data"
 
     opened = run_app_at(tab="data")
     assert not opened.exception and not opened.warning
-    assert opening_index(opened) == 3
+    assert opening_index(opened) == 4
     assert dict(opened.query_params) == {"tab": "data"}
 
 
@@ -175,9 +183,22 @@ def test_the_volatility_is_the_sample_one_and_says_so_whatever_the_estimator():
     labels = sys.modules["labels"]
     _, before = stats_rows(at)
     text = unescape(data_markup(at))
-    assert "Volatility (sample)" in text and labels.STATS_NOTE in text
+    assert "Volatility (sample)" in text
+    assert f"{labels.STATS_NOTE} {labels.STATS_SAMPLE}" in text
     assert labels.STATS_LEDOIT_WOLF not in text
-    assert "volatility and Sharpe columns" in labels.STATS_LEDOIT_WOLF  # review merge C, N1
+    # Review merge C, N1 and C2: it names the Inputs tab, which follows the estimator, and every
+    # column here that rests on the sample volatility.
+    assert labels.STATS_LEDOIT_WOLF == (
+        "You chose Ledoit-Wolf under More options: the portfolios use it, and the Inputs tab "
+        "shows it. The volatility, coefficient of variation and Sharpe columns here keep the "
+        "sample figures."
+    )
+    assert labels.TAB_INPUTS in labels.STATS_LEDOIT_WOLF
+    for key in ["std", "cv", "sharpe"]:
+        assert labels.STATS_COLUMNS[key].label.split(" (")[0].lower() in (
+            labels.STATS_LEDOIT_WOLF.lower()
+        )
+    assert "—" not in labels.STATS_LEDOIT_WOLF
 
     at.radio(key="covariance").set_value("ledoit_wolf").run()
 
@@ -188,7 +209,9 @@ def test_the_volatility_is_the_sample_one_and_says_so_whatever_the_estimator():
     sample = daily_returns(example_prices()).std(ddof=1) * np.sqrt(252)
     assert np.allclose(stats["std"], sample, rtol=0, atol=1e-15)
     text = unescape(data_markup(at))
+    # Browser review of merge D, L2: the sample volatility is said once, not twice in a row.
     assert f"{labels.STATS_NOTE} {labels.STATS_LEDOIT_WOLF}" in text
+    assert labels.STATS_SAMPLE not in text
 
 
 def test_a_crypto_only_selection_is_annualized_over_365_days(monkeypatch):
@@ -371,7 +394,8 @@ def test_the_data_code_writes_no_sentence_of_its_own():
 def test_the_data_wording_is_plain():
     run_app()
     labels = sys.modules["labels"]
-    words = [labels.DATA_INTRO, labels.STATS_NOTE, labels.STATS_LEDOIT_WOLF, labels.SERIES_INTRO]
+    words = [labels.DATA_INTRO, labels.STATS_NOTE, labels.STATS_SAMPLE, labels.STATS_LEDOIT_WOLF]
+    words += [labels.SERIES_INTRO]
     words += [labels.STATS_HELP, labels.SERIES_HELP, labels.STATS_KEYS]
     words += [c.definition for c in labels.STATS_COLUMNS.values()]
     every = " ".join(words)

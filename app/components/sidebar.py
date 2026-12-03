@@ -13,7 +13,7 @@ import pandas as pd
 import streamlit as st
 
 from components.page import day, notice
-from labels import percent
+from labels import CAP_ONE_ASSET, percent
 from optimizer.constraints import CapCheck, check_cap, default_max_weight
 from optimizer.data import DEFAULT_PRESET
 from optimizer.estimators import annualization_note
@@ -376,7 +376,8 @@ def model_controls(n_assets: int | None, periods_per_year: int) -> ModelChoice:
 
     Until the visitor moves the cap slider it follows the package's default for the number of
     assets that survived (so it is always feasible). Once moved, the visitor's value is kept,
-    and if a later selection makes it infeasible the cap warning says so.
+    and if a later selection makes it infeasible the cap warning says so. With one asset the
+    cap does not apply: the choice carries 100%, whatever the slider shows.
     """
     if n_assets and not st.session_state.get("cap_chosen"):
         st.session_state["max_weight"] = round(default_max_weight(n_assets) * 100)
@@ -395,7 +396,13 @@ def model_controls(n_assets: int | None, periods_per_year: int) -> ModelChoice:
                 "out; 100% means no limit."
             ),
         )
-        cap = check_cap(n_assets, cap_percent / 100) if n_assets else None
+        # With one asset the cap does not apply: every method holds all of it, with no warning
+        # (owner, 2 Dec). The slider and the address keep the visitor's value, so a second
+        # asset brings it back.
+        max_weight = 1.0 if n_assets == 1 else cap_percent / 100
+        cap = check_cap(n_assets, max_weight) if n_assets else None
+        if n_assets == 1 and cap_percent < CAP_MAX:
+            st.caption(CAP_ONE_ASSET)
         if cap is not None and not cap.feasible:
             # One short line here, the lowest value the slider can take; the full message,
             # with the exact minimum, is in the main area.
@@ -414,4 +421,4 @@ def model_controls(n_assets: int | None, periods_per_year: int) -> ModelChoice:
                 ),
             )
             st.caption(annualization_note(periods_per_year))
-    return ModelChoice(cap_percent / 100, covariance, cap)
+    return ModelChoice(max_weight, covariance, cap)
