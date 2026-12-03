@@ -96,3 +96,52 @@ README: no non-ASCII character at all (so no em or en dash, no emoji); plain, wa
 | Owner approved the look; `STATUS.md` updated; URL and screenshots handed to the site project | owner's look approval pending (the `look-*` images); STATUS updated; hand-off to the site project after the merge |
 
 Part 8 checklist: README with screenshots and how to run, met (after M1); final deploy and clean-browser check, after the merge; `context/` not in git, confirmed here.
+
+---
+
+# Change review of merge E's second wave at `632c311` (base `b8db918`) · 2 Dec 2026
+
+Scope: `git diff b8db918..632c311` only (log scale, one asset without random portfolios, CR2, the methodology paragraph, the README disclaimer and About section, the retaken Returns screenshot). Reviewer, read-only git, fresh app on port 8764 (stopped at the end), headless Chromium through Playwright at 1400 and 390 px.
+
+## Verdict
+
+**PASS for merging to `main`.** Nothing blocks. Linear is byte-for-byte the figure it was; the log axis covers every value and the start at 1 in every selection tried, its labels never overlap at either width, the hover is unchanged; `scale=log` is written with replace, carried into the app's links, survives a reload, and a bad value gives linear plus the link notice; one asset draws no random-portfolio layer; CR2 wraps "Not yet / recovered" alike in every column above 640 px and leaves 390 px as it was. Two lows, neither blocking.
+
+## Findings
+
+| id | severity | owner | file | finding | why it matters | how to reproduce |
+|---|---|---|---|---|---|---|
+| W1 | low | app-builder | `app/charts/returns.py` (`LADDERS`, `log_ticks`) | The ladder step can leave the top third of the log axis unlabeled. BTC-USD, ETH-USD, 3 years: lines reach 2.78 USD, the axis tops out at about 2.96, labels are only 1.00, 1.50, 2.00 (the finest ladder gives 7 values, one over `LOG_TICKS`; the next gives 1, 1.5, 2 because 3.00 falls just outside the range). The linear axis of the same selection has 4 labels up to 2.50. | Readable and correct, but the reader cannot place the highest line against a label. Cosmetic. | `?assets=BTC-USD+ETH-USD&period=3y&tab=returns&scale=log`. Possible fixes: allow 7 labels, add 2.5 to the middle ladder, or fall to the next-finer ladder when the coarser one leaves fewer than 4. |
+| W2 | low | orchestrator (owner decides) | `README.md` About | "Each part passed an independent review before it was merged" is exact for Parts 2 to 8 and every merge (A to E, with this PASS), but Part 1, the plan, was approved by the owner at his gate and had no independent review (no file in `docs/reviews/`; STATUS 29 Nov). A strict reader could call it overstated. | The About section is the owner's credibility statement in a public repo. | `git ls-files docs/reviews`; `docs/STATUS.md` "Part 1 approved by the owner (gate passed)". Smallest fix: "Each part of the build passed ..." or "Each part after the plan passed ...". |
+
+Info (no action needed): on the Returns tab the "Log scale" row sits close under the intro paragraph (about 4 px), tighter than the layer row in the Comparison card; reads fine, the owner may judge it in his look pass.
+
+## What I checked, with evidence
+
+**Lint and tests.** `ruff check`: All checks passed. `ruff format --check`: 70 files already formatted. `pytest tests/test_app_returns.py tests/test_app_address.py tests/test_app_one_asset.py tests/test_app_smoke.py tests/test_app_tabs.py`: 392 passed. `pytest tests -k methodology`: 44 passed, 1617 deselected. Full suite not run (the orchestrator runs it alone).
+
+**Linear unchanged.** `growth(series, names)` and `growth(series, names, False)` at `632c311` against `growth` at `b8db918` (loaded from `git show`), five random 2,500-day sets: `fig.to_json()` identical in all three, every time.
+
+**Log ticks, probed directly** (`log_range` then `log_ticks`, lowest and highest growth value): (1, 1) and spans under about a fifth of a decade (0.98 to 1.02, 0.9 to 1.1, 0.85 to 1.3, 0.999 to 1.003) fall back to Plotly with `.2f`; 0.7 to 1.6: 0.80 to 1.60, five labels; 0.6 to 3: 0.75, 1.00, 1.50, 2.00, 3.00; a 50x crypto-like run 0.8 to 50: 1.00, 2.00, 5.00, 10.00, 20.00, 50.00; 1 to 120: 1, 3, 10, 30, 100; values below 1 (0.002 to 1.5): 0.003, 0.01, 0.03, 0.10, 0.30, 1.00; 1 to 1e7 (else branch): 1.00, 100.00, 10,000.00, 1,000,000.00; 0.001 to 1e5: 0.01, 1.00, 100.00, 10,000.00. Never more than 6 labels, never fewer than 3 when the code chooses them, the range always contains every value and 1. One untested corner: a growth value of exactly 0 (a -100% day) would make `log10` fail; Yahoo's cleaned data and long-only portfolios make it practically unreachable, so no finding.
+
+**In the browser, read from the live Plotly figure** (`_fullLayout.yaxis`, `calcdata`, label boxes):
+- 30 assets (AAPL ... MCD), 10 years, Returns, box off: linear, labels 5.00, 10.00, 15.00. Ticked: log, range 10^-0.073 to 10^1.283 (0.85 to 19.2 USD) for values 1 to 16.25, labels 1.00, 2.00, 5.00, 10.00, no overlap at 1400 (906 px chart) or 390 (324 px chart). Hover template the same as on linear ("Equal weight <b>%{customdata}</b>" and so on, 6 traces both ways). Address gains `scale=log`, `history.length` stays 2 (replace); the Methodology links on the page carry `scale=log`; a reload keeps log. Tick, untick, one Back from a fresh tab: lands on `about:blank` (one Back leaves the app).
+- BTC-USD, ETH-USD, 3 years: linear 1.00 to 2.50; log 1.00, 1.50, 2.00 for values up to 2.78 (W1), both widths, no overlap.
+- NVDA, KO, 10 years, log: 1.00, 2.00, 5.00, 10.00, 20.00 for values up to 24.43.
+- BIL, SHV, 3 years, log (a narrow range, Plotly's own labels): 1.00 to 1.14 every 0.02, no duplicates, no overlap.
+- AAPL alone, 5 years, log, 390 px: 0.75, 1.00, 1.50, 2.00 for values 0.77 to 2.24 (values below 1 covered).
+- The example with `scale=log`: 1.00, 1.50, 2.00, 3.00 for 0.92 to 2.86.
+- `?tab=returns&scale=LOG` and `&scale=linear` (1400 and 390): linear chart, the notice "A note on this link ... The link's value for the scale of the growth chart could not be used, so the default is shown.", the address rewritten without `scale`.
+- The Log scale "i" bubble at 390: opens below the row inside the card (324 px wide), the full help text as given, word for word; opening it does not tick the box and does not change the address.
+
+**One asset.** `?assets=AAPL&cap=30&cloud=1&line=1&target=auto`, 1400 and 390: the frontier figure has 14 traces and none is "Random portfolios"; no "Each dot is a random mix" sentence; the alt text has no random-portfolio sentence; the "Random portfolios" checkbox is still drawn and ticked, "Choose a volatility" works (slider at 28.0%, the mix-with-cash card), the address keeps `cloud=1`. Two assets (AAPL, MSFT, `cloud=1`): the "Random portfolios" trace with 5,000 points and the note, as before.
+
+**CR2.** BTC-USD, ETH-USD, 3 years: at 1400 all five "Not yet recovered" spans are 103 px wide on two lines, "Not yet / recovered", aligned right in each column; at 390 each is one line in the side-scrolling table, as before.
+
+**The example on every tab** (1400 and 390, box off): header band, fonts (Space Grotesk headings and figures, Inter text), method colors, comparison table alignment and highlights, notices and footer as at the full review; the Returns tab shows the unticked "Log scale" row above the legend and the same linear chart as the README shot.
+
+**Docs.** `docs/methodology.md` new paragraph: correct (5 to 10 is also a doubling; "the values themselves do not change"). `docs/CONTRACTS.md` and `docs/copy-7c.md` rows match the code. README: the Limits disclaimer equals the text in `docs/PLAN.md` section 7 and `docs/methodology.md` line 372 exactly; the line under the live link equals the app's footer line in `app/components/page.py`. `docs/screenshots/readme-desktop-returns.png`: 960 x 1053, no metadata, shows the "Log scale" box.
+
+**About section, claim by claim.** "A CFA charterholder": the owner's own fact, consistent with his local notes (not quoted). "Every result comes from code": true; the only typed figures on screen are illustrations in definitions (the 10% / 25% risk example, the 1 to 2 and 5 to 10 USD of the log help), not results. "The Methodology tab shows the data, the assumptions and what the model leaves out": true (sections Data, Known limitations of the data, Returns and inputs, Limitations, Disclosures). "Built with Claude Code agents, working from a written plan": true (`.claude/agents/`, `docs/PLAN.md`). "Each part passed an independent review before it was merged": see W2. "Every review of a part that computes figures recomputed them separately": true for Parts 4, 5, 6, 7 and merges B, C, D (each has an independent recomputation section; Part 7a's figures, sentence and heatmap were checked with the reviewer's own formatting code); this wave adds no figures. "The plan, the reviews and the tests are in this repo": true.
+
+**Copy and hard lines.** New on-screen text ("Log scale", its help, the alt sentence, the link-notice name) is plain, warm and descriptive, recommends nothing and predicts nothing, no em dash in any changed file (`README.md`, `docs/methodology.md`, `app/labels.py`, `docs/copy-7c.md`). `git ls-files context` 0 files, `git check-ignore context/` matches; no private path, email or secret in the diff; no new color; `src/optimizer/` untouched.

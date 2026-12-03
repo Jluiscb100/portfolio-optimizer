@@ -454,10 +454,10 @@ def test_log_ticks_are_few_inside_the_range_and_read_as_usd():
         assert 10**low < min(values) and 10**high > max(values)
         ticks = log_ticks(low, high)
         if "tickvals" not in ticks:
-            assert ticks == {"tickformat": ".2f", "nticks": 6}
+            assert ticks == {"tickformat": ".2f", "nticks": 7}
             continue
         shown = ticks["tickvals"]
-        assert 3 <= len(shown) <= 6
+        assert 3 <= len(shown) <= 7
         assert all(low <= np.log10(v) <= high for v in shown)
         assert all(text and "e" not in text for text in ticks["ticktext"])
     assert log_ticks(*log_range(pd.DataFrame({"a": [1.0, 18.0]})))["ticktext"] == [
@@ -467,6 +467,15 @@ def test_log_ticks_are_few_inside_the_range_and_read_as_usd():
         "10.00",
         "20.00",  # 18 with its margin reaches past 20
     ]
+
+
+def test_log_ticks_label_the_top_of_the_range():
+    from charts.returns import log_range, log_ticks
+
+    low, high = log_range(pd.DataFrame({"a": [0.95, 2.78]}))  # two crypto assets over 3 years
+    shown = log_ticks(low, high)["tickvals"]
+    top_fifth = high - (high - low) / 5
+    assert np.log10(max(shown)) >= top_fifth and len(shown) <= 7
 
 
 def test_not_yet_recovered_is_one_narrow_span_in_every_column():

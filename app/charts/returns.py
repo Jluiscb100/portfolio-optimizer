@@ -49,7 +49,7 @@ LADDERS = [
     (1, 3),
     (1,),
 ]
-LOG_TICKS = 6
+LOG_TICKS = 7
 
 
 def tick_text(value: float) -> str:
@@ -72,7 +72,7 @@ def log_ticks(low: float, high: float) -> dict:
         ]
         if len(values) <= LOG_TICKS:
             break
-    else:  # more than six powers of ten: one label every few of them
+    else:  # more than seven powers of ten: one label every few of them
         step = math.ceil((high - low) / LOG_TICKS)
         values = [10.0**d for d in decades if d % step == 0 and low <= d <= high]
     if len(values) < 3:
