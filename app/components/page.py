@@ -13,7 +13,8 @@ ASSETS = Path(__file__).resolve().parent.parent / "assets"
 STYLE = ASSETS / "style.css"
 LANDING_SCRIPT = ASSETS / "anchor.js"
 
-OWNER_SITE = "https://jluiscb100.github.io/portfolio/"
+# The owner's LinkedIn for now (owner, 2 Dec); his own domain when his site launches.
+OWNER_SITE = "https://www.linkedin.com/in/joseluiscruzbalderas/"
 
 
 def html(markup: str) -> None:

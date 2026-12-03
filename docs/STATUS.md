@@ -7,19 +7,18 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-02: merge E (Part 8) is built, reviewed (full review and change review PASS) and green on `wip/merge-e` (`8e982a2`, full suite 1662 passed); it waits for the owner's go to `main`.
+Updated 2026-12-02: merge E (Part 8) is on `main` (full review and change review PASS, full suite 1662 passed on `8e982a2`, then the README and footer link with their tests); waiting for the owner's reboot and the final deployed check.
 
 **State.**
-- `main` holds merge D, deployed and checked on the Cloud (PASS, 2 Dec).
-- `wip/merge-e` (pushed): README with the owner's About section (LinkedIn still `#placeholder`), its four screenshots, the "Log scale" box on Returns (`scale=log`), the one-asset random-portfolio layer hidden, CR2 even wrap, a methodology paragraph; `look-*.png` removed; reviews in `docs/reviews/merge-e-review.md`.
+- `main` holds merge E (merged from `wip/merge-e`, kept): README with the owner's About section and LinkedIn, its four screenshots, the "Log scale" box on Returns (`scale=log`), the one-asset random-portfolio layer hidden, CR2 even wrap, a methodology paragraph; `look-*.png` removed; reviews in `docs/reviews/merge-e-review.md`.
 
-**Whose turn.** The owner: his go for `main` and his LinkedIn address. Then the orchestrator, in a fresh session.
+**Whose turn.** The owner reboots the app. Then the orchestrator, in a fresh session: the final deployed check.
 
 **Next steps, in order.**
-1. Put his LinkedIn address in the README's About section (replace `#placeholder`).
-2. `context/` check, lint, merge `wip/merge-e` into `main`, push; the owner reboots.
-3. Final deployed check from a clean browser on the public URL: seven tabs, the log scale on Returns and its address, one asset, Back rule, the Yahoo-down fallback (the example from the saved snapshot), "Learn more" measured on the Cloud at 1400 and 390 px; the README on GitHub.
-4. Hand the URL and screenshots to the site project (owner). Then v1 is done.
+1. Done: merge E on `main`; the owner reboots.
+2. Final deployed check from a clean browser on the public URL: seven tabs, the log scale on Returns and its address, one asset, Back rule, the Yahoo-down fallback (the example from the saved snapshot), "Learn more" measured on the Cloud at 1400 and 390 px; the README on GitHub.
+3. Hand the URL and screenshots to the site project (owner). Then v1 is done.
+4. When the owner renames his GitHub user (his order: delete the app on Community Cloud, rename, redeploy, see the Decisions log of 2 Dec): update `METHODOLOGY_GITHUB_URL` in `app/labels.py` and its three test lines, the git remote, then the deployed check.
 
 **Known items.**
 - Before the refresh of 7 Dec: after both refresh scripts only `tests/test_example_figures.py` should fail; update its pinned figures; look at the rate slider after the refresh.
@@ -51,6 +50,8 @@ Updated 2026-12-02: merge E (Part 8) is built, reviewed (full review and change 
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-02] Owner decisions before merge E goes to `main`: (1) go, he reboots after it; (2) LinkedIn https://www.linkedin.com/in/joseluiscruzbalderas/ in the README's About; (3) the three About corrections kept, the review sentence split in two ("Each part of the build passed an independent review before it was merged. Where a part computes figures, the review recomputed them separately."); (4) the app-builder's three wording choices kept; (5) the footer's "Luis Cruz" points to his LinkedIn for now (`app/components/page.py` `OWNER_SITE`, its smoke test updated), since the site is a preview and he will rename his GitHub user, which breaks a github.io address; his own domain when the site launches. Applied by the orchestrator; ruff clean; `tests/test_app_smoke.py` and `tests/test_app_links.py` 150 passed; browser step on a fresh local copy: the footer link is the LinkedIn address, new tab, at 1400 and 390 px, no error box. For the rename he asked for every address with his GitHub user: in code `app/labels.py:28` `METHODOLOGY_GITHUB_URL` (the Methodology tab's "Read this page on GitHub" and the footer's methodology link in states without results) and its tests `tests/test_app_links.py:53`, `tests/test_app_smoke.py:1165` and `:1247`; the README has none (relative links and the streamlit.app address); history only in `docs/STATUS.md` and `docs/reviews/` (left as written); the local git remote. Streamlit Community Cloud identifies an app by owner, repository, branch and entrypoint, so the documented order is: delete the app, rename on GitHub, redeploy (Python 3.12 under Advanced settings, the same subdomain if it is still free; the docs do not promise it); the app has no secrets.
 
 - [2026-12-02] Full suite on `8e982a2`, run alone: 1662 passed, 0 failed (16 min 44 s); `ruff check` and `ruff format --check` clean; 0 files under `context/` tracked or staged. Merge E is ready for `main` and stops for the owner's go (and his LinkedIn address for the README).
 

@@ -76,9 +76,9 @@ uv run ruff format --check
 
 I'm Luis Cruz, a CFA charterholder. I built this app to be checked: every result comes from code, and the Methodology tab shows the data, the assumptions and what the model leaves out.
 
-I built it with Claude Code agents, working from a written plan. Each part of the build passed an independent review before it was merged, and every review of a part that computes figures recomputed them separately. The plan, the reviews and the tests are in this repo.
+I built it with Claude Code agents, working from a written plan. Each part of the build passed an independent review before it was merged. Where a part computes figures, the review recomputed them separately. The plan, the reviews and the tests are in this repo.
 
-[LinkedIn](#placeholder)
+[LinkedIn](https://www.linkedin.com/in/joseluiscruzbalderas/)
 
 ## License
 

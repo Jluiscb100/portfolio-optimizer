@@ -4,7 +4,7 @@
 
 Read this first. Everything below it is detail.
 
-**Status: merge E (Part 8, the release) is built, reviewed and green on `wip/merge-e` (2 Dec 2026), waiting for the owner's go and his LinkedIn address before it goes to `main`.** Merge D is live at https://luiscruz-portfolio-optimizer.streamlit.app/ and passed its deployed check: the control panel, the one-sentence answer, the method selector, the comparison table, and seven tabs: Comparison, Weights, Risk, Inputs, Data, Returns and Methodology. The selection lives in the page address, so it can be shared by link. Every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: merge E to `main` after the owner's go, then the final deployed check. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
+**Status: merge E (Part 8, the release) is on `main` (2 Dec 2026), waiting for the owner's reboot and the final deployed check.** The app is live at https://luiscruz-portfolio-optimizer.streamlit.app/ with the control panel, the one-sentence answer, the method selector, the comparison table, and seven tabs: Comparison, Weights, Risk, Inputs, Data, Returns and Methodology. The selection lives in the page address, so it can be shared by link. Every part passed review (`docs/reviews/`). To resume, read "Resume here" at the top of `docs/STATUS.md`. Next: the final deployed check from a clean browser, then the handover to the site project. The plan is `docs/PLAN.md`. Goal: the complete app, done well, as soon as reasonably possible, with no temporary pieces that get redone later.
 
 ## What this is
 
