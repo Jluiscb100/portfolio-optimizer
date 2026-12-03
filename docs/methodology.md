@@ -321,6 +321,14 @@ where $S_{\max}$ is the maximum Sharpe ratio, which is the slope of the line. Ev
 
 When maximum Sharpe has no answer, because nothing within the cap beats the risk-free rate, there is no line to draw and the app says so.
 
+## Single assets on the chart
+
+Each grey dot is one asset held on its own: all the money in that asset. It sits at the asset's own average return, $\mu_i$, and its own volatility, $\sigma_i = \sqrt{\Sigma_{ii}}$, taken from the same $\mu$ and $\Sigma$ as everything else on the chart, so it follows the covariance estimator you chose.
+
+Holding one asset is a portfolio like any other, but it is outside the rules whenever the max weight per asset is below 100%. That is why a dot can sit where the efficient frontier does not reach, beyond its end or even to its left: the methods and the line are not allowed to hold all the money in one asset. With the max weight at 100% the line ends at the asset with the highest average return, and no dot sits above and to the left of the line. With one asset there is nothing to compare, so no dot is added.
+
+The tickers are written beside the dots when there are at most 12 assets and the labels do not cover each other; otherwise, and on a phone, pointing at a dot shows its ticker.
+
 ## The target-volatility portfolio
 
 The slider in the Comparison tab lets you choose a volatility and shows the portfolio that had the highest average return at that volatility over the period you chose, long-only and without borrowing. Two answers are shown when both exist and their figures differ; when they print the same, as from the maximum-Sharpe volatility upwards, only the fully invested one is shown.

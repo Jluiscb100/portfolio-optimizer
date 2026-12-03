@@ -2,15 +2,18 @@
 
 Every number comes from the package (`optimizer.frontier`: Frontier, Cloud, CapitalMarketLine,
 TargetRisk) and is written with the table's own formatters, so the chart and the table print a
-value alike. Nothing is computed here beyond where the axes start and end.
+value alike. Nothing is computed here beyond where the axes start and end, where a ticker's
+label fits, and each single asset's volatility, the square root of its own variance in the
+package's covariance (`asset_points`).
 
-Drawn from the bottom up: the random portfolios, the capital market line, the frontier, the
-method points, the markers of the chosen volatility. The layers are quiet and in ink or a
-neutral, never in a method color.
+Drawn from the bottom up: the random portfolios, the capital market line, the single assets,
+the frontier, the method points, the markers of the chosen volatility. The layers are quiet and
+in ink or a neutral, never in a method color.
 """
 
 from html import escape
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
@@ -19,6 +22,7 @@ from charts.theme import (
     INK,
     LINE,
     METHOD_COLORS,
+    SECONDARY,
     SPIKES,
     SURFACE,
     apply,
@@ -30,6 +34,7 @@ from labels import (
     FRONTIER_NAME,
     LAYER_CLOUD,
     LAYER_LINE,
+    LAYER_SINGLE,
     METRICS,
     RISK_FREE_NAME,
     TARGET_CASH,
@@ -117,6 +122,91 @@ def cloud_trace(cloud) -> go.Scatter:
         meta={"kind": "cloud"},
         marker=dict(size=4, color=LINE, opacity=0.9),
         hoverinfo="skip",
+    )
+
+
+def asset_points(inputs) -> pd.DataFrame:
+    """Each asset held on its own, from the inputs the chart's portfolios are measured with
+    (`optimizer.estimators.Inputs`): its average return is its own in `mu`, its volatility the
+    square root of its own variance in `cov`, so it follows the chosen estimator. One row per
+    asset, in the inputs' order."""
+    return pd.DataFrame(
+        {
+            "volatility": np.sqrt(np.diag(inputs.cov.to_numpy())),
+            "expected_return": inputs.mu.to_numpy(),
+        },
+        index=inputs.mu.index,
+    )
+
+
+# The tickers drawn beside the single assets. Like the heatmap's figures (charts/risk.py), they
+# are drawn only for a few assets: with more, hover says them. A label that would cover one
+# already drawn is left to the hover too. The chart's plot is about PLOT_HEIGHT pixels tall at
+# any width and at least LABEL_PLOT_WIDTH wide on a desktop; at phone width the stylesheet hides
+# the labels (.st-key-po-chart-frontier g.textpoint) and a tap on a dot says it.
+LABELS_UP_TO = 12
+LABEL_SIZE = 11  # font size in pixels
+LABEL_CHAR_WIDTH = 7.5  # pixels per character at that size, a capital letter's width
+LABEL_HEIGHT = 15  # pixels, with a little air
+LABEL_PLOT_WIDTH = 560
+
+
+def asset_labels(points: pd.DataFrame, x_span: float, y_span: float) -> list[str]:
+    """The ticker drawn above each single asset, or "" where none is drawn: none with more than
+    LABELS_UP_TO assets, and, in the assets' order, none whose box would overlap a label
+    already drawn, on axes that span `x_span` and `y_span`."""
+    if len(points) > LABELS_UP_TO:
+        return [""] * len(points)
+    placed, texts = [], []
+    for asset, row in points.iterrows():
+        x = row["volatility"] / x_span * LABEL_PLOT_WIDTH
+        y = row["expected_return"] / y_span * PLOT_HEIGHT
+        width = len(str(asset)) * LABEL_CHAR_WIDTH
+        free = all(
+            abs(x - x2) >= (width + w2) / 2 or abs(y - y2) >= LABEL_HEIGHT for x2, y2, w2 in placed
+        )
+        if free:
+            placed.append((x, y, width))
+        texts.append(str(asset) if free else "")
+    return texts
+
+
+def asset_trace(points: pd.DataFrame, names: dict, x_span: float, y_span: float) -> go.Scatter:
+    """The single assets: grey dots with a pale fill and a grey ring, so they cannot be taken
+    for a method's dot (equal weight is a filled grey dot), the ticker above a few of them
+    (`asset_labels`) and in every hover box, with the company or fund name when the data layer
+    has one (`PriceData.names`)."""
+
+    def title(asset: str) -> str:
+        name = names.get(asset)
+        return hover_title(escape(asset)) + (
+            f'<br><span style="color:{SECONDARY}">{escape(name)}</span>' if name else ""
+        )
+
+    rows = [
+        hover_row(METRICS[key].label, f"%{{customdata[{i}]}}")
+        for i, key in enumerate(("expected_return", "volatility"), start=1)  # 0 is the title
+    ]
+    return go.Scatter(
+        x=points["volatility"],
+        y=points["expected_return"],
+        mode="markers+text",
+        name=LAYER_SINGLE,
+        uid="assets",
+        meta={"kind": "asset"},
+        marker=dict(size=9, color=LINE, line=dict(color=SECONDARY, width=1.5)),
+        text=asset_labels(points, x_span, y_span),
+        textposition="top center",
+        textfont=dict(size=LABEL_SIZE, color=SECONDARY),
+        customdata=[
+            [
+                title(str(asset)),
+                METRICS["expected_return"].show(row["expected_return"]),
+                METRICS["volatility"].show(row["volatility"]),
+            ]
+            for asset, row in points.iterrows()
+        ],
+        hovertemplate="%{customdata[0]}<br>" + "<br>".join(rows) + "<extra></extra>",
     )
 
 
@@ -232,14 +322,22 @@ def target_traces(target: pd.DataFrame, y_span: float) -> list[go.Scatter]:
 
 
 def figure(
-    frontier, selected: list[str], weights: dict, cloud=None, line=None, target=None
+    frontier,
+    selected: list[str],
+    weights: dict,
+    cloud=None,
+    line=None,
+    target=None,
+    assets=None,
+    names=None,
 ) -> go.Figure:
     """frontier is an optimizer.frontier.Frontier; selected the method keys to draw; weights
     each method's weights by method key (`PortfolioResult.weights`), for the largest holdings
     in its hover box.
 
     The layers, each drawn only when given: cloud, an optimizer.frontier.Cloud; line, a
-    CapitalMarketLine that has points; target, the rows of `TargetRisk.points` to mark.
+    CapitalMarketLine that has points; target, the rows of `TargetRisk.points` to mark;
+    assets, the single assets (`asset_points`), with names, `PriceData.names`, for their hover.
     """
     points, methods = frontier.points, frontier.methods
     metric_rows = [
@@ -248,7 +346,7 @@ def figure(
     # The axes depend on the line, on every method that solved and on the layers that are on,
     # never on the method selection, so they stay still while methods are ticked and unticked.
     layers = [layer.points for layer in (cloud, line) if layer is not None]
-    layers += [target] if target is not None else []
+    layers += [frame for frame in (target, assets) if frame is not None]
     x_range = axis_range(pd.concat(frame["volatility"] for frame in [points, methods, *layers]))
     y_range = axis_range(
         pd.concat(frame["expected_return"] for frame in [points, methods, *layers])
@@ -267,6 +365,10 @@ def figure(
         fig.add_trace(cloud_trace(cloud))
     if line is not None:
         fig.add_traces(line_traces(line, x_range[1] - x_range[0]))
+    if assets is not None:
+        fig.add_trace(
+            asset_trace(assets, names or {}, x_range[1] - x_range[0], y_range[1] - y_range[0])
+        )
     # A point of the line that prints the figures of a drawn method is that method's point (the
     # minimum-variance and the maximum-Sharpe portfolios are on the line): its box is titled with
     # the method's name, not the line's, whichever of the two the pointer picks (H14). The title

@@ -196,7 +196,7 @@ def legend(
     """A chart's legend, drawn by the page so it wraps on a phone and matches the table's
     headers: one colored dot per (method key, name), between the entries for what is not a
     method. Those are (mark, name), the mark being the stylesheet's drawing of the entry:
-    `line`, `ring`, `cloud`, `cml`, `cash`, `invested` (.po-legend__(mark))."""
+    `line`, `ring`, `cloud`, `cml`, `asset`, `cash`, `invested` (.po-legend__(mark))."""
 
     def entry(mark: str, name: str) -> str:
         return (

@@ -1,5 +1,6 @@
 """The Comparison tab: the efficient frontier with the selected methods on it, the layers a
-visitor can add to it (random portfolios, the capital market line) and the portfolio for a
+visitor can add to it (random portfolios, the capital market line, the single assets) and the
+portfolio for a
 volatility of their choice.
 
 The layers and the chosen volatility are not methods: they do not follow the method selector.
@@ -33,6 +34,8 @@ from labels import (
     LAYER_LINE,
     LAYER_LINE_HELP,
     LAYER_SECTIONS,
+    LAYER_SINGLE,
+    LAYER_SINGLE_HELP,
     LAYER_TARGET,
     LAYER_TARGET_HELP,
     LINE_NOTE,
@@ -40,6 +43,7 @@ from labels import (
     METRICS,
     POINTS_REGION,
     POINTS_TABLE,
+    SINGLE_NOTE,
     TARGET_ALL_CASH,
     TARGET_BELOW_FRONTIER,
     TARGET_BELOW_FRONTIER_BARELY,
@@ -66,6 +70,7 @@ from optimizer.methods import OptimizationError
 LAYERS = {  # name: (label, one-line help); all off until the visitor ticks them
     "cloud": (LAYER_CLOUD, LAYER_CLOUD_HELP),
     "line": (LAYER_LINE, LAYER_LINE_HELP),
+    "single": (LAYER_SINGLE, LAYER_SINGLE_HELP),
     "target": (LAYER_TARGET, LAYER_TARGET_HELP),
 }
 TARGET_MARKS = {"with_cash": "cash", "fully_invested": "invested"}  # legend marks
@@ -334,6 +339,12 @@ def render(view) -> None:
         # Every mix of one asset is the asset itself, so no random portfolio shows: the
         # checkbox stays, but the chart, its legend and its note leave the layer out.
         cloud = cache.cloud(*key) if on["cloud"] and not one_asset else None
+        # The same holds for the single assets: the one asset is the chart's single point.
+        assets = (
+            frontier_chart.asset_points(cache.inputs_for(*key))
+            if on["single"] and not one_asset
+            else None
+        )
         market_line = cache.market_line(*key) if on["line"] else None
         line = market_line if market_line is not None and market_line.reason is None else None
 
@@ -354,6 +365,7 @@ def render(view) -> None:
         drawn = [(k, name) for k, name in frontier.methods["name"].items() if k in view.selected]
         marks = [("cloud", LAYER_CLOUD)] if cloud is not None else []
         marks += [("cml", LAYER_LINE)] if line is not None else []
+        marks += [("asset", LAYER_SINGLE)] if assets is not None else []
         marks += [(TARGET_MARKS[row], TARGET_NAMES[row]) for row in rows]
         page.legend(
             drawn,
@@ -367,8 +379,12 @@ def render(view) -> None:
             cloud=cloud,
             line=line,
             target=result.points.loc[rows] if result is not None else None,
+            assets=assets,
+            names=view.names,
         )
-        alt = frontier_alt(cloud is not None, line is not None, result is not None)
+        alt = frontier_alt(
+            cloud is not None, line is not None, result is not None, assets is not None
+        )
         page.chart(figure, "frontier", alt)
         if result is not None:
             target_result(result, rows)
@@ -380,6 +396,8 @@ def render(view) -> None:
         page.chart_note(shared_point([names[k] for k in keys]))
     if cloud is not None:
         page.chart_note(CLOUD_NOTE)
+    if assets is not None:
+        page.chart_note(SINGLE_NOTE)
     if frontier_chart.draws(figure, "cml-theory"):  # only with a dashed stretch to see
         page.chart_note(LINE_NOTE)
     elif market_line is not None and line is None:

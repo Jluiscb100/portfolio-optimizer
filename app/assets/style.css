@@ -914,6 +914,7 @@
 .po-legend__ring,
 .po-legend__cloud,
 .po-legend__cml,
+.po-legend__asset,
 .po-legend__cash,
 .po-legend__invested {
   flex: none;
@@ -933,6 +934,16 @@
   height: 0.6rem;
   border-radius: 50%;
   background: #E4E1EC;
+}
+
+/* A single asset: a pale dot in a grey ring, as on the chart (equal weight is a filled grey
+   dot). */
+.po-legend__asset {
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  background: #E4E1EC;
+  border: 1.5px solid #6B6878;
 }
 
 .po-legend__cml {
@@ -1328,6 +1339,13 @@
      draws each figure in a g.heatmap-label and redraws them on every relayout; this rule
      holds through each redraw. */
   .st-key-po-chart-correlation g.heatmap-label {
+    display: none;
+  }
+
+  /* The single assets' tickers on the frontier chart: their room is judged for a desktop
+     plot (charts/frontier.py, LABEL_PLOT_WIDTH), so at this width they are left out and a tap
+     on a dot says it. Plotly draws each in a g.textpoint, the chart's only text points. */
+  .st-key-po-chart-frontier g.textpoint {
     display: none;
   }
 

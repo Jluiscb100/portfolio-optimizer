@@ -791,6 +791,7 @@ HIGHLIGHT_NOTE = "Highlighted: the strongest value in each row among the methods
 LAYERS = {
     "cloud": "Random portfolios",
     "line": "Capital market line",
+    "single": "Single assets",
     "target": "Choose a volatility",
 }
 # The Risk tab's info controls (tests/test_app_risk.py holds their wording): one beside each

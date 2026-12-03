@@ -1126,10 +1126,13 @@ def test_the_chart_opens_without_layers_and_each_has_a_checkbox_beside_it():
     # Counts and lines about shared points only where the results put methods on one point.
     assert len(figure["layout"].get("annotations", [])) == len(sharing(run))
     assert shared_lines(at) == expected_shared_lines(run)
-    boxes = {name: at.checkbox(key=f"layer-{name}") for name in ["cloud", "line", "target"]}
+    boxes = {
+        name: at.checkbox(key=f"layer-{name}") for name in ["cloud", "line", "single", "target"]
+    }
     assert [b.label for b in boxes.values()] == [
         labels.LAYER_CLOUD,
         labels.LAYER_LINE,
+        labels.LAYER_SINGLE,
         labels.LAYER_TARGET,
     ]
     assert not any(b.value or b.disabled for b in boxes.values())
@@ -1139,6 +1142,7 @@ def test_the_chart_opens_without_layers_and_each_has_a_checkbox_beside_it():
     for name, definition in [
         ("cloud", labels.LAYER_CLOUD_HELP),
         ("line", labels.LAYER_LINE_HELP),
+        ("single", labels.LAYER_SINGLE_HELP),
         ("target", labels.LAYER_TARGET_HELP),
     ]:
         assert f'role="tooltip" id="po-def-layer-{name}">{definition}' in text
@@ -1233,6 +1237,160 @@ def test_the_capital_market_line_is_the_packages_and_the_axis_reaches_zero_only_
     assert not {"cml", "cml-theory", "risk-free"} & set(kinds(after))
     for axis in ["xaxis", "yaxis"]:
         assert after["layout"][axis]["range"] == before[axis]["range"]
+
+
+# The single assets (merge F, H17): each asset held on its own, from the chart's own inputs.
+
+
+def asset_trace(figure: dict) -> dict:
+    found = [t for t in figure["data"] if t["meta"]["kind"] == "asset"]
+    assert len(found) == 1
+    return found[0]
+
+
+def beyond_the_line(frontier, x: np.ndarray, y: np.ndarray) -> list[int]:
+    """The dots above and to the left of the frontier: inside its range of average return and
+    calmer than the line at that return."""
+    line = frontier.points.sort_values("expected_return")
+    low, high = line["expected_return"].min(), line["expected_return"].max()
+    return [
+        i
+        for i in range(len(x))
+        if low <= y[i] <= high
+        and x[i] < np.interp(y[i], line["expected_return"], line["volatility"]) - 1e-9
+    ]
+
+
+def test_the_single_assets_are_the_charts_inputs_and_drawn_only_when_ticked():
+    at = run_app()
+    before = chart(at, "frontier")["layout"]
+    tick(at, "single")
+    inputs, _, frontier = package_frontier(at)
+    labels = sys.modules["labels"]
+    names = optimizer.data.saved_prices(list(DEFAULT_PRESET), 5).names
+
+    assert not at.exception
+    figure = chart(at, "frontier")
+    trace = asset_trace(figure)
+    x, y = numbers(trace["x"]), numbers(trace["y"])
+    # Ten dots on the example, each at its own average return and the square root of its own
+    # variance in the inputs every portfolio on the chart is measured with.
+    assert len(x) == len(DEFAULT_PRESET) == 10
+    np.testing.assert_array_equal(x, np.sqrt(np.diag(inputs.cov.to_numpy())))
+    np.testing.assert_array_equal(y, inputs.mu.to_numpy())
+    assert beyond_the_line(frontier, x, y) == []
+    # The hover box: the ticker, the name the data layer has for it, and the table's figures.
+    for i, asset in enumerate(DEFAULT_PRESET):
+        title, average, volatility = trace["customdata"][i]
+        assert title.startswith(f"<b>{asset}</b>") and names[asset] in unescape(title)
+        assert (average, volatility) == (format_percent(y[i]), format_percent(x[i]))
+    assert "<b>%{customdata[1]}</b>" in trace["hovertemplate"]
+    # Grey, and not a method's dot: a pale fill in a grey ring (equal weight is filled grey).
+    assert trace["marker"]["color"] == "#E4E1EC"
+    assert trace["marker"]["line"]["color"] == "#6B6878"
+    assert trace["textfont"]["color"] == "#6B6878"
+    # Over the random portfolios and the line, under the frontier and the methods.
+    order = kinds(figure)
+    assert order.index("asset") < order.index("frontier") < order.index("method")
+    assert legend(at, 0) == ["Efficient frontier", *METHOD_NAMES, labels.LAYER_SINGLE]
+    assert chart_notes(at) == [labels.SINGLE_NOTE, FRONTIER_IN_SAMPLE]
+    assert [e.proto.alt for e in frontier_charts(at)] == [
+        " ".join([labels.FRONTIER_ALT, labels.ALT_SINGLE])
+    ]
+    # The axes take in every dot; zero stays the line layer's business.
+    for axis, values in [("xaxis", x), ("yaxis", y)]:
+        low, high = figure["layout"][axis]["range"]
+        assert low < values.min() and values.max() < high
+    assert figure["layout"]["xaxis"]["range"][0] > 0
+
+    at.checkbox(key="layer-single").uncheck().run()
+    after = chart(at, "frontier")
+    assert "asset" not in kinds(after) and labels.SINGLE_NOTE not in page_text(at)
+    for axis in ["xaxis", "yaxis"]:
+        assert after["layout"][axis]["range"] == before[axis]["range"]
+
+
+def test_with_the_max_weight_at_100_the_line_reaches_the_asset_with_the_highest_return():
+    at = tick(run_app(), "single")
+    at.slider(key="max_weight").set_value(100).run()
+    inputs, _, frontier = package_frontier(at, cap=1.0)
+
+    trace = asset_trace(chart(at, "frontier"))
+    x, y = numbers(trace["x"]), numbers(trace["y"])
+    top = int(np.argmax(y))
+    end = frontier.points.loc[frontier.points["expected_return"].idxmax()]
+    assert end["expected_return"] == pytest.approx(y[top], rel=1e-12)
+    assert end["volatility"] == pytest.approx(x[top], rel=1e-9)
+    assert beyond_the_line(frontier, x, y) == []
+    assert sys.modules["labels"].SINGLE_NOTE in chart_notes(at)  # as written, at any cap
+
+
+def test_the_single_assets_follow_the_covariance_estimator():
+    at = tick(run_app(), "single")
+    at.radio(key="covariance").set_value("ledoit_wolf").run()
+    shrunk = build_inputs(
+        example_prices(), at.slider(key="rf").value / 100, 0.30, covariance="ledoit_wolf"
+    )
+
+    x = numbers(asset_trace(chart(at, "frontier"))["x"])
+    np.testing.assert_array_equal(x, np.sqrt(np.diag(shrunk.cov.to_numpy())))
+    assert not np.array_equal(x, np.sqrt(np.diag(package_run(at)[0].cov.to_numpy())))
+
+
+def test_the_tickers_drawn_beside_the_dots_never_cover_each_other():
+    run_app()
+    chart_module = sys.modules["charts.frontier"]
+
+    def labels_for(points: list[tuple[str, float, float]], span=(0.4, 0.4)) -> list[str]:
+        frame = pd.DataFrame(
+            [p[1:] for p in points],
+            index=[p[0] for p in points],
+            columns=["volatility", "expected_return"],
+        )
+        return chart_module.asset_labels(frame, *span)
+
+    assert chart_module.LABELS_UP_TO == 12  # the heatmap's count for its figures
+    apart = [(f"A{i}", 0.02 * i, 0.03 * i) for i in range(13)]
+    assert labels_for(apart[:12]) == [name for name, _, _ in apart[:12]]
+    assert labels_for(apart) == [""] * 13  # more than 12: hover only
+    assert labels_for([(f"T{i}", 0.1 + 0.01 * i, 0.1) for i in range(30)]) == [""] * 30
+    # Two on one spot: the first keeps its ticker, the second is left to the hover.
+    assert labels_for([("KO", 0.17, 0.16), ("PG", 0.17, 0.16)]) == ["KO", ""]
+    # Side by side at one height: drawn when the two boxes do not touch.
+    wide = chart_module.LABEL_CHAR_WIDTH * 2 / chart_module.LABEL_PLOT_WIDTH * 0.4
+    assert labels_for([("KO", 0.1, 0.1), ("PG", 0.1 + wide * 0.9, 0.1)]) == ["KO", ""]
+    assert labels_for([("KO", 0.1, 0.1), ("PG", 0.1 + wide * 1.1, 0.1)]) == ["KO", "PG"]
+    # One above the other: drawn when they are a label's height apart.
+    tall = chart_module.LABEL_HEIGHT / chart_module.PLOT_HEIGHT * 0.4
+    assert labels_for([("KO", 0.1, 0.1), ("PG", 0.1, 0.1 + tall * 0.9)]) == ["KO", ""]
+    assert labels_for([("KO", 0.1, 0.1), ("PG", 0.1, 0.1 + tall * 1.1)]) == ["KO", "PG"]
+    # On a phone the stylesheet hides them all; hover says each one.
+    phone = STYLE_FILE.read_text(encoding="utf-8").split("@media (max-width: 640px)")[1]
+    assert ".st-key-po-chart-frontier g.textpoint" in phone
+
+
+def test_the_example_draws_every_ticker_that_has_room_and_the_legend_mark_is_styled():
+    at = tick(run_app(), "single")
+    chart_module = sys.modules["charts.frontier"]
+    figure = chart(at, "frontier")
+    trace = asset_trace(figure)
+    points = pd.DataFrame(
+        {"volatility": numbers(trace["x"]), "expected_return": numbers(trace["y"])},
+        index=list(DEFAULT_PRESET),
+    )
+    spans = [
+        figure["layout"][f"{a}axis"]["range"][1] - figure["layout"][f"{a}axis"]["range"][0]
+        for a in "xy"
+    ]
+
+    assert trace["text"] == chart_module.asset_labels(points, *spans)
+    assert trace["mode"] == "markers+text" and trace["textposition"] == "top center"
+    assert set(trace["text"]) - {""} <= set(DEFAULT_PRESET)
+    found = rules()
+    assert '<span class="po-legend__asset"></span>' in "".join(tab_text(at, 0))
+    body = " ".join(b for s, b in found.items() if ".po-legend__asset" in s)
+    assert "var(--method)" not in body
+    assert set(re.findall(r"#[0-9A-Fa-f]{6}\b", body)) <= {"#1A1A24", "#E4E1EC", "#6B6878"}
 
 
 def test_without_maximum_sharpe_the_line_checkbox_shows_the_packages_reason(monkeypatch):
@@ -1834,6 +1992,9 @@ def test_the_layers_wording_is_the_one_in_labels():
         labels.LAYER_CLOUD_HELP,
         labels.LAYER_LINE_HELP,
         labels.LAYER_TARGET_HELP,
+        labels.LAYER_SINGLE_HELP,
+        labels.ALT_SINGLE,
+        *labels.SINGLE_NOTE.replace(". ", ".\n").split("\n"),
         labels.LINE_NOTE,
         labels.LINE_STAYS_ON,
         *labels.TARGET_INTRO.values(),
@@ -2033,9 +2194,9 @@ def test_the_copy_document_quotes_the_labels_exactly():
             on_screen |= {v for v in value.values() if isinstance(v, str)}
     quoted = [row.split(" | ")[0][2:] for row in document.splitlines() if row.startswith("| ")]
     quoted = [text for text in quoted if text not in ("Text", "---")]
-    # 40 of the tabs, 24 of the "Page address" table, 1 of the empty state, 2 of the footer, 10 of
+    # 44 of the tabs, 25 of the "Page address" table, 1 of the empty state, 2 of the footer, 10 of
     # "Start here" under the answer, 2 of the Inputs and Data tabs
-    assert len(quoted) == 79
+    assert len(quoted) == 84
     assert len(set(quoted)) == len(quoted)
     assert [text for text in quoted if text not in on_screen] == []
     for name in ["LINE_NOTE", "TARGET_MODEL", "LAYER_TARGET_HELP", "METHODOLOGY_UNAVAILABLE"]:

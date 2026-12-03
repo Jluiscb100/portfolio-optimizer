@@ -13,6 +13,9 @@ The source is `app/labels.py`; this page copies it for the owner's review, and a
 | Draws the straight line from the risk-free rate through Maximum Sharpe: the mixes of cash and that portfolio. | Info bubble beside the "Capital market line" checkbox |
 | Beyond Maximum Sharpe the line is dashed: reaching it would mean borrowing at the risk-free rate, which this app does not model, so it is shown only as theory. | Under the chart while the line's dashed stretch is drawn; hidden when there is no dashed stretch to see (for example a frontier of one point) |
 | Risk-free rate | Title of the hover box on the small ring where the line starts, at zero volatility |
+| Single assets | Checkbox above the chart (merge F, H17); also the legend entry while its dots are drawn |
+| Shows each asset on its own as a dot, so you can compare holding one asset with the mixes. | Info bubble beside the "Single assets" checkbox |
+| Each grey dot is one asset held on its own. The max weight per asset keeps the methods from holding a single asset, so some dots can sit beyond the line. Move it to 100% and the line reaches them. | Under the chart while "Single assets" is ticked and there are two or more assets (the owner's wording, to be confirmed). Each dot's hover box has the ticker, the company or fund name when the app has one, and its average return and volatility |
 | Efficient frontier (one point) | Legend entry when the frontier is a single point (drawn as a ring) |
 | {names} share a point on the chart, marked {sign}. | Under the chart when two or more ticked methods sit on the same point; the sign is also drawn beside that point |
 | The efficient frontier's points as a table | Label of the expander under the chart |
@@ -56,6 +59,7 @@ Read by screen readers; each sentence is added after the chart's existing descri
 |---|---|
 | Random portfolios are dots behind the line. | Alt text while "Random portfolios" is ticked |
 | The capital market line runs from the risk-free rate through Maximum Sharpe. | Alt text while the line is drawn |
+| Grey dots show each asset held on its own. | Alt text while the single assets are drawn |
 | Diamond markers show the portfolio for the chosen volatility. | Alt text while a chosen volatility is shown |
 
 ## Methodology tab
@@ -73,7 +77,7 @@ The tab's body is `docs/methodology.md`; only the tab's own words are listed her
 
 ## Page address
 
-The selection is kept in the page address, with the open tab, the two chart layers and the chosen volatility, so it can be shared by link. A value in a link that cannot be used falls back to the default, with one notice above the results that names the controls and never repeats the value. `{names}` is filled in from the control names below (for example "the period and the risk-free rate") and `{limit}` with the most assets the app takes (30). Each notice is shown once: it is gone at the visitor's next action.
+The selection is kept in the page address, with the open tab, the three chart layers and the chosen volatility, so it can be shared by link. A value in a link that cannot be used falls back to the default, with one notice above the results that names the controls and never repeats the value. `{names}` is filled in from the control names below (for example "the period and the risk-free rate") and `{limit}` with the most assets the app takes (30). Each notice is shown once: it is gone at the visitor's next action.
 
 Assets, typed or in a link, are used only if they look like a ticker symbol: at most 20 plain characters, letters and digits (at least one letter) that may be joined by a single ".", "-" or "=", with "^" allowed in front. Anything else is left out before any lookup and is never repeated on the page: one notice gives the number of entries left out, `{count}`.
 
@@ -95,6 +99,7 @@ When Yahoo Finance gives nothing for the selection as a whole (it did not answer
 | the covariance estimator | In `{names}`: an unknown estimator |
 | the random portfolios | In `{names}`: a "cloud" that is not 1 |
 | the capital market line | In `{names}`: a "line" that is not 1 |
+| the single assets | In `{names}`: a "single" that is not 1 |
 | the target volatility | In `{names}`: a "target" that is not "auto" or a percent on the slider's steps, or is outside the range these assets can reach |
 | the open tab | In `{names}`: an unknown tab |
 | the scale of the growth chart | In `{names}`: a "scale" that is not "log" |

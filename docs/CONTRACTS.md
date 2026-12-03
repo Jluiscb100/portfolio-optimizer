@@ -326,7 +326,7 @@ Rules:
 | `cap` | the max weight per asset, a whole percent (`25`) | the visitor has not chosen a cap, so it follows the number of assets | A whole number from 5 to 100; otherwise the cap follows the number of assets, notice. A cap from a link counts as chosen |
 | `methods` | the ticked method keys in the fixed order (`min_variance+max_sharpe`) | all five are ticked | Keys separated by spaces or commas, in any order; none, or any unknown key, makes the whole value unusable: all five, notice |
 | `cov` | `sample` or `ledoit_wolf` | `sample` | the sample estimator, notice |
-| `cloud`, `line` | `1` | the visitor has not ticked the box (the line held on beside a mix with cash is not written) | Anything but `1`: unticked, notice |
+| `cloud`, `line`, `single` | `1` (`single` is "Single assets", merge F, H17) | the visitor has not ticked the box (the line held on beside a mix with cash is not written) | Anything but `1`: unticked, notice |
 | `target` | `auto` while the slider follows its default; otherwise the volatility in percent with one decimal (`12.3`) | "Choose a volatility" is off | Its presence ticks "Choose a volatility". Not `auto` and not plain digits on the 0.1 grid up to 1000: the box stays off, notice. On the grid but outside this selection's range: the box on, the slider at its default, notice, judged once there are results (both pending owner decision; conservative options in place) |
 | `scale` | `log` while "Log scale" is ticked above the Returns tab's Growth of 1 USD chart (merge E) | the box is off: the linear scale | Anything but `log`, in that case: the linear scale, notice |
 | `tab` | the tab's name in lower case (`methodology`) | the first tab, `comparison` | Read in any case. Not a tab's name: the first tab, notice |
@@ -362,6 +362,7 @@ Stable, because addresses and shared links name them.
 | `limitations` | Limitations (the footer's link) | `limitations` |
 | `random-portfolios` | The cloud of random portfolios | `the-cloud-of-random-portfolios` |
 | `capital-market-line` | The capital market line | `the-capital-market-line` |
+| `single-assets` | Single assets on the chart | `single-assets-on-the-chart` |
 | `target-risk` | The target-volatility portfolio | `the-target-volatility-portfolio` |
 | `concentration` | Concentration | `concentration` |
 | `top-3-weight` | Top 3 weight | `top-3-weight` |

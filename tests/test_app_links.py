@@ -117,7 +117,7 @@ def check_links(at: AppTest) -> dict[str, str]:
     # metrics, methods, layers, the highlight note, the Risk tab's three headings and three
     # rows, the Data tab's two headings and six columns, the Inputs tab's two headings, the
     # Returns tab's two headings and three rows
-    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 2 + 6 + 2 + 5
+    assert len(tags) == 7 + 5 + 4 + 1 + 3 + 3 + 2 + 6 + 2 + 5
     for tag in tags:
         assert tag.endswith(' target="_self">') and "rel=" not in tag and "_blank" not in tag
         assert parts(href(tag))[0] == expected, tag
@@ -167,6 +167,8 @@ def test_every_link_carries_the_selection_after_each_change():
     assert check_links(at)["cloud"] == "1"
     tick(at, "line")
     assert check_links(at)["line"] == "1"
+    tick(at, "single")
+    assert check_links(at)["single"] == "1"
     tick(at, "target")
     assert check_links(at)["target"] == "auto"
     slider = at.slider(key="target")
@@ -184,6 +186,7 @@ def test_every_link_carries_the_selection_after_each_change():
         "cov",
         "cloud",
         "line",
+        "single",
         "target",
         "tab",
     ]
@@ -518,7 +521,7 @@ def test_an_address_is_escaped_where_it_is_written_into_a_link():
     assert not at.exception
     tags = [*learn_more_tags(at), footer_tag(at)]
     # The Data tab's eight, the Inputs tab's two, the Returns tab's five, the footer.
-    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 2 + 6 + 2 + 5 + 1
+    assert len(tags) == 7 + 5 + 4 + 1 + 3 + 3 + 2 + 6 + 2 + 5 + 1
     for tag in tags:
         assert 'href="?x=&quot;&gt;&lt;b onmouseover=alert(1)&gt;&amp;y=&#x27;#z"' in tag
         assert href(tag) == hostile

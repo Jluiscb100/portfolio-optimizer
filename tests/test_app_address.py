@@ -1489,11 +1489,13 @@ def click_tab(at: AppTest, name: str) -> AppTest:
 
 def layers(at: AppTest) -> dict[str, tuple[bool, bool]]:
     """(ticked, disabled) for each layer checkbox beside the chart."""
-    boxes = {name: at.checkbox(key=f"layer-{name}") for name in ["cloud", "line", "target"]}
+    boxes = {
+        name: at.checkbox(key=f"layer-{name}") for name in ["cloud", "line", "single", "target"]
+    }
     return {name: (box.value, box.disabled) for name, box in boxes.items()}
 
 
-OFF = {"cloud": (False, False), "line": (False, False), "target": (False, False)}
+OFF = {name: (False, False) for name in ["cloud", "line", "single", "target"]}
 HELD = (True, True)  # the line beside a mix with cash: on, and not the visitor's to untick
 
 
@@ -1578,6 +1580,7 @@ def test_a_click_on_a_tab_writes_it_and_the_first_tab_takes_it_out():
     [
         ({"cloud": "1"}, {"cloud": (True, False)}, None, None),
         ({"line": "1"}, {"line": (True, False)}, None, None),
+        ({"single": "1"}, {"single": (True, False)}, None, None),
         ({"target": "auto"}, {"target": (True, False), "line": HELD}, EXAMPLE_DEFAULT, None),
         ({"target": STEP_TEXT}, {"target": (True, False), "line": HELD}, STEP, None),
         (
@@ -1594,13 +1597,18 @@ def test_a_click_on_a_tab_writes_it_and_the_first_tab_takes_it_out():
             None,
         ),
         (
-            {"cloud": "1", "line": "1", "target": HIGH_TEXT},
-            {"cloud": (True, False), "line": HELD, "target": (True, False)},
+            {"cloud": "1", "line": "1", "single": "1", "target": HIGH_TEXT},
+            {
+                "cloud": (True, False),
+                "line": HELD,
+                "single": (True, False),
+                "target": (True, False),
+            },
             HIGH_STEP,
             None,
         ),
     ],
-    ids=["cloud", "line", "auto", "a step", "no decimal", "0", "top", "all three"],
+    ids=["cloud", "line", "single", "auto", "a step", "no decimal", "0", "top", "all four"],
 )
 def test_the_layers_of_an_address_are_on_the_chart(params, ticked, slider, written):
     at = open_at(params)
@@ -1613,6 +1621,7 @@ def test_the_layers_of_an_address_are_on_the_chart(params, ticked, slider, writt
     drawn = kinds(chart(at, "frontier"))
     assert ("cloud" in drawn) == ("cloud" in params)
     assert ("cml" in drawn) == ("line" in params or "target" in params)
+    assert ("asset" in drawn) == ("single" in params)
     assert ("target" in drawn) == ("target" in params)
     assert bool(cards(at)) == ("target" in params)
     assert controls(at) == DEFAULTS and opening_index(at) == 0
@@ -1625,8 +1634,12 @@ def test_each_layer_writes_its_parameter_and_unticking_takes_it_out():
     assert dict(at.query_params) == {"cloud": "1"}
     tick(at, "line")
     assert dict(at.query_params) == {"cloud": "1", "line": "1"}
+    tick(at, "single")
+    assert dict(at.query_params) == {"cloud": "1", "line": "1", "single": "1"}
     at.checkbox(key="layer-cloud").uncheck().run()
     at.checkbox(key="layer-line").uncheck().run()
+    assert dict(at.query_params) == {"single": "1"}
+    at.checkbox(key="layer-single").uncheck().run()
     assert dict(at.query_params) == {}
 
     tick(at, "target")
@@ -1641,6 +1654,37 @@ def test_each_layer_writes_its_parameter_and_unticking_takes_it_out():
     assert dict(at.query_params) == {"target": f"{EXAMPLE_DEFAULT:.1f}"}
     at.checkbox(key="layer-target").uncheck().run()
     assert dict(at.query_params) == {} and not at.exception
+
+
+def single_assets(at: AppTest) -> list[dict]:
+    return [t for t in chart(at, "frontier")["data"] if t["meta"]["kind"] == "asset"]
+
+
+def test_with_one_asset_the_single_assets_box_stays_and_adds_nothing(monkeypatch):
+    # The one asset is the chart's single point already: like the random portfolios, the box
+    # stays ticked and in the address, and the chart, its legend and its notes leave it out.
+    fake_yahoo(monkeypatch)
+    at = open_at({"assets": "NVDA", "single": "1"})
+    labels = sys.modules["labels"]
+
+    assert not at.exception and notices(at, LINK_TITLE) == []
+    assert layers(at) == OFF | {"single": (True, False)}
+    assert dict(at.query_params) == {"assets": "NVDA", "single": "1"}
+    assert single_assets(at) == []
+    assert labels.LAYER_SINGLE not in legend(at, 0)
+    assert labels.SINGLE_NOTE not in page_text(at)
+
+
+def test_thirty_single_assets_are_dots_with_their_tickers_in_hover_only(monkeypatch):
+    fake_yahoo(monkeypatch)
+    tickers = [f"T{chr(65 + i // 26)}{chr(65 + i % 26)}" for i in range(30)]
+    at = open_at({"assets": " ".join(tickers), "single": "1"})
+
+    assert not at.exception
+    (trace,) = single_assets(at)
+    assert len(trace["customdata"]) == 30 and trace["text"] == [""] * 30
+    # No name for a ticker the data layer has none for: the ticker alone, never a guess.
+    assert [row[0] for row in trace["customdata"]] == [f"<b>{t}</b>" for t in tickers]
 
 
 def test_the_line_held_on_by_the_slider_is_not_written_as_the_visitors_choice():
@@ -1679,6 +1723,9 @@ def test_the_line_held_on_by_the_slider_is_not_written_as_the_visitors_choice():
         ({"cloud": ""}, "the random portfolios"),
         ({"line": "2"}, "the capital market line"),
         ({"line": "true"}, "the capital market line"),
+        ({"single": "yes"}, "the single assets"),
+        ({"single": "0"}, "the single assets"),
+        ({"single": ""}, "the single assets"),
         ({"target": "-3"}, "the target volatility"),
         ({"target": "abc"}, "the target volatility"),
         ({"target": "15.25"}, "the target volatility"),  # between two steps of the slider
@@ -1810,7 +1857,7 @@ def test_an_address_that_opens_on_a_state_without_results_keeps_its_tab_and_laye
     at.slider(key="max_weight").set_value(30).run()
 
     assert opening_index(at) == 6 and target(at) == STEP
-    assert layers(at) == {"cloud": (True, False), "line": HELD, "target": (True, False)}
+    assert layers(at) == OFF | {"cloud": (True, False), "line": HELD, "target": (True, False)}
     assert dict(at.query_params) == shared | {"cap": "30"}
 
 
@@ -1841,7 +1888,7 @@ def test_back_and_forward_restore_the_tab_and_the_layers():
 
     go_to(last)
     assert opening_index(at) == 0 and target(at) == OTHER_STEP
-    assert layers(at) == {"cloud": (True, False), "line": HELD, "target": (True, False)}
+    assert layers(at) == OFF | {"cloud": (True, False), "line": HELD, "target": (True, False)}
     assert dict(at.query_params) == last and input_notices(at) == []
 
 
@@ -1873,7 +1920,7 @@ def test_a_full_address_gives_the_same_view_as_the_same_choices_made_by_hand():
     mine.slider(key="max_weight").set_value(45).run()
     mine.checkbox(key="pick-risk_parity").uncheck().run()
     mine.radio(key="covariance").set_value("ledoit_wolf").run()
-    tick(mine, "cloud", "line", "target")
+    tick(mine, "cloud", "line", "single", "target")
     slider = mine.slider(key="target")
     chosen = round(slider.max - 1.0, 1)
     assert slider.min < chosen < slider.max and chosen != slider.value
@@ -1893,8 +1940,13 @@ def test_a_full_address_gives_the_same_view_as_the_same_choices_made_by_hand():
     assert whole_view(theirs) == whole_view(mine)
     view = whole_view(theirs)
     assert view["tab"] == 1 and view["target"] == chosen and len(view["cards"]) >= 1
-    assert view["layers"] == {"cloud": (True, False), "line": HELD, "target": (True, False)}
-    assert {"cloud", "cml", "target"} <= set(kinds(view["chart"]))
+    assert view["layers"] == OFF | {
+        "cloud": (True, False),
+        "line": HELD,
+        "single": (True, False),
+        "target": (True, False),
+    }
+    assert {"cloud", "cml", "asset", "target"} <= set(kinds(view["chart"]))
     assert view["table"] != "" and view["answer"] != []
     assert dict(theirs.query_params) == shared
 
@@ -2138,6 +2190,7 @@ def test_every_period_estimator_and_method_has_a_code_that_round_trips():
         "cov",
         "cloud",
         "line",
+        "single",
         "target",
         "scale",
         "tab",

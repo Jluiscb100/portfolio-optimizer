@@ -308,6 +308,7 @@ PARAMS = [
     ),
     Param("cloud", parse_on, lambda on: "1", *layer("cloud")),
     Param("line", parse_on, lambda on: "1", *layer("line")),
+    Param("single", parse_on, lambda on: "1", *layer("single")),
     Param("target", parse_target, show_target, get_target, put_target),
     Param("scale", parse_scale, lambda on: LOG, get_scale, put_scale),
     Param("tab", tabs.named, str.lower, get_tab, tabs.open_on),

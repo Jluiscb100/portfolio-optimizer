@@ -354,12 +354,14 @@ MAX_SHARPE = MaxSharpe.name  # the package's name for the method the line goes t
 LAYER_SECTIONS = {
     "cloud": "random-portfolios",
     "line": "capital-market-line",
+    "single": "single-assets",
     "target": "target-risk",
 }
 METHODOLOGY_SECTIONS.update(
     {
         "random-portfolios": "The cloud of random portfolios",
         "capital-market-line": "The capital market line",
+        "single-assets": "Single assets on the chart",
         "target-risk": "The target-volatility portfolio",
     }
 )
@@ -391,6 +393,18 @@ CLOUD_NOTE = (
     "and covariances as everything else on this chart. It is not a simulation of returns."
 )
 RISK_FREE_NAME = "Risk-free rate"  # hover title of the line's start, at zero volatility
+
+# Each asset on its own as a grey dot (merge F, H17). The note under the chart is the owner's
+# wording, to be confirmed by him.
+LAYER_SINGLE = "Single assets"  # the checkbox and the legend entry
+LAYER_SINGLE_HELP = (
+    "Shows each asset on its own as a dot, so you can compare holding one asset with the mixes."
+)
+SINGLE_NOTE = (
+    "Each grey dot is one asset held on its own. The max weight per asset keeps the methods "
+    "from holding a single asset, so some dots can sit beyond the line. Move it to 100% and "
+    "the line reaches them."
+)
 
 LAYER_TARGET = "Choose a volatility"  # the checkbox that shows the slider and its markers
 LAYER_TARGET_HELP = (
@@ -480,10 +494,11 @@ POINTS_REGION = "Points of the efficient frontier"  # the table's name
 ALT_CLOUD = "Random portfolios are dots behind the line."
 ALT_LINE = f"The capital market line runs from the risk-free rate through {MAX_SHARPE}."
 ALT_TARGET = "Diamond markers show the portfolio for the chosen volatility."
+ALT_SINGLE = "Grey dots show each asset held on its own."
 
 
-def frontier_alt(cloud: bool, line: bool, target: bool) -> str:
-    extra = [(cloud, ALT_CLOUD), (line, ALT_LINE), (target, ALT_TARGET)]
+def frontier_alt(cloud: bool, line: bool, target: bool, single: bool = False) -> str:
+    extra = [(cloud, ALT_CLOUD), (line, ALT_LINE), (single, ALT_SINGLE), (target, ALT_TARGET)]
     return " ".join([FRONTIER_ALT, *(text for shown, text in extra if shown)])
 
 
@@ -504,6 +519,7 @@ LINK_CONTROLS = {
     "cov": "the covariance estimator",
     "cloud": "the random portfolios",
     "line": "the capital market line",
+    "single": "the single assets",
     "target": "the target volatility",
     "scale": "the scale of the growth chart",
     "tab": "the open tab",
