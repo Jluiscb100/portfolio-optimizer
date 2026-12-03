@@ -9,7 +9,7 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 Updated 2026-12-03: merge F (Part 9 of `docs/PLAN.md`, the corrections from the user and design review) is complete on `wip/corrections` (`4ce7977`, pushed): every item built, full review PASS (code and browser), full suite 1713 passed. `main` is unchanged at `6316b8a`.
 
-**Whose turn.** The owner: his go for `main`, and the open decisions of the orchestrator's closing report of 3 Dec (the F1 note wording as built, the single-assets note, the H17 axes, G4, V3).
+**Whose turn.** The owner approved everything and V3 is built and reviewed (`3d491e6`). Left before `main`: two clean full runs in a row with nothing else running (memory was too short on 3 Dec; see the Decisions log). Then merge, push, his reboot, deployed check.
 
 **Next steps, in order.**
 1. Apply his answers on `wip/corrections` (small text or CSS changes; a change review with the browser step if the screen changes).
@@ -38,6 +38,8 @@ Updated 2026-12-03: merge F (Part 9 of `docs/PLAN.md`, the corrections from the 
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-03] Before the merge of F, two full runs alone at `3d491e6` (owner's condition): run 1, 1713 passed (12 min); run 2, 2 failed, 1711 passed (21 min): `tests/test_app_smoke.py::test_an_empty_selection_arriving_in_state_goes_back_to_all_five` and `tests/test_app_smoke.py::test_the_educational_line_and_the_footer_show_in_every_state[cap warning]`; both pass alone (7 passed in 25 s). The machine had 1.8 GB free of 15.7 (the owner's own browser and editor; no leftover headless browsers). Likely cause, not proven (the failure text was not kept): AppTest's 60 s script timeout under memory pressure. Two more runs with failure details were stopped by Claude Code for critically low memory. `main` NOT merged: the owner's condition (two clean full runs, nothing else running) is not met yet; watch also these two tests in CI.
 
 - [2026-12-03] Owner decisions on the merge F closing report. (1) The F1 wording approved as built. (2) The single-assets note approved, both versions (below 100% and at 100%). (3) H17 axes: (a) for v1, the dots set the axes; (b) (axes follow the portfolios, outside dots at the edge) logged as a v2 idea in PLAN section 8. (4) G4 accepted. (5) V3 built by the orchestrator: the empty state reads "Type a ticker in the asset panel, or use the ready-made example." (`app/components/page.py`, pinned in `tests/test_app_smoke.py::test_no_ticker_shows_the_empty_state`). (6) Merge to `main` after V3 and its bounded review; before merging, the full suite twice on its own with nothing else running. Tests to watch in CI (each failed once while agents edited in parallel on 3 Dec, then passed alone and in every full run): `tests/test_app_address.py::test_a_message_beside_real_assets_is_nowhere_on_the_page_while_yahoo_is_down` and `tests/test_app_methodology.py::test_following_a_link_opens_the_methodology_tab_and_leaves_the_selection_as_it_was`. He reboots after the merge. Review of V3: reviewer on Sonnet 5.5, a departure from "strongest model reviews" said here: a one-line text change with its browser step.
 
