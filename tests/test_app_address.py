@@ -999,7 +999,9 @@ def test_a_period_change_keeps_what_the_period_dropped_in_the_box(monkeypatch):
 
     assert not at.exception
     assert at.multiselect(key="assets").value == with_abnb  # still a chip
-    assert "ABNB removed: no full history" in page_text(at)  # the data layer's note
+    assert "ABNB is left out of this period: no full history" in page_text(
+        at
+    )  # the data layer's note
     assert "<strong>3 assets</strong>" in page_text(at)  # used: the three that fit
     assert at.query_params["assets"] == " ".join(with_abnb)
 

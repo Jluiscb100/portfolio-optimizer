@@ -38,8 +38,16 @@ WARNING = "warning"  # changes what the user asked for, or how far to trust it
 # these strings.
 REMOVED = "{ticker} removed: {reason}"
 REASON_NO_PRICES = "no prices returned."
-REASON_NO_HISTORY = "no full history: first price on {first}, window starts {start}."
-REASON_MISSING = "no price on {missing:.1%} of the trading days (limit {limit:.0%})."
+# The two drops that depend on the period chosen (clean rules 1 and 2): their chip may stay in
+# the box, so these notes do not say "removed".
+TEXT_LEFT_OUT_NO_HISTORY = (
+    "{ticker} is left out of this period: "
+    "no full history (first price on {first}, the period starts on {start})."
+)
+TEXT_LEFT_OUT_MISSING = (
+    "{ticker} is left out of this period: "
+    "no price on {missing:.1%} of the trading days (limit {limit:.0%})."
+)
 REASON_NOT_SAVED = "the saved data only covers the example portfolio."
 # A ticker Yahoo knows (its lookup answered) but whose price download had nothing in it
 TEXT_NO_ANSWER = "{ticker}: Yahoo Finance sent no prices this time. Try again later."
@@ -187,10 +195,10 @@ def clean(
         if first is None:
             note = _removed(t, REASON_NOT_SAVED) if t in unsaved else _no_prices(t, looked_up)
         elif first.date() > start + timedelta(days=START_TOLERANCE_DAYS):
-            reason = REASON_NO_HISTORY.format(
-                first=format_day(first.date()), start=format_day(start)
+            text = TEXT_LEFT_OUT_NO_HISTORY.format(
+                ticker=t, first=format_day(first.date()), start=format_day(start)
             )
-            note = _removed(t, reason)
+            note = Note(WARNING, text, t)
             period.append(t)
         else:
             eligible.append(t)
@@ -212,8 +220,10 @@ def clean(
         if missing > MAX_MISSING_FRACTION:
             dropped.append(t)
             period.append(t)
-            reason = REASON_MISSING.format(missing=missing, limit=MAX_MISSING_FRACTION)
-            notes.append(_removed(t, reason))
+            text = TEXT_LEFT_OUT_MISSING.format(
+                ticker=t, missing=missing, limit=MAX_MISSING_FRACTION
+            )
+            notes.append(Note(WARNING, text, t))
     kept = raw[[t for t in eligible if t not in dropped]]
     outside = kept[[t for t in kept.columns if t in voters]].drop(index=calendar)
     outside = outside.loc[outside.notna().any(axis=1)]

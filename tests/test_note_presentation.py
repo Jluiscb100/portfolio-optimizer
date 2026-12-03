@@ -224,8 +224,8 @@ def scenarios() -> list[Scenario]:
                 "REMOVED",
                 "REASON_NO_PRICES",
                 "TEXT_NO_ANSWER",
-                "REASON_NO_HISTORY",
-                "REASON_MISSING",
+                "TEXT_LEFT_OUT_NO_HISTORY",
+                "TEXT_LEFT_OUT_MISSING",
                 "REJECT_REASON",
                 "REJECT_TYPE_REASON",
                 "TEXT_UNCONFIRMED",
@@ -268,7 +268,7 @@ def scenarios() -> list[Scenario]:
             first + year,
             failing_download,
             {},
-            ("TEXT_FALLBACK", "TEXT_SAVED_STARTS", "REASON_NO_HISTORY", "TEXT_NO_USABLE"),
+            ("TEXT_FALLBACK", "TEXT_SAVED_STARTS", "TEXT_LEFT_OUT_NO_HISTORY", "TEXT_NO_USABLE"),
         ),
         Scenario(
             "saved data ends before the requested start",
@@ -334,7 +334,7 @@ def scenarios() -> list[Scenario]:
             last,
             failing_download,
             {},
-            ("REMOVED", "REASON_MISSING", "TEXT_GAPS", "TEXT_ENDS"),
+            ("TEXT_LEFT_OUT_MISSING", "TEXT_GAPS", "TEXT_ENDS"),
             saved_path=True,
         ),
     ]

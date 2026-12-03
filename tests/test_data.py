@@ -60,10 +60,13 @@ def test_clean_drops_asset_without_full_history(fixture_prices):
     prices, dropped, notes = clean(raw, list(raw.columns), START)
     assert dropped == ["KO"]
     assert "KO" not in prices.columns
-    assert "no full history" in texts(notes)[0] and "KO" in texts(notes)[0]
     assert len(prices) == len(raw)
-    assert texts(notes)[0].endswith("window starts 2 Jan 2020.")
-    assert "first price on " in texts(notes)[0] and "-" not in texts(notes)[0].split("on ")[1]
+    assert texts(notes)[0].startswith(
+        "KO is left out of this period: no full history (first price on "
+    )
+    assert "removed" not in texts(notes)[0]
+    assert texts(notes)[0].endswith("the period starts on 2 Jan 2020).")
+    assert "-" not in texts(notes)[0].split("first price on ")[1]
 
 
 def test_format_day_has_no_leading_zero_and_a_short_month():
@@ -78,7 +81,9 @@ def test_clean_drops_asset_with_too_much_missing_data(fixture_prices):
     raw.iloc[10 : 10 + n_missing, raw.columns.get_loc("JNJ")] = np.nan
     prices, dropped, notes = clean(raw, list(raw.columns), START)
     assert dropped == ["JNJ"]
-    assert texts(notes)[0] == "JNJ removed: no price on 9.7% of the trading days (limit 5%)."
+    assert texts(notes)[0] == (
+        "JNJ is left out of this period: no price on 9.7% of the trading days (limit 5%)."
+    )
 
 
 def test_clean_removes_dates_with_small_gaps_and_reports_them(fixture_prices):
@@ -162,7 +167,11 @@ def test_f1_dropped_ticker_does_not_remove_dates():
     raw.iloc[::4, raw.columns.get_loc("JP")] = np.nan  # 25% missing, dropped
     prices, dropped, notes = clean(raw, list(raw.columns), date(2020, 1, 1), crypto=CRYPTO)
     assert dropped == ["JP"]
-    assert "JP removed" in texts(notes)[0] and "JP" not in texts(notes)[1] and len(notes) == 2
+    assert (
+        "JP is left out of this period" in texts(notes)[0]
+        and "JP" not in texts(notes)[1]
+        and len(notes) == 2
+    )
     assert texts(notes)[1] == data.TEXT_CRYPTO
     assert len(prices) == int((raw.index.day_of_week < 5).sum())
 
@@ -781,7 +790,7 @@ def test_kinds_by_meaning(monkeypatch, fixture_prices):
     assert kind("clean", "removed because") == ["info"]
     assert kind("clean", data.TEXT_CRYPTO) == ["info"]
     assert kind("clean, late", "left out") == ["info"]
-    assert set(kind("clean, missing", "removed: ")) == {"warning"}
+    assert set(kind("clean, missing", "left out of this period: ")) == {"warning"}
     assert kind("ends early", "Data ends") == ["warning"]
     assert kind("currency", "Could not confirm") == ["warning"]
     assert kind("type", "removed") == ["warning"]
@@ -1090,7 +1099,7 @@ def test_crypto_with_real_gaps_on_trading_days_is_dropped(monkeypatch):
     mixed_download(monkeypatch, ["AAPL", "MSFT", "BTC-USD"], BTC_USD=(slice(10, 40), np.nan))
     result = get_prices(["AAPL", "MSFT", "BTC-USD"], *WINDOW)
     assert result.dropped == ["BTC-USD"] and list(result.prices.columns) == ["AAPL", "MSFT"]
-    assert texts(result.notes)[0].startswith("BTC-USD removed: no price on ")
+    assert texts(result.notes)[0].startswith("BTC-USD is left out of this period: no price on ")
     assert "of the trading days (limit 5%)." in texts(result.notes)[0]
     assert data.TEXT_CRYPTO not in texts(result.notes)  # no crypto asset left
 
@@ -1441,7 +1450,10 @@ def test_saved_data_with_no_prices_in_the_window_keeps_no_prices_returned(monkey
 
 
 def removed_for_missing(ticker, share):
-    return f"{ticker} removed: no price on {share:.1%} of the trading days (limit 5%)."
+    return (
+        f"{ticker} is left out of this period: "
+        f"no price on {share:.1%} of the trading days (limit 5%)."
+    )
 
 
 def two_stocks(n=100):
