@@ -22,7 +22,6 @@ from components import (  # noqa: E402
     table,
     tabs,
 )
-from optimizer.data import REMOVED  # noqa: E402
 from optimizer.estimators import (  # noqa: E402
     TRADING_DAYS,
     InputError,
@@ -108,9 +107,9 @@ def screen_link_assets(data) -> None:
 
 
 def notes_about(data, tickers: list[str]) -> list:
-    """The data layer's notes that say why these tickers were removed ("X removed: ...")."""
-    removed = tuple(REMOVED.format(ticker=t, reason="") for t in tickers)
-    return [note for note in data.notes if note.text.startswith(removed)]
+    """The data layer's notes about these tickers, by the ticker each note is about
+    (`Note.ticker`), never by its wording."""
+    return [note for note in data.notes if note.ticker in tickers]
 
 
 def in_box(tickers: list[str]) -> list[str]:
