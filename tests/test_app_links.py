@@ -103,16 +103,22 @@ def check_links(at: AppTest) -> dict[str, str]:
     found = sorted(parts(href(tag))[1] for tag in tags)
     # Effective N and Largest weight have a bubble in the comparison table and another in the
     # Risk tab's concentration block, with the same link; the Data tab's statistics block has
-    # seven with one link, its heading's and its six columns'.
-    assert sorted(set(found)) == sorted(a for owner, a in wanted.items() if owner != "footer")
+    # seven with one link, its heading's and its six columns'. The Inputs tab's correlation
+    # heading links where the Risk tab's does, its other two headings where the Data tab's
+    # series heading does; the Returns tab's chart heading and its ending-value row share one.
+    assert sorted(set(found)) == sorted({a for owner, a in wanted.items() if owner != "footer"})
     assert sorted(a for a in set(found) if found.count(a) > 1) == [
+        "correlation",
         "effective-n",
+        "growth-of-1-usd",
         "largest-weight",
+        "returns-and-inputs",
         "statistics-for-each-asset",
     ]
     # metrics, methods, layers, the highlight note, the Risk tab's three headings and three
-    # rows, the Data tab's two headings and six columns
-    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 2 + 6
+    # rows, the Data tab's two headings and six columns, the Inputs tab's three headings, the
+    # Returns tab's two headings and three rows
+    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 2 + 6 + 3 + 5
     for tag in tags:
         assert tag.endswith(' target="_self">') and "rel=" not in tag and "_blank" not in tag
         assert parts(href(tag))[0] == expected, tag
@@ -278,7 +284,7 @@ def test_a_session_opened_on_a_link_shows_the_same_selection_with_methodology_op
     assert target(landed) == target(at) == chosen
     assert ticked(landed) == ticked(at) and "risk_parity" not in ticked(landed)
     assert cards(landed) == cards(at) and len(method_columns(landed)) == 4
-    assert opening_index(landed) == 4 and opening_index(at) == 0
+    assert opening_index(landed) == 6 and opening_index(at) == 0
     assert f'data-anchor="{anchor}"' in page_text(landed)
     assert dict(landed.query_params) == mine | {"tab": "methodology"}
     # And from there the links still carry it.
@@ -312,7 +318,7 @@ def test_no_heading_outside_the_methodology_tab_takes_the_id_of_a_methodology_he
     everywhere = [i for m in at.main.markdown for i in heading_ids(m.value)]
     assert [i for i in ours if everywhere.count(i) != 1] == []
     # The other tabs draw no heading at all, so none can ever take one of these ids.
-    for label in ["Comparison", "Weights", "Risk", "Data"]:
+    for label in ["Comparison", "Weights", "Risk", "Inputs", "Data", "Returns"]:
         tab = tabs[label]
         assert [i for m in tab.markdown for i in heading_ids(m.value)] == [], label
         assert not (tab.title or tab.header or tab.subheader), label
@@ -422,7 +428,7 @@ def test_an_address_with_the_methodology_tab_on_a_state_without_tabs_opens_the_d
 
     at.slider(key="max_weight").set_value(30).run()
 
-    assert opening_index(at) == 4 and len(method_columns(at)) == 5
+    assert opening_index(at) == 6 and len(method_columns(at)) == 5
     assert check_links(at) == {"cap": "30", "tab": "methodology"}
 
 
@@ -509,7 +515,8 @@ def test_an_address_is_escaped_where_it_is_written_into_a_link():
 
     assert not at.exception
     tags = [*learn_more_tags(at), footer_tag(at)]
-    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 2 + 6 + 1  # the Data tab's eight, the footer
+    # The Data tab's eight, the Inputs tab's three, the Returns tab's five, the footer.
+    assert len(tags) == 7 + 5 + 3 + 1 + 3 + 3 + 2 + 6 + 3 + 5 + 1
     for tag in tags:
         assert 'href="?x=&quot;&gt;&lt;b onmouseover=alert(1)&gt;&amp;y=&#x27;#z"' in tag
         assert href(tag) == hostile

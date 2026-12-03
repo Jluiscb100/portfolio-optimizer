@@ -107,6 +107,8 @@ Prices are daily adjusted closing prices from Yahoo Finance, read through the op
 
 After these steps all assets share exactly the same dates. Whenever an asset or a date is removed, the app tells you which one and why, in notes such as "no price on N% of the trading days (limit 5%)" for an asset, or "N dates left out: half or more of your stocks and ETFs had no price on them" for dates.
 
+**Unusually large one-day moves.** This is a note, not a cleaning rule. When an asset moves +100% or more, or -50% or less, in a single day on the cleaned prices, the app says so in a note and removes nothing, because one such day weighs heavily on that asset's average return and volatility and on every portfolio that holds it.
+
 **Cryptocurrencies next to stocks.** A cryptocurrency trades every day, stocks and ETFs do not. In a mixed selection the cryptocurrency is measured on the stock trading days, and what it did over a weekend or a holiday is included in the next trading day's return, so its first return after a weekend spans three days or more. No asset is removed because others trade on more days; a real gap in an asset's prices still follows the missing-data rules above. The app shows a note when this applies: "Crypto is measured on stock trading days; weekend moves are included in the next trading day's return." One more difference remains: Yahoo Finance's daily closing price for a cryptocurrency is taken at the end of the day in UTC, while a stock closes at about 4 pm New York time, so the two prices of one date are a few hours apart.
 
 **The ready-made example and the saved prices.** The example the app opens with uses a saved copy of its prices, by design: nothing is downloaded for the first view, and its period ends on the last date in the saved file. The button "Use the latest prices" fetches fresh ones from Yahoo Finance. Any other selection, and the example on dates of your own, is downloaded from Yahoo Finance when you choose it. The saved copy is also the fallback: if Yahoo Finance does not answer, the app uses it and says so on screen. It only covers the example's assets and is refreshed by hand on the first Monday of each month.
@@ -158,6 +160,8 @@ An asset's volatility is $\sigma_i = \sqrt{\Sigma_{ii}}$.
 **The Ledoit-Wolf option.** Under "More options" you can switch the covariance to the Ledoit-Wolf estimator. It blends the sample covariance with a much simpler one (every asset with the same variance and no co-movement), in a proportion chosen from the data. The result is less sensitive to noise, which helps most when there are many assets and a short period. The app uses scikit-learn's implementation, which computes the covariance with divisor $T$ rather than $T - 1$; it is annualized with $A$ in the same way.
 
 **Annualizing: 252 or 365 periods a year.** Averages and covariances are annualized with 252 periods a year, the usual count of trading days, except when every selected asset is a cryptocurrency, which trades every day: then 365 is used. Volatilities are therefore multiplied by $\sqrt{252}$ or $\sqrt{365}$. A selection that mixes cryptocurrencies with stocks or ETFs is measured on stock trading days (see Data), so 252 applies to every asset in it; so does a selection with an asset whose type Yahoo Finance cannot confirm. The average return is annualized by simple multiplication, without compounding. One-day figures (VaR, CVaR, an asset's worst and best day) are not annualized.
+
+The Inputs tab shows these inputs: the expected return of each asset, the annualized covariance matrix and the correlation heatmap. They follow the estimator chosen under "More options" (sample or Ledoit-Wolf), so they are the numbers the methods use.
 
 Every method, every metric and every chart uses these same inputs.
 
@@ -247,15 +251,41 @@ The average return and the volatility are annualized with the same number of per
 
 $$\mu = A \,\bar r \qquad \sigma = \sqrt{A}\,\sqrt{\frac{1}{T-1}\sum_{t=1}^{T}(r_t - \bar r)^2}$$
 
-The volatility here is always the sample one (divisor $T - 1$), even when you choose Ledoit-Wolf for the methods, because this tab describes the data as it is, before any estimator is applied. The screen labels it as the sample volatility, so it can differ slightly from the volatility the methods use.
+The volatility here is always the sample one (divisor $T - 1$), even when you choose Ledoit-Wolf for the methods, because this tab describes the data as it is, before any estimator is applied. The screen labels it as the sample volatility, so it can differ slightly from the volatility the methods use. The Inputs tab is the place that follows the estimator you chose.
 
 The worst and best day are the lowest and highest single-day simple returns in the period. They are not annualized.
 
-The coefficient of variation is the volatility divided by the average return, how much an asset moved for each unit of return it delivered. When the average return is zero or negative the ratio means nothing, so the screen shows "n/a" instead.
+The coefficient of variation is the volatility divided by the average return, how much an asset moved for each unit of return it delivered. It uses these same sample figures, not the chosen estimator. When the average return is zero or negative the ratio means nothing, so the screen shows "n/a" instead.
 
 $$\mathrm{CV} = \frac{\sigma}{\mu} \quad (\mu > 0) \qquad \mathrm{Sharpe} = \frac{\mu - r_f}{\sigma}$$
 
 Each asset's Sharpe ratio uses the same risk-free rate $r_f$ as the portfolios, so the two can be compared directly.
+
+## Returns over the period
+
+The Returns tab shows what each method would have done over the period you chose: how 1 USD would have grown, how deep its worst fall was and how long that fall took to recover. All of it is in-sample: the weights come from the same prices they are then tested on, so it describes the past and says nothing certain about the future.
+
+### Growth of 1 USD
+
+What 1 USD invested on the first date of the period would be worth on each later date. The portfolio keeps the same weights every day: it is rebalanced daily back to them, not bought once and left alone (buy-and-hold). With $r_{p,t}$ the portfolio's daily return (see Returns and inputs), the value starts at 1 on the first price date and then grows by each day's return:
+
+$$W_0 = 1, \qquad W_t = W_{t-1}\,(1 + r_{p,t})$$
+
+The summary is the ending value, the last $W_t$, in USD. It is not a compound annual growth rate.
+
+### Maximum drawdown
+
+The deepest fall from a peak: how far the value dropped from its highest earlier point to its lowest point after it, before it climbed back. On each date the fall is measured against the highest value reached up to that date, and the maximum drawdown is the largest of those falls:
+
+$$D_t = 1 - \frac{W_t}{\max_{s \le t} W_s}, \qquad \text{maximum drawdown} = \max_t D_t$$
+
+It is shown as a fall, for example "-25.0%". When the value never falls below an earlier value there is no drawdown and it reads 0.0%.
+
+### Recovery time of the deepest fall
+
+How long the deepest fall took to recover: the time from its peak (the last date at the highest value before the fall) to the first date on which the value is back at or above that peak. It is counted in trading days, that is, in dates with a price; when every asset is a cryptocurrency it is counted in days with a price. If the period ends before the value gets back to the peak, it reads "not yet recovered".
+
+This is the recovery time of the deepest fall only. It is not the longest time the portfolio spent below a peak, which is a different figure and can belong to a shallower fall, so it is not called the maximum drawdown duration.
 
 ## The efficient frontier
 

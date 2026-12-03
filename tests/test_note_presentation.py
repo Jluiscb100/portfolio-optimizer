@@ -65,7 +65,13 @@ PHRASES_ONCE_READ_AS_ALERT = [
 ]
 # The owner's approved table: these explain how the dates were lined up and are shown quietly;
 # every other note of the data layer is an alert.
-QUIET_TEMPLATES = {"TEXT_LEFT_OUT", "TEXT_LEFT_OUT_CRYPTO", "TEXT_GAPS", "TEXT_CRYPTO"}
+QUIET_TEMPLATES = {
+    "TEXT_LEFT_OUT",
+    "TEXT_LEFT_OUT_CRYPTO",
+    "TEXT_GAPS",
+    "TEXT_CRYPTO",
+    "TEXT_MOVE",  # the one-day move note: INFO, shown like the others (owner, 2 Dec)
+}
 
 
 def data_module():
@@ -160,6 +166,15 @@ def every_day_download(tickers, start, end):
     days = pd.date_range(start, end)
     frame = walks(days, tickers)
     frame.loc[days[days.day_of_week >= 5], tickers[:-1]] = float("nan")
+    return frame
+
+
+def big_move_download(tickers, start, end):
+    """The second ticker doubles in one day and the third halves in another."""
+    index = business_days(start, end)
+    frame = walks(index, tickers)
+    frame.loc[index[100:], tickers[1]] *= 2.0
+    frame.loc[index[200:], tickers[2]] *= 0.5
     return frame
 
 
@@ -302,6 +317,15 @@ def scenarios() -> list[Scenario]:
             calendar_download(extra_days=3, gaps=2),
             {t: ("USD", "CRYPTOCURRENCY") for t in ("COINA", "COINB", "COINC")},
             ("TEXT_LEFT_OUT_CRYPTO", "TEXT_GAPS"),
+        ),
+        Scenario(
+            "one ticker doubles in a day and another halves",
+            ["AAA", "JUMP", "DROP"],
+            start,
+            end,
+            big_move_download,
+            {},
+            ("TEXT_MOVE",),
         ),
         Scenario(
             "the example's first view on damaged saved prices",

@@ -116,13 +116,21 @@ def test_the_data_tab_sits_between_risk_and_methodology_and_opens_from_its_addre
     at = run_app()
 
     assert not at.exception
-    assert [t.label for t in at.tabs] == ["Comparison", "Weights", "Risk", "Data", "Methodology"]
+    assert [t.label for t in at.tabs] == [
+        "Comparison",
+        "Weights",
+        "Risk",
+        "Inputs",
+        "Data",
+        "Returns",
+        "Methodology",
+    ]
     assert sys.modules["labels"].TAB_DATA == "Data"
     assert sys.modules["components.tabs"].named("data") == "Data"
 
     opened = run_app_at(tab="data")
     assert not opened.exception and not opened.warning
-    assert opening_index(opened) == 3
+    assert opening_index(opened) == 4
     assert dict(opened.query_params) == {"tab": "data"}
 
 

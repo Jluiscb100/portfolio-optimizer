@@ -121,17 +121,27 @@ def as_streamlit_gets_it(block: str) -> str:
 # The frame.
 
 
-def test_four_tabs_in_order_and_no_other():
+def test_seven_tabs_in_order_and_no_other():
     at = run_app()
 
     assert not at.exception
-    assert [t.label for t in at.tabs] == ["Comparison", "Weights", "Risk", "Data", "Methodology"]
+    assert [t.label for t in at.tabs] == [
+        "Comparison",
+        "Weights",
+        "Risk",
+        "Inputs",
+        "Data",
+        "Returns",
+        "Methodology",
+    ]
     labels, tabs = sys.modules["labels"], sys.modules["components.tabs"]
     assert [name for name, _ in tabs.TABS] == [
         labels.TAB_COMPARISON,
         labels.TAB_WEIGHTS,
         labels.TAB_RISK,
+        labels.TAB_INPUTS,
         labels.TAB_DATA,
+        labels.TAB_RETURNS,
         labels.TAB_METHODOLOGY,
     ]
     assert opening_index(at) == 0  # Comparison first, as before
@@ -140,9 +150,11 @@ def test_four_tabs_in_order_and_no_other():
 @pytest.mark.parametrize(
     ("value", "index"),
     [
-        ("methodology", 4),
-        ("Methodology", 4),
-        ("data", 3),
+        ("methodology", 6),
+        ("Methodology", 6),
+        ("returns", 5),
+        ("data", 4),
+        ("inputs", 3),
         ("risk", 2),
         ("weights", 1),
         ("comparison", 0),
@@ -398,6 +410,9 @@ def every_key() -> dict[str, str]:
     keys |= {f"risk {k}": s for k, s in getattr(labels, "RISK_SECTIONS", {}).items()}
     # The Data tab's block headings (merge C); its six column keys link to its statistics block.
     keys |= {f"data {k}": s for k, s in getattr(labels, "DATA_SECTIONS", {}).items()}
+    # The Inputs and Returns tabs' headings and summary rows (merge D).
+    keys |= {f"inputs {k}": s for k, s in getattr(labels, "INPUTS_SECTIONS", {}).items()}
+    keys |= {f"returns {k}": s for k, s in getattr(labels, "RETURNS_SECTIONS", {}).items()}
     return keys
 
 
@@ -454,10 +469,19 @@ def test_every_bubble_the_note_and_the_footer_link_to_their_section_in_the_same_
     assert len(set(found)) >= 7 + 5 + 1  # seven metrics, five methods, the note
     # Only the two metrics that both the comparison table and the Risk tab's concentration
     # block show have two bubbles, each with the same link; and the Data tab's statistics block
-    # has seven, its heading's and one for each of its six columns.
+    # has seven, its heading's and one for each of its six columns. The Inputs tab adds one more
+    # to the correlation and two more to the returns and inputs; the Returns tab's growth heading
+    # and ending-value row share one.
     twice = sorted(h.split("#")[1] for h in set(found) if found.count(h) > 1)
-    assert twice == ["effective-n", "largest-weight", "statistics-for-each-asset"]
-    assert len(found) == len(set(found)) + 2 + 6
+    assert twice == [
+        "correlation",
+        "effective-n",
+        "growth-of-1-usd",
+        "largest-weight",
+        "returns-and-inputs",
+        "statistics-for-each-asset",
+    ]
+    assert len(found) == len(set(found)) + 2 + 6 + 1 + 2 + 1
     assert set(found) == expected
     assert markup.count('class="po-learn"') == markup.count(
         'class="po-learn" href="?tab=methodology#'
@@ -503,7 +527,7 @@ def test_following_a_link_opens_the_methodology_tab_and_leaves_the_selection_as_
     opened = run_app(**{k: v[0] for k, v in parse_qs(address.query).items()})
 
     assert not opened.exception
-    assert opening_index(opened) == 4 and opening_index(at) == 0
+    assert opening_index(opened) == 6 and opening_index(at) == 0
     assert f'data-anchor="{address.fragment}"' in text_of(opened)
     assert selection(opened) == before
     assert before == {

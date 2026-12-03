@@ -30,6 +30,7 @@ import pandas as pd
 DEFAULT_PRESET = ["AAPL", "MSFT", "JNJ", "JPM", "XOM", "PG", "KO", "WMT", "UNH", "HD"]
 MAX_MISSING_FRACTION = 0.05
 START_TOLERANCE_DAYS = 7  # covers weekends and holidays at the start of the window
+MOVE_UP, MOVE_DOWN = 1.0, -0.5  # a one-day simple return this large (or larger) gets a note
 INFO = "info"  # explains how the data was lined up; no action needed
 WARNING = "warning"  # changes what the user asked for, or how far to trust it
 
@@ -64,6 +65,10 @@ TEXT_CRYPTO = (
 TEXT_GAPS = "{dates} removed because a price was missing for: {causes}."
 TEXT_NO_USABLE = "No ticker has usable prices for these dates."
 TEXT_ENDS = "Data ends on {last}, before the requested end {end}."
+TEXT_MOVE = (
+    "{ticker} moved {move:+.1%} on {day}. A single day this large weighs heavily on its average "
+    "return and volatility, and on every portfolio that holds it."
+)
 TEXT_UNCONFIRMED = "Could not confirm that {ticker} is quoted in US dollars."
 TEXT_UNCONFIRMED_TYPE = "Could not confirm that {ticker} is a stock, an ETF or crypto."
 TEXT_UNCONFIRMED_BOTH = (
@@ -305,7 +310,22 @@ def saved_prices(tickers: list[str], years: int, path: Path = SNAPSHOT_PATH) -> 
             f"The saved data starts on {raw.index[0].date()}, so it does not cover {years} years."
         )
     window = raw.loc[pd.Timestamp(start) : pd.Timestamp(end)]
-    return _package(window, tickers, start, end, "snapshot", [])  # no lookup: all "equity"
+    result = _package(window, tickers, start, end, "snapshot", [])  # no lookup: all "equity"
+    result.notes += _move_notes(result.prices)
+    return result
+
+
+def _move_notes(prices: pd.DataFrame) -> list[Note]:
+    """One INFO note per asset whose cleaned prices move +100% or more, or -50% or less, in a
+    day, for its largest such move; nothing is removed."""
+    returns = prices.pct_change()
+    big = returns.where((returns >= MOVE_UP) | (returns <= MOVE_DOWN))
+    notes = []
+    for t in big.columns[big.notna().any()]:
+        day = big[t].abs().idxmax()
+        text = TEXT_MOVE.format(ticker=t, move=big.at[day, t], day=day.date())
+        notes.append(Note(INFO, text))
+    return notes
 
 
 def get_prices(
@@ -368,6 +388,7 @@ def get_prices(
                 result.notes.append(Note(WARNING, TEXT_UNCONFIRMED.format(ticker=t)))
             elif not quote_type:
                 result.notes.append(Note(WARNING, TEXT_UNCONFIRMED_TYPE.format(ticker=t)))
+    result.notes += _move_notes(result.prices)
     return result
 
 
