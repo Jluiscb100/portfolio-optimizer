@@ -20,9 +20,12 @@ from components import page
 from components.table import head_row, method_note, no_value
 from labels import (
     GROWTH_ALT,
+    GROWTH_ALT_LOG,
     GROWTH_HELP,
     GROWTH_IN_SAMPLE,
     GROWTH_INTRO,
+    GROWTH_LOG,
+    GROWTH_LOG_HELP,
     GROWTH_NONE,
     GROWTH_TITLE,
     NO_FALL,
@@ -41,6 +44,38 @@ from labels import (
 from optimizer.estimators import CALENDAR_DAYS, annualization_factor
 from optimizer.methods import METHODS
 from optimizer.metrics import growth_of_one, max_drawdown
+
+LOG_STORE = "po-growth-log"  # the visitor's choice; only this module and the address write it
+LOG_WIDGET = "growth-log"
+
+
+def log_chosen() -> bool:
+    """The "Log scale" checkbox, off until the visitor ticks it. Kept in a plain session key,
+    like the Comparison tab's layers, because Streamlit forgets a keyed widget's value after a
+    run that does not draw it (a state without results). The page address reads and sets it
+    through this and `choose_log` (components/address.py)."""
+    return st.session_state.get(LOG_STORE, False)
+
+
+def choose_log(on: bool) -> None:
+    st.session_state[LOG_STORE] = on
+
+
+def log_toggled() -> None:
+    choose_log(st.session_state[LOG_WIDGET])
+
+
+def log_control() -> bool:
+    """The checkbox with its info control beside it (outside the label, as the Comparison tab's
+    layers have it, so opening the definition never ticks the box). Returns whether it is on."""
+    st.session_state[LOG_WIDGET] = log_chosen()
+    with st.container(
+        horizontal=True, gap="small", vertical_alignment="center", key="po-growth-scale"
+    ):
+        st.checkbox(GROWTH_LOG, key=LOG_WIDGET, on_change=log_toggled)
+        info = page.info_control(GROWTH_LOG, GROWTH_LOG_HELP, "po-def-returns-log", None)
+        st.markdown(info, unsafe_allow_html=True, width="content")
+    return log_chosen()
 
 
 def heading(title: str, definition: str, block: str, links: dict[str, str]) -> str:
@@ -61,9 +96,12 @@ def recovery(fall) -> str:
 
 def cell(text: str, words: bool = False) -> str:
     """A figure; words is True for "Not yet recovered" and "No fall", which may wrap, so they
-    never squeeze the names. The caller decides it from the drawdown, not from the text."""
-    css = ' class="po-table__words"' if words else ""
-    return f"<td{css}>{escape(text)}</td>"
+    never squeeze the names. The caller decides it from the drawdown, not from the text. The
+    words sit in a span the stylesheet keeps narrow, so they wrap alike in every column (a
+    table cell's own max-width does not hold)."""
+    if words:
+        return f'<td class="po-table__words"><span>{escape(text)}</span></td>'
+    return f"<td>{escape(text)}</td>"
 
 
 def summary_table(methods, growth: dict, unit: str, links: dict[str, str]) -> str:
@@ -132,8 +170,10 @@ def render(view) -> None:
         else:
             page.html(top + f'<p class="po-block-intro">{escape(GROWTH_INTRO)}</p>')
             names = {m.key: m.name for m in methods}
+            log = log_control()
             page.legend([(key, names[key]) for key in growth])
-            page.chart(returns_chart.growth(growth, names), "growth", GROWTH_ALT)
+            alt = f"{GROWTH_ALT} {GROWTH_ALT_LOG}" if log else GROWTH_ALT
+            page.chart(returns_chart.growth(growth, names, log), "growth", alt)
             page.chart_note(GROWTH_IN_SAMPLE)
 
     page.html(

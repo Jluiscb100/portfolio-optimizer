@@ -9,7 +9,7 @@ fixed random walk of test_app_smoke.fake_yahoo.
 import json
 import re
 import sys
-from html import unescape
+from html import escape, unescape
 
 import numpy as np
 import pandas as pd
@@ -69,7 +69,8 @@ def summary(at) -> tuple[list[str], dict[str, list[str]]]:
         r'<tr><th scope="row">.*?</a></span></span>(.*?)</th>(.*?)</tr>', markup
     ):
         label = unescape(re.sub(r"<[^>]+>", "", name))  # the recovery time's unit is a span
-        rows[label] = [unescape(c) for c in re.findall(r"<td[^>]*>([^<]*)</td>", cells)]
+        found = re.findall(r"<td[^>]*>(?:<span>)?([^<]*)(?:</span>)?</td>", cells)
+        rows[label] = [unescape(c) for c in found]
         assert len(rows[label]) == len(names)
     return names, rows
 
@@ -339,3 +340,150 @@ def test_date_ticks_follow_the_length_of_the_period():
     assert date_ticks(span(5)) == year
     assert date_ticks(span(5.9)) == year
     assert date_ticks(span(6.1)) == {**year, "dtick": "M24"}
+
+
+# The log scale (merge E).
+
+LOG = "Log scale"
+
+
+def value_axis(figure: dict) -> dict:
+    return figure["layout"]["yaxis"]
+
+
+def drawn_values(figure: dict) -> np.ndarray:
+    return np.concatenate([numbers(t["y"]) for t in lines(figure).values()])
+
+
+def test_the_log_scale_is_off_by_default_and_the_linear_axis_is_unchanged():
+    at = run_app()
+
+    box = at.checkbox(key="growth-log")
+    assert box.label == LOG and box.value is False
+    axis = value_axis(chart(at, "growth"))
+    assert "type" not in axis or axis["type"] == "linear"
+    assert axis["tickformat"] == ".2f" and axis["nticks"] == 6
+    values = drawn_values(chart(at, "growth"))
+    low, high = axis["range"]
+    assert low < min(values.min(), 1.0) and high > max(values.max(), 1.0)
+    markup = returns_markup(at)
+    assert 'aria-label="About Log scale"' in markup
+    assert escape(sys.modules["labels"].GROWTH_LOG_HELP) in markup
+
+
+def test_ticking_log_scale_changes_the_chart_and_the_address():
+    at = run_app()
+    linear = chart(at, "growth")
+    at.checkbox(key="growth-log").check().run()
+
+    assert not at.exception
+    assert dict(at.query_params) == {"scale": "log"}
+    figure = chart(at, "growth")
+    axis = value_axis(figure)
+    assert axis["type"] == "log"
+    values = drawn_values(figure)
+    low, high = axis["range"]  # powers of ten
+    assert 10**low < min(values.min(), 1.0) and 10**high > max(values.max(), 1.0)
+    assert all(10**low <= v <= 10**high for v in axis["tickvals"])
+    assert 3 <= len(axis["tickvals"]) <= 6 and 1.0 in axis["tickvals"]
+    assert axis["ticktext"][axis["tickvals"].index(1.0)] == "1.00"
+    start = [t for t in figure["data"] if t["meta"]["kind"] == "start"]
+    assert len(start) == 1 and start[0]["y"] == [1.0, 1.0]
+    # The lines and the hover are the same on both scales.
+    for key, trace in lines(figure).items():
+        before = lines(linear)[key]
+        assert trace["customdata"] == before["customdata"]
+        assert trace["hovertemplate"] == before["hovertemplate"]
+        assert np.array_equal(numbers(trace["y"]), numbers(before["y"]))
+    assert figure["layout"]["hovermode"] == "x unified"
+
+    at.checkbox(key="growth-log").uncheck().run()
+    assert dict(at.query_params) == {}
+    assert value_axis(chart(at, "growth")).get("type", "linear") == "linear"
+
+
+def test_scale_log_in_the_address_ticks_the_box_and_is_carried_in_the_links():
+    from test_app_address import notices, open_at
+
+    at = open_at({"scale": "log", "tab": "returns"})
+
+    assert not at.exception
+    assert at.checkbox(key="growth-log").value is True
+    assert value_axis(chart(at, "growth"))["type"] == "log"
+    assert dict(at.query_params) == {"scale": "log", "tab": "returns"}
+    assert notices(at, "A note on this link") == []
+    links = re.findall(r'href="(\?[^"#]*)', returns_markup(at))
+    assert links and all("scale=log" in link for link in links)
+
+
+def test_an_unusable_scale_is_linear_with_the_notice():
+    from test_app_address import link_sentence, notices, open_at
+
+    for raw in ["LOG", "linear", "1", "", "log "]:
+        at = open_at({"scale": raw})
+        assert not at.exception
+        assert at.checkbox(key="growth-log").value is False
+        shown = notices(at, "A note on this link")
+        assert len(shown) == 1
+        assert escape(link_sentence("the scale of the growth chart")) in shown[0]
+        assert dict(at.query_params) == {}
+
+
+def test_the_log_scale_survives_a_state_without_results():
+    at = run_app()
+    at.checkbox(key="growth-log").check().run()
+    at.multiselect(key="assets").set_value([]).run()  # no results: the tabs are not drawn
+
+    assert not at.exception and dict(at.query_params).get("scale") == "log"
+    at.multiselect(key="assets").set_value(["AAPL", "MSFT"]).run()
+    assert at.checkbox(key="growth-log").value is True
+
+
+def test_log_ticks_are_few_inside_the_range_and_read_as_usd():
+    from charts.returns import log_range, log_ticks
+
+    cases = [
+        [0.4, 1.0, 3.0],  # a fall and a rise
+        [1.0, 18.0],  # the thirty-asset decade
+        [0.9, 1.0, 1.15],  # a narrow range: Plotly picks
+        [0.002, 1.0],  # a near-total loss
+        [1.0, 1e9],  # many powers of ten
+    ]
+    for values in cases:
+        low, high = log_range(pd.DataFrame({"a": values}))
+        assert 10**low < min(values) and 10**high > max(values)
+        ticks = log_ticks(low, high)
+        if "tickvals" not in ticks:
+            assert ticks == {"tickformat": ".2f", "nticks": 7}
+            continue
+        shown = ticks["tickvals"]
+        assert 3 <= len(shown) <= 7
+        assert all(low <= np.log10(v) <= high for v in shown)
+        assert all(text and "e" not in text for text in ticks["ticktext"])
+    assert log_ticks(*log_range(pd.DataFrame({"a": [1.0, 18.0]})))["ticktext"] == [
+        "1.00",
+        "2.00",
+        "5.00",
+        "10.00",
+        "20.00",  # 18 with its margin reaches past 20
+    ]
+
+
+def test_log_ticks_label_the_top_of_the_range():
+    from charts.returns import log_range, log_ticks
+
+    low, high = log_range(pd.DataFrame({"a": [0.95, 2.78]}))  # two crypto assets over 3 years
+    shown = log_ticks(low, high)["tickvals"]
+    top_fifth = high - (high - low) / 5
+    assert np.log10(max(shown)) >= top_fifth and len(shown) <= 7
+
+
+def test_not_yet_recovered_is_one_narrow_span_in_every_column():
+    run_app()
+    tab = sys.modules["components.tab_returns"]
+    assert tab.cell("Not yet recovered", True) == (
+        '<td class="po-table__words"><span>Not yet recovered</span></td>'
+    )
+    assert tab.cell("117") == "<td>117</td>"
+    css = (sys.modules["components.page"].STYLE).read_text(encoding="utf-8")
+    assert ".po-table--returns td.po-table__words span {" in css

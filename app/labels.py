@@ -496,6 +496,7 @@ LINK_CONTROLS = {
     "cloud": "the random portfolios",
     "line": "the capital market line",
     "target": "the target volatility",
+    "scale": "the scale of the growth chart",
     "tab": "the open tab",
 }
 
@@ -798,6 +799,15 @@ GROWTH_IN_SAMPLE = (
     "In-sample: this shows how the weights would have done on the very history they were "
     "chosen from, so it is not a forecast."
 )
+# The chart's one control, above it beside its info control; off by default. In the page
+# address as scale=log (components/address.py).
+GROWTH_LOG = "Log scale"
+GROWTH_LOG_HELP = (
+    "On a log scale each step up the axis is the same percentage change, so a move from 1 to "
+    "2 USD looks as tall as one from 5 to 10 USD. It helps when one line ends far above the "
+    "others."
+)
+GROWTH_ALT_LOG = "The value axis is on a log scale."
 
 SUMMARY_TITLE = "Over the whole period"
 SUMMARY_HELP = (

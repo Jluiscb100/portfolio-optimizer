@@ -2012,7 +2012,7 @@ def test_the_copy_document_quotes_the_labels_exactly():
             on_screen |= {v for v in value.values() if isinstance(v, str)}
     quoted = [row.split(" | ")[0][2:] for row in document.splitlines() if row.startswith("| ")]
     quoted = [text for text in quoted if text not in ("Text", "---")]
-    assert len(quoted) == 64  # 40 of the tabs, 23 of the "Page address" table, 1 of the footer
+    assert len(quoted) == 65  # 40 of the tabs, 24 of the "Page address" table, 1 of the footer
     assert len(set(quoted)) == len(quoted)
     assert [text for text in quoted if text not in on_screen] == []
     for name in ["LINE_NOTE", "TARGET_MODEL", "LAYER_TARGET_HELP", "METHODOLOGY_UNAVAILABLE"]:

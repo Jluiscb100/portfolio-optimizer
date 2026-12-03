@@ -763,6 +763,34 @@
   max-width: min(24rem, 100%);
 }
 
+/* Returns tab, merge E: the growth chart's "Log scale" checkbox sits with its info control
+   like one layer checkbox, the bubble anchored to the row in the same way. */
+.st-key-po-growth-scale {
+  position: relative;
+  z-index: 6;
+}
+
+.st-key-po-growth-scale [data-testid="stElementContainer"] {
+  margin: 0;
+}
+
+.st-key-po-growth-scale [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"]),
+.st-key-po-growth-scale [data-testid="stMarkdown"],
+.st-key-po-growth-scale [data-testid="stMarkdownContainer"],
+.st-key-po-growth-scale .po-info {
+  position: static;
+}
+
+.st-key-po-growth-scale .po-info {
+  margin: 0;
+}
+
+.st-key-po-growth-scale .po-info__tip {
+  left: 0;
+  top: calc(100% + 0.3rem);
+  max-width: min(24rem, 100%);
+}
+
 /* The slider of the chosen volatility: no wider than a comfortable drag, with room under it
    for its end labels before the legend. */
 .st-key-po-chart-frontier [data-testid="stSlider"] {
@@ -1467,10 +1495,16 @@
     text-indent: 0; /* the control and its bubble keep their own text in place */
   }
 
-  /* "Not yet recovered" in every column would squeeze the row names: it may wrap instead. */
+  /* "Not yet recovered" in every column would squeeze the row names: it wraps instead, and
+     the same way in every column ("Not yet / recovered"), wide one or narrow. */
   .po-table--returns td.po-table__words {
     white-space: normal;
     text-wrap: balance;
+  }
+
+  .po-table--returns td.po-table__words span {
+    display: inline-block;
+    max-width: 10ch;
   }
 }
 

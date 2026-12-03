@@ -182,7 +182,10 @@ def test_the_example_shows_five_method_columns_from_its_saved_prices():
     assert "po-notice" not in text  # no note at all on the example's first view
     assert NETWORK_CALLS == []  # no yfinance.download and no yfinance.Ticker, of any kind
     assert "#placeholder" not in text  # the answer and the footer link are real
-    assert 'href="https://jluiscb100.github.io/portfolio/" target="_blank" rel="noopener"' in text
+    assert (
+        'href="https://www.linkedin.com/in/joseluiscruzbalderas/" target="_blank" rel="noopener"'
+        in text
+    )
     assert "Expected return" not in text
     assert "not investment advice" in text  # footer
     assert "accepts no responsibility" in text
@@ -742,6 +745,7 @@ DATA_CONTROLS = [
 INPUTS_CONTROLS = ["Average return of each asset", "Covariance matrix (annualized)", "Correlation"]
 RETURNS_CONTROLS = [
     "Growth of 1 USD",
+    "Log scale",  # the chart's checkbox, its info control beside it (merge E)
     "Over the whole period",
     "Ending value of 1 USD",
     "Maximum drawdown",

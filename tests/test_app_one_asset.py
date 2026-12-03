@@ -111,3 +111,38 @@ def test_every_tab_draws_with_one_asset_and_each_layer_on(monkeypatch):
         opened = open_at({"assets": "AAPL", "cap": "30", "tab": name})
         assert not opened.exception, name
         assert notices(opened, CAP_TITLE) == [], name
+
+
+def comparison_cloud(at: AppTest) -> tuple[bool, bool, bool, bool]:
+    """(cloud sentence shown, legend entry shown, cloud on the chart, checkbox ticked)."""
+    from test_app_tabs import all_chart_notes, chart, kinds, legend
+
+    labels = sys.modules["labels"]
+    figure = chart(at, "frontier")
+    return (
+        labels.CLOUD_NOTE in all_chart_notes(at),
+        labels.LAYER_CLOUD in legend(at, 0),
+        "cloud" in kinds(figure),
+        at.checkbox(key="layer-cloud").value,
+    )
+
+
+def test_with_one_asset_the_random_portfolios_say_nothing(monkeypatch):
+    # Every mix of one asset is the asset itself: no dot shows, so no sentence or legend entry.
+    fake_yahoo(monkeypatch)
+    at = open_at({"assets": "AAPL", "cap": "30", "cloud": "1", "line": "1", "target": "auto"})
+
+    assert not at.exception
+    assert comparison_cloud(at) == (False, False, False, True)
+    labels = sys.modules["labels"]
+    assert labels.LAYER_TARGET in [c.label for c in at.checkbox]  # "Choose a volatility" stays
+    assert at.checkbox(key="layer-target").value is True
+    assert dict(at.query_params)["cloud"] == "1"
+
+
+def test_with_two_assets_the_random_portfolios_are_unchanged(monkeypatch):
+    fake_yahoo(monkeypatch)
+    at = open_at({"assets": "AAPL MSFT", "cloud": "1"})
+
+    assert not at.exception
+    assert comparison_cloud(at) == (True, True, True, True)

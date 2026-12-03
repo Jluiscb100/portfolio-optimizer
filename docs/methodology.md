@@ -273,6 +273,8 @@ $$W_0 = 1, \qquad W_t = W_{t-1}\,(1 + r_{p,t})$$
 
 The summary is the ending value, the last $W_t$, in USD. It is not a compound annual growth rate.
 
+The chart can switch to a log scale. On that scale, equal distances mean equal percentage changes, so a doubling from 1 to 2 USD looks the same as one from 5 to 10 USD. It helps when one method ends far above the others. The values themselves do not change, only how the axis spaces them.
+
 ### Maximum drawdown
 
 The deepest fall from a peak: how far the value dropped from its highest earlier point to its lowest point after it, before it climbed back. On each date the fall is measured against the highest value reached up to that date, and the maximum drawdown is the largest of those falls:
