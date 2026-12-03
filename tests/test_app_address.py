@@ -104,7 +104,9 @@ def everything_shown(at: AppTest, box_copies: bool = True) -> str:
 
 
 def period(at: AppTest) -> str:
-    return at.button_group[0].value
+    """What the period controls show: "Exact dates" while that box is ticked (the address
+    still has one parameter for both), else the quick period selected."""
+    return "Exact dates" if at.checkbox(key="exact_dates").value else at.button_group[0].value
 
 
 def controls(at: AppTest) -> dict:
@@ -307,7 +309,7 @@ def test_each_control_writes_its_parameter_and_a_default_takes_it_out():
 def test_exact_dates_are_always_written_with_both_days():
     at = run_app()
 
-    at.button_group[0].set_value("Exact dates").run()
+    at.checkbox(key="exact_dates").check().run()
 
     today = date.today()
     start = at.date_input(key="start").value
@@ -1826,7 +1828,7 @@ def test_a_shared_address_gives_the_same_results_as_the_selection_made_by_hand()
 
 def test_shared_exact_dates_give_the_same_results():
     mine = run_app()
-    mine.button_group[0].set_value("Exact dates").run()
+    mine.checkbox(key="exact_dates").check().run()
     mine.date_input(key="end").set_value(SAVED)
     mine.date_input(key="start").set_value(SAVED - timedelta(days=500)).run()
     assert len(method_columns(mine)) == 5

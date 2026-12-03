@@ -189,14 +189,29 @@ def put_assets(tickers) -> None:
     sidebar.hold_assets(list(DEFAULT_PRESET) if tickers is None else tickers)
 
 
+def get_period():
+    """The period in the address's one parameter: the quick period, or exact dates (a checkbox
+    on screen); None for the default."""
+    if st.session_state[sidebar.EXACT_KEY]:
+        return sidebar.EXACT_DATES
+    period = st.session_state["period"]
+    return None if period == sidebar.DEFAULT_PERIOD else period
+
+
+def put_period(value) -> None:
+    exact = value == sidebar.EXACT_DATES
+    st.session_state[sidebar.EXACT_KEY] = exact
+    if not exact:
+        st.session_state["period"] = sidebar.DEFAULT_PERIOD if value is None else value
+
+
 def dated(key: str):
     """get and put for a date box, which exists only on exact dates. With nothing put, the box
     opens on its own default; its date is always written, so a link means the same days
     whenever it is opened."""
 
     def get():
-        exact = st.session_state["period"] == sidebar.EXACT_DATES
-        return st.session_state[key] if exact else None
+        return st.session_state[key] if st.session_state[sidebar.EXACT_KEY] else None
 
     def put(day) -> None:
         if day is None:
@@ -277,12 +292,7 @@ DATES = ("from", "to")  # read only on exact dates
 
 PARAMS = [
     Param("assets", lambda raw: sidebar.clean_tickers([raw]), " ".join, get_assets, put_assets),
-    Param(
-        "period",
-        parse_period,
-        PERIOD_CODES.get,
-        *keyed("period", lambda: sidebar.DEFAULT_PERIOD),
-    ),
+    Param("period", parse_period, PERIOD_CODES.get, get_period, put_period),
     Param("from", parse_date, date.isoformat, *dated("start")),
     Param("to", parse_date, date.isoformat, *dated("end")),
     Param(

@@ -60,13 +60,16 @@
   border-right: 1px solid #E4E1EC;
 }
 
-/* Assets box: show every chip row; Streamlit caps it at four and a half rows. */
+/* Assets box: the chips wrap onto as many rows as they need, up to five;
+   past that the box scrolls inside itself, so thirty assets leave the controls below
+   (Period, the rate) within reach (merge F, H28). */
 [data-testid="stSidebar"] [data-testid="stMultiSelect"] div:has(> [data-testid="stMultiSelectTagsContainer"]) {
   max-height: none;
 }
 
 [data-testid="stSidebar"] [data-testid="stMultiSelectTagsContainer"] {
-  overflow-y: visible;
+  max-height: 12.5rem;
+  overflow-y: auto;
   padding-bottom: 0.25rem;
 }
 
@@ -1511,5 +1514,92 @@
 @media (max-width: 640px) {
   .po-table--returns tbody th {
     min-width: 7.5rem;
+  }
+}
+
+/* The panel, merge F (one block). */
+
+/* H04: the two quiet buttons in the panel ("Use the latest prices", "Back to the example")
+   get the border of the "More options" box, so they read as buttons at every width. */
+[data-testid="stSidebar"] [data-testid="stBaseButton-tertiary"] {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid #E4E1EC;
+  border-radius: 0.5rem;
+  background: #FFFFFF;
+  color: #1A1A24;
+}
+
+/* The wrappers around the button shrink to its text: they take the panel's width. */
+[data-testid="stSidebar"] [data-testid="stElementContainer"]:has([data-testid="stBaseButton-tertiary"]),
+[data-testid="stSidebar"] [data-testid="stElementContainer"]:has([data-testid="stBaseButton-tertiary"]) :is([data-testid="stButton"], [data-testid="stButton"] > div, [data-testid="stTooltipIcon"], [data-testid="stTooltipHoverTarget"]) {
+  width: 100% !important;
+}
+
+/* H06: the three periods on one row, in the panel's width. */
+[data-testid="stSidebar"] [data-testid="stButtonGroup"] button {
+  padding-left: 0.6rem;
+  padding-right: 0.6rem;
+}
+
+[data-testid="stSidebar"] [data-testid="stBaseButton-tertiary"]:hover {
+  border-color: #820AD1;
+  color: #820AD1;
+}
+
+/* O1: the title sits level with the panel's collapse button instead of below the band that
+   holds it. */
+[data-testid="stSidebarUserContent"] {
+  margin-top: -5.05rem;
+}
+
+@media (max-width: 640px) {
+  /* H32: the method checkboxes in two fixed columns, every row even except the last. */
+  .st-key-po-selector {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.5rem !important;
+  }
+
+  /* A method, its checkbox and its "i" stay on one line in a column; a long name wraps
+     inside its own label instead of pushing the "i" under it. */
+  .st-key-po-selector [class*="st-key-po-pick-"] {
+    flex-wrap: nowrap !important;
+    min-width: 0;
+    gap: 0.25rem !important;
+  }
+
+  .st-key-po-selector [class*="st-key-po-pick-"] [data-testid="stCheckbox"] {
+    min-width: 0;
+  }
+
+  /* H34: a touch area of at least 24px for the small controls: the help "?", the info "i",
+     the chips' remove mark and the checkboxes. The padding is invisible and lies outside
+     the drawing, so nothing moves or changes. */
+  [data-testid="stTooltipHoverTarget"] button,
+  .po-info__button,
+  [data-testid="stMultiSelectTagsContainer"] [data-tag] button,
+  [data-testid="stCheckbox"] label {
+    position: relative;
+  }
+
+  [data-testid="stTooltipHoverTarget"] button::after,
+  .po-info__button::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+  }
+
+  [data-testid="stMultiSelectTagsContainer"] [data-tag] button::after {
+    content: "";
+    position: absolute;
+    inset: -9px -5px;
+  }
+
+  [data-testid="stCheckbox"] label::after {
+    content: "";
+    position: absolute;
+    inset: -2px 0;
   }
 }

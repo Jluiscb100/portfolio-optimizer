@@ -20,7 +20,11 @@ from optimizer.estimators import annualization_note
 
 PRESET_NAME = "Diversified US large caps"
 EXACT_DATES = "Exact dates"
-PERIODS = {"3 years": 3, "5 years": 5, "10 years": 10, EXACT_DATES: None}
+QUICK_PERIODS = {"3 years": 3, "5 years": 5, "10 years": 10}
+# The page address names the period with one parameter; exact dates are one more value of it
+# (address.py). On screen they are a checkbox under the three quick periods.
+PERIODS = {**QUICK_PERIODS, EXACT_DATES: None}
+EXACT_KEY = "exact_dates"  # session key of the "Exact dates" checkbox
 DEFAULT_PERIOD = "5 years"
 COVARIANCE = {"sample": "Sample", "ledoit_wolf": "Ledoit-Wolf (shrinkage)"}
 EARLIEST = date(1980, 1, 1)
@@ -225,7 +229,8 @@ def chosen() -> tuple[list[str], date, date, int | None]:
     put in the session here, so the widgets below open on the same ones."""
     today = date.today()
     tickers = st.session_state.setdefault("assets", list(DEFAULT_PRESET))
-    years = PERIODS[st.session_state.setdefault("period", DEFAULT_PERIOD)]
+    quick = QUICK_PERIODS[st.session_state.setdefault("period", DEFAULT_PERIOD)]
+    years = None if st.session_state.setdefault(EXACT_KEY, False) else quick
     if years is None:
         start = st.session_state.setdefault("start", default_start(today))
         return tickers, start, st.session_state.setdefault("end", today), None
@@ -258,6 +263,11 @@ def use_latest() -> None:
     st.session_state["latest"] = True
 
 
+def quick_period_chosen() -> None:
+    """Picking one of the three periods leaves exact dates, as the one selector did."""
+    st.session_state[EXACT_KEY] = False
+
+
 def data_controls(risk_free) -> DataChoice:
     """Assets, period and risk-free rate. risk_free is a RiskFreeRate.
 
@@ -276,7 +286,8 @@ def data_controls(risk_free) -> DataChoice:
             key="assets",
             on_change=assets_typed,
             accept_new_options=True,
-            placeholder="Type a ticker, then press Enter",
+            select_all=False,  # no "Select all": the menu would add every ready-made ticker
+            placeholder="Type a ticker, press Enter",
             help=(
                 "Stocks, ETFs and US-dollar crypto from Yahoo Finance. Type a ticker such as "
                 "AAPL and press Enter; remove one with its x."
@@ -296,18 +307,25 @@ def data_controls(risk_free) -> DataChoice:
             )
 
         st.session_state.setdefault("period", DEFAULT_PERIOD)
+        st.session_state.setdefault(EXACT_KEY, False)
         period = st.segmented_control(
             "Period",
-            options=list(PERIODS),
+            options=list(QUICK_PERIODS),
             required=True,
             key="period",
+            on_change=quick_period_chosen,
             help=(
                 "How much price history to learn from, up to the most recent prices the app "
-                "has; the exact dates are shown above the results. Pick exact dates to compare "
+                "has; the exact dates are shown above the results. Tick exact dates to compare "
                 "two different periods."
             ),
         )
-        years = PERIODS[period]
+        exact = st.checkbox(
+            EXACT_DATES,
+            key=EXACT_KEY,
+            help="Choose the first and last day yourself, for example to compare two periods.",
+        )
+        years = None if exact else QUICK_PERIODS[period]
         if years is None:
             st.session_state.setdefault("start", default_start(today))
             st.session_state.setdefault("end", today)

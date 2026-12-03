@@ -230,7 +230,7 @@ def exact_dates(at: AppTest, days_back: int) -> AppTest:
     """Exact dates: the `days_back` days up to the saved prices' own last date. Nothing here
     goes by today's date, so the saved file's age (a late monthly refresh) cannot change how
     many prices a test gets."""
-    at.button_group[0].set_value("Exact dates").run()
+    at.checkbox(key="exact_dates").check().run()
     at.date_input(key="end").set_value(SAVED)
     return at.date_input(key="start").set_value(SAVED - timedelta(days=days_back)).run()
 
@@ -1097,11 +1097,11 @@ WITHOUT_EQUAL_WEIGHT = METHOD_NAMES[1:]
         ),
         (
             lambda at: exact_dates(at, 0),
-            lambda at: at.button_group[0].set_value("5 years").run(),
+            lambda at: at.checkbox(key="exact_dates").uncheck().run(),
         ),
         (
             lambda at: exact_dates(at, 30),  # too little history: an input error
-            lambda at: at.button_group[0].set_value("5 years").run(),
+            lambda at: at.checkbox(key="exact_dates").uncheck().run(),
         ),
     ],
     ids=["cap warning", "empty selection", "wrong dates", "input error"],
@@ -1356,7 +1356,7 @@ def test_the_period_help_does_not_promise_the_latest_close():
     assert "latest close" not in help_text
     assert help_text == (
         "How much price history to learn from, up to the most recent prices the app has; the "
-        "exact dates are shown above the results. Pick exact dates to compare two different "
+        "exact dates are shown above the results. Tick exact dates to compare two different "
         "periods."
     )
 
@@ -1551,3 +1551,54 @@ def test_the_sentence_is_built_from_inputs_that_carry_the_asset_types(monkeypatc
     pd.testing.assert_series_equal(seen[0].mu, expected.mu)
     pd.testing.assert_frame_equal(seen[0].cov, expected.cov)
     assert (seen[0].rf, seen[0].max_weight) == (expected.rf, expected.max_weight)
+
+
+# The panel, merge F (H04, H06, H28, H32, H34, H36, H39, O1).
+
+
+def css_text() -> str:
+    return re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+
+
+def test_the_period_is_three_options_and_an_exact_dates_checkbox_below():
+    at = run_app()
+
+    assert at.button_group[0].options == ["3 years", "5 years", "10 years"]
+    box = at.checkbox(key="exact_dates")
+    assert box.label == "Exact dates" and box.value is False and box.help
+    assert not at.date_input  # the date pickers appear only when it is ticked
+
+    at = box.check().run()
+    assert not at.exception
+    assert [d.label for d in at.date_input] == ["From", "To"]
+
+    at.button_group[0].set_value("10 years").run()  # a quick period leaves exact dates
+    assert at.checkbox(key="exact_dates").value is False and not at.date_input
+
+
+def test_the_asset_box_asks_for_a_ticker_and_has_no_select_all():
+    box = run_app().multiselect(key="assets").proto
+
+    assert box.placeholder == "Type a ticker, press Enter"
+    assert box.select_all == 0  # False: the menu does not offer "Select all"
+
+
+def test_the_panel_stylesheet_rules_of_merge_f():
+    css = css_text()
+
+    # H04: the two quiet buttons carry the border of "More options".
+    button = re.search(r'\[data-testid="stBaseButton-tertiary"\]\s*\{([^}]*)\}', css).group(1)
+    assert "border: 1px solid #E4E1EC" in button
+    # H28: the chips scroll inside the box past a maximum height.
+    chips = re.search(r'\[data-testid="stMultiSelectTagsContainer"\]\s*\{([^}]*)\}', css).group(1)
+    assert "max-height: 12.5rem" in chips and "overflow-y: auto" in chips
+    # O1: the title is pulled up beside the collapse button.
+    assert re.search(r'\[data-testid="stSidebarUserContent"\]\s*\{\s*margin-top: -', css)
+    # H32 and H34 hold at phone width only: both are inside the block's media query.
+    raw = STYLE_FILE.read_text(encoding="utf-8")
+    block = raw[raw.index("The panel, merge F") :]
+    phone = block[block.index("@media (max-width: 640px)") :]
+    assert "grid-template-columns: repeat(2, minmax(0, 1fr))" in phone
+    assert phone.count("inset: -5px;") == 1 and "inset: -9px -5px;" in phone
+    assert '[data-testid="stCheckbox"] label::after' in phone
+    assert "grid-template-columns" not in block[: block.index("@media (max-width: 640px)")]
