@@ -1746,6 +1746,10 @@ def test_the_panel_stylesheet_rules_of_merge_f():
     assert "max-height: 12.5rem" in chips and "overflow-y: auto" in chips
     # O1: the title is pulled up beside the collapse button.
     assert re.search(r'\[data-testid="stSidebarUserContent"\]\s*\{\s*margin-top: -', css)
+    # The header band with the collapse button stays above the lifted content, or the title
+    # would take the click meant for the button (found on the public app, 3 Dec).
+    header = re.search(r'\[data-testid="stSidebarHeader"\]\s*\{([^}]*)\}', css).group(1)
+    assert "position: relative" in header and re.search(r"z-index: [1-9]", header)
     # H32 and H34 hold at phone width only: both are inside the block's media query.
     raw = STYLE_FILE.read_text(encoding="utf-8")
     block = raw[raw.index("The panel, merge F") :]

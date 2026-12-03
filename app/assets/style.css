@@ -1709,6 +1709,13 @@
   margin-top: -5.05rem;
 }
 
+/* The header band with the collapse button stays above the content that O1 lifts under it,
+   so a click on the button reaches the button, not the title. */
+[data-testid="stSidebarHeader"] {
+  position: relative;
+  z-index: 1;
+}
+
 @media (max-width: 640px) {
   /* H32: the method checkboxes in two fixed columns, every row even except the last. */
   .st-key-po-selector {
