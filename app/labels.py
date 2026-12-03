@@ -400,10 +400,13 @@ LAYER_SINGLE = "Single assets"  # the checkbox and the legend entry
 LAYER_SINGLE_HELP = (
     "Shows each asset on its own as a dot, so you can compare holding one asset with the mixes."
 )
-SINGLE_NOTE = (
-    "Each grey dot is one asset held on its own. The max weight per asset keeps the methods "
-    "from holding a single asset, so some dots can sit beyond the line. Move it to 100% and "
-    "the line reaches them."
+SINGLE_NOTE = "Each grey dot is one asset held on its own."
+# Added while the max weight per asset is below 100%, the only case where a dot can sit beyond
+# the line.
+SINGLE_NOTE_CAPPED = (
+    SINGLE_NOTE + " The max weight per asset keeps the methods from holding a single asset, so "
+    "some dots can sit beyond the efficient frontier. Move it to 100% and the frontier reaches "
+    "the asset with the highest average return."
 )
 
 LAYER_TARGET = "Choose a volatility"  # the checkbox that shows the slider and its markers
@@ -622,7 +625,7 @@ START_TAKES_CLOSING = (
 )
 START_HOW = (
     "How to read this page. Each of the five methods follows a different criterion. The "
-    "sentence above describes how two of them behaved over this period: the one built for the "
+    "answer above describes how two of them behaved over this period: the one built for the "
     "most return per unit of risk, and the one built to be the steadiest. The table compares "
     "all five side by side. The tabs further down show the detail: the weights, the risk, the "
     "data behind them and the methodology."

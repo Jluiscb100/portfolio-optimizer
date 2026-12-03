@@ -1293,7 +1293,7 @@ def test_the_single_assets_are_the_charts_inputs_and_drawn_only_when_ticked():
     order = kinds(figure)
     assert order.index("asset") < order.index("frontier") < order.index("method")
     assert legend(at, 0) == ["Efficient frontier", *METHOD_NAMES, labels.LAYER_SINGLE]
-    assert chart_notes(at) == [labels.SINGLE_NOTE, FRONTIER_IN_SAMPLE]
+    assert chart_notes(at) == [labels.SINGLE_NOTE_CAPPED, FRONTIER_IN_SAMPLE]
     assert [e.proto.alt for e in frontier_charts(at)] == [
         " ".join([labels.FRONTIER_ALT, labels.ALT_SINGLE])
     ]
@@ -1322,7 +1322,9 @@ def test_with_the_max_weight_at_100_the_line_reaches_the_asset_with_the_highest_
     assert end["expected_return"] == pytest.approx(y[top], rel=1e-12)
     assert end["volatility"] == pytest.approx(x[top], rel=1e-9)
     assert beyond_the_line(frontier, x, y) == []
-    assert sys.modules["labels"].SINGLE_NOTE in chart_notes(at)  # as written, at any cap
+    assert (
+        chart_notes(at)[0] == sys.modules["labels"].SINGLE_NOTE
+    )  # only the first sentence at 100%
 
 
 def test_the_single_assets_follow_the_covariance_estimator():
@@ -1364,9 +1366,14 @@ def test_the_tickers_drawn_beside_the_dots_never_cover_each_other():
     tall = chart_module.LABEL_HEIGHT / chart_module.PLOT_HEIGHT * 0.4
     assert labels_for([("KO", 0.1, 0.1), ("PG", 0.1, 0.1 + tall * 0.9)]) == ["KO", ""]
     assert labels_for([("KO", 0.1, 0.1), ("PG", 0.1, 0.1 + tall * 1.1)]) == ["KO", "PG"]
-    # On a phone the stylesheet hides them all; hover says each one.
-    phone = STYLE_FILE.read_text(encoding="utf-8").split("@media (max-width: 640px)")[1]
-    assert ".st-key-po-chart-frontier g.textpoint" in phone
+    # Below 1024 px the plot can be narrower than the labels were spaced for: the stylesheet
+    # hides them all; hover says each one.
+    css = STYLE_FILE.read_text(encoding="utf-8")
+    sheet = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    narrow = [part.split("\n}")[0] for part in sheet.split("@media (max-width: 1023px)")[1:]]
+    assert any(".st-key-po-chart-frontier g.textpoint" in block for block in narrow)
+    phone = sheet.split("@media (max-width: 640px)")[1].split("\n}")[0]
+    assert ".st-key-po-chart-frontier g.textpoint" not in phone
 
 
 def test_the_example_draws_every_ticker_that_has_room_and_the_legend_mark_is_styled():
@@ -1994,7 +2001,7 @@ def test_the_layers_wording_is_the_one_in_labels():
         labels.LAYER_TARGET_HELP,
         labels.LAYER_SINGLE_HELP,
         labels.ALT_SINGLE,
-        *labels.SINGLE_NOTE.replace(". ", ".\n").split("\n"),
+        *labels.SINGLE_NOTE_CAPPED.replace(". ", ".\n").split("\n"),
         labels.LINE_NOTE,
         labels.LINE_STAYS_ON,
         *labels.TARGET_INTRO.values(),
@@ -2194,9 +2201,9 @@ def test_the_copy_document_quotes_the_labels_exactly():
             on_screen |= {v for v in value.values() if isinstance(v, str)}
     quoted = [row.split(" | ")[0][2:] for row in document.splitlines() if row.startswith("| ")]
     quoted = [text for text in quoted if text not in ("Text", "---")]
-    # 44 of the tabs, 25 of the "Page address" table, 1 of the empty state, 2 of the footer, 10 of
+    # 45 of the tabs, 25 of the "Page address" table, 1 of the empty state, 2 of the footer, 10 of
     # "Start here" under the answer, 2 of the Inputs and Data tabs
-    assert len(quoted) == 84
+    assert len(quoted) == 85
     assert len(set(quoted)) == len(quoted)
     assert [text for text in quoted if text not in on_screen] == []
     for name in ["LINE_NOTE", "TARGET_MODEL", "LAYER_TARGET_HELP", "METHODOLOGY_UNAVAILABLE"]:

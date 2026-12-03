@@ -959,6 +959,9 @@ def test_a_table_with_a_column_for_each_method_has_a_swipe_hint_for_phones():
     css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
     assert re.search(r"p\.po-swipe \{\s*display: none;", css)
     assert "animation-timeline: --po-table;" in css and "timeline-scope: --po-table;" in css
+    # Below 1024 px: from 640 to 1023 px the open panel narrows the page and the table scrolls.
+    swipe = css.split("@media (max-width: 1023px)")[1].split("\n}")[0]
+    assert "p.po-swipe" in swipe and "animation-timeline: --po-table;" in swipe
 
 
 def test_every_definition_and_the_note_link_to_the_methodology_tab():

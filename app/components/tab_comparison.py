@@ -44,6 +44,7 @@ from labels import (
     POINTS_REGION,
     POINTS_TABLE,
     SINGLE_NOTE,
+    SINGLE_NOTE_CAPPED,
     TARGET_ALL_CASH,
     TARGET_BELOW_FRONTIER,
     TARGET_BELOW_FRONTIER_BARELY,
@@ -393,7 +394,7 @@ def render(view) -> None:
     if cloud is not None:
         page.chart_note(CLOUD_NOTE)
     if assets is not None:
-        page.chart_note(SINGLE_NOTE)
+        page.chart_note(SINGLE_NOTE if view.max_weight >= 1 else SINGLE_NOTE_CAPPED)
     if frontier_chart.draws(figure, "cml-theory"):  # only with a dashed stretch to see
         page.chart_note(LINE_NOTE)
     elif market_line is not None and line is None:

@@ -726,6 +726,13 @@ def test_the_panel_buttons_press_streamlits_own_controls_and_those_names_still_e
         assert name in source, name
     # It presses and focuses; it writes nothing into the page and reads no input.
     assert source.count(".click()") == 1 and source.count(".focus()") == 1
+    # The one focus() is inside the click listener, and the two waits stay bounded.
+    listener = source[
+        source.index('addEventListener("click"') : source.index("if (innerWidth >= 768")
+    ]
+    assert listener.count(".focus()") == 1
+    assert "performance.now() - began > 2000) clearInterval(back)" in source
+    assert "performance.now() - began > 5000) clearInterval(once)" in source
     assert "innerWidth >= 768 && 1024 > innerWidth" in source
 
     front = "".join(

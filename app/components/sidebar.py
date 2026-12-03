@@ -35,6 +35,8 @@ CAP_MIN, CAP_MAX, CAP_STEP = 5, 100, 1  # the cap slider, in whole percent
 MAX_ASSETS = 30
 ASSETS_CUT = "assets_cut"  # session key: the assets just given were over the limit
 ASSETS_TYPED = "assets_typed"  # session key: this run follows a change in the asset box
+ASSETS_ADDED = "assets_added"  # session key: the tickers just typed into the box on this run
+ASSETS_SEEN = "assets_seen"  # session key: the box as the last run left it
 ASSETS_REFUSED = "assets_refused"  # session key: how many entries just given were not tickers
 ASSETS_BY_LINK = "assets_by_link"  # session key: this run's assets were read from the address
 ASSETS_LEFT_OUT = "assets_left_out"  # session key: how many of a link's assets had no prices
@@ -137,6 +139,8 @@ def take_assets(given: list[str]) -> None:
 def assets_typed() -> None:
     """The asset box changed: what was typed goes through the same steps as an address."""
     take_assets(st.session_state["assets"])
+    before = st.session_state.get(ASSETS_SEEN, [])
+    st.session_state[ASSETS_ADDED] = [t for t in st.session_state["assets"] if t not in before]
     st.session_state[ASSETS_TYPED] = True
 
 
@@ -144,6 +148,17 @@ def assets_typed_now() -> bool:
     """Whether this run follows a change in the asset box, not a link; asked once. The notices
     it causes are also drawn under the box, where a phone's visitor is looking."""
     return st.session_state.pop(ASSETS_TYPED, False)
+
+
+def assets_added_now() -> list[str]:
+    """The tickers this run's typing added to the box (none for a removal or a link); asked
+    once. Only these may be taken out for a reason that depends on the period."""
+    return st.session_state.pop(ASSETS_ADDED, [])
+
+
+def remember_assets() -> None:
+    """The box as this run leaves it, so the next typing can tell what it added."""
+    st.session_state[ASSETS_SEEN] = list(st.session_state.get("assets", []))
 
 
 def assets_cut() -> bool:
@@ -333,15 +348,15 @@ def data_controls(risk_free) -> DataChoice:
         if years is None:
             st.session_state.setdefault("start", default_start(today))
             st.session_state.setdefault("end", today)
-            left, right = st.columns(2)
-            start = left.date_input(
+            # One under the other: side by side, the boxes cut the day off ("2021/12").
+            start = st.date_input(
                 "From",
                 min_value=EARLIEST,
                 max_value=today,
                 key="start",
                 help="First day of prices to use.",
             )
-            end = right.date_input(
+            end = st.date_input(
                 "To",
                 min_value=EARLIEST,
                 max_value=today,

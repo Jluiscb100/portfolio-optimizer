@@ -21,7 +21,7 @@ portfolio-optimizer/
 │  │  └─ inverse_volatility.py
 │  ├─ metrics.py             PortfolioResult, RunResult, run_all, risk contribution, VaR and CVaR
 │  ├─ frontier.py            frontier, Monte Carlo cloud, target volatility, CML
-│  └─ narrative.py           one-sentence answer from templates
+│  └─ narrative.py           the answer (two to four sentences) from templates
 ├─ app/
 │  ├─ Home.py                Streamlit entry point: reads the address, draws the page, writes the address
 │  ├─ cache.py               every cached call into the package, each with a maximum number of entries
@@ -33,7 +33,7 @@ portfolio-optimizer/
 │  │  ├─ address.py          the page address: parameters, parsing, reading and writing, Methodology links
 │  │  ├─ page.py             page frame: styles, the script element, notices, data line, legend, footer
 │  │  ├─ sidebar.py          the control panel
-│  │  ├─ answer.py           the one-sentence answer
+│  │  ├─ answer.py           the answer (two to four sentences)
 │  │  ├─ selection.py        the method selector
 │  │  ├─ table.py            the comparison table
 │  │  ├─ tabs.py             the tabs, in order, and which one is open
@@ -316,7 +316,7 @@ Rules:
 - The address is read before any widget is drawn, when it differs from the one this session last wrote (a first load with parameters, Back, Forward), and written once after the last widget, only if it changed. The address is replaced, never added to the history (owner's decision of 2 Dec, replacing "Back undoes one change at a time", which did not hold on Streamlit Community Cloud): one Back leaves the app, Forward reloads it with the selection the address carries, and after a "Learn more" (a real page load inside the app's frame) Back returns to where the visitor was. The one script does this (below).
 - Parameters the app does not own stay in the address but are not copied into the links the app builds (pending owner decision; conservative option in place).
 - "Use the latest prices" is never in the address. Following a link drops it, and nothing is said (owner's decision of 2 Dec).
-- On a run where the visitor did not type in the asset box (a period or date change, "Use the latest prices", a tab click), an asset dropped only because of the period (`PriceData.period_dependent`: no full history, too many gaps) stays in the box and in the address with the data layer's note; the other drops take it out as above (merge F, F1).
+- An asset dropped only because of the period (`PriceData.period_dependent`: no full history, too many gaps) stays in the box and in the address with the data layer's note, unless it is among the tickers just typed on this run (a period or date change, "Use the latest prices", a tab click, or typing another ticker, does not take it out); the other drops take it out as above (merge F, F1, G4).
 - Lists are written with their items separated by `+` (a space in the query).
 - A link carries the selection, not the data: a value left at its default (the saved T-bill rate, a quick period ending at the latest saved date) follows the app on the day the link is opened. Only exact dates and a moved rate give the same figures later.
 

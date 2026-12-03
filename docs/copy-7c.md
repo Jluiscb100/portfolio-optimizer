@@ -15,7 +15,8 @@ The source is `app/labels.py`; this page copies it for the owner's review, and a
 | Risk-free rate | Title of the hover box on the small ring where the line starts, at zero volatility |
 | Single assets | Checkbox above the chart (merge F, H17); also the legend entry while its dots are drawn |
 | Shows each asset on its own as a dot, so you can compare holding one asset with the mixes. | Info bubble beside the "Single assets" checkbox |
-| Each grey dot is one asset held on its own. The max weight per asset keeps the methods from holding a single asset, so some dots can sit beyond the line. Move it to 100% and the line reaches them. | Under the chart while "Single assets" is ticked and there are two or more assets (the owner's wording, to be confirmed). Each dot's hover box has the ticker, the company or fund name when the app has one, and its average return and volatility |
+| Each grey dot is one asset held on its own. | Under the chart while "Single assets" is ticked and there are two or more assets, when the max weight per asset is 100%. Each dot's hover box has the ticker, the company or fund name when the app has one, and its average return and volatility |
+| Each grey dot is one asset held on its own. The max weight per asset keeps the methods from holding a single asset, so some dots can sit beyond the efficient frontier. Move it to 100% and the frontier reaches the asset with the highest average return. | The same note while the max weight per asset is below 100% (the owner's wording, to be confirmed) |
 | Efficient frontier (one point) | Legend entry when the frontier is a single point (drawn as a ring) |
 | {names} share a point on the chart, marked {sign}. | Under the chart when two or more ticked methods sit on the same point; the sign is also drawn beside that point |
 | The efficient frontier's points as a table | Label of the expander under the chart |
@@ -136,7 +137,7 @@ Added in merge F (H10). A closed expander right under the answer sentence, built
 | the same information, to find the calmest mix. | After "Minimum variance:" |
 | all of that, plus each asset's average return. | After "Maximum Sharpe:" |
 | The more a method takes from the history, the more its result depends on the future looking like the past. | Closing line of that list |
-| How to read this page. Each of the five methods follows a different criterion. The sentence above describes how two of them behaved over this period: the one built for the most return per unit of risk, and the one built to be the steadiest. The table compares all five side by side. The tabs further down show the detail: the weights, the risk, the data behind them and the methodology. | Last paragraph inside it |
+| How to read this page. Each of the five methods follows a different criterion. The answer above describes how two of them behaved over this period: the one built for the most return per unit of risk, and the one built to be the steadiest. The table compares all five side by side. The tabs further down show the detail: the weights, the risk, the data behind them and the methodology. | Last paragraph inside it |
 
 ## Inputs and Data tabs
 

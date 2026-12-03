@@ -70,7 +70,7 @@ def head_row(first: str, methods) -> str:
 
 
 def swipe_hint() -> str:
-    """The line under a table with a column for each method, for phone width only. The
+    """The line under a table with a column for each method, for narrow widths (below 1024 px). The
     stylesheet shows it only while the table's frame can scroll sideways (a scroll timeline on
     the frame); where the browser has none the hint stays hidden, since no count of methods
     tells reliably whether a table overflows."""

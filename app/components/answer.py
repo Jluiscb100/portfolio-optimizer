@@ -1,5 +1,5 @@
-"""The one-sentence answer at the top of the results, and the closed block under it for someone
-new to the subject."""
+"""The answer (two to four sentences) at the top of the results, and the closed block under it
+for someone new to the subject."""
 
 from html import escape
 

@@ -66,14 +66,14 @@ def no_answer_from_yahoo(data) -> bool:
     return data.source == "snapshot" or data.prices.empty
 
 
-def dropped_for_good(data, typed: bool = True) -> list[str]:
+def dropped_for_good(data, staying: frozenset | set = frozenset()) -> list[str]:
     """The assets the data layer dropped that are not a passing failure: none when Yahoo gave
     no answer for the selection as a whole, else the dropped ones without those Yahoo knows
-    but sent no prices for in this download (`unanswered`). When `typed` is false, also
-    without the ones dropped for the period (`period_dependent`), which may fit another one."""
+    but sent no prices for in this download (`unanswered`). Also without the `staying` ones: the
+    drops for the period (`period_dependent`) that may fit another one."""
     if no_answer_from_yahoo(data):
         return []
-    passing = set(data.unanswered) | (set() if typed else set(data.period_dependent))
+    passing = set(data.unanswered) | set(staying)
     return [t for t in data.dropped if t not in passing]
 
 
@@ -119,7 +119,7 @@ def in_box(tickers: list[str]) -> list[str]:
     return [t for t in tickers if t in sidebar.chosen()[0]]
 
 
-def take_out_own_assets(data, typed: bool) -> list:
+def take_out_own_assets(data, typed: bool, added: list[str]) -> list:
     """The visitor's own assets that the data layer dropped for good (unknown, not quoted in US
     dollars, not a stock, ETF or crypto, no full history, too many gaps) are taken out of the
     asset box, and the notes that name them are returned, to be shown on this run, the one
@@ -128,18 +128,22 @@ def take_out_own_assets(data, typed: bool) -> list:
     smaller selection is lined up on its own calendar. Only assets in the box count, so the
     loop ends even if an answer names one that was not asked for.
 
-    On a run where nothing was typed (a period or date change, the latest prices, a tab) the
-    drops that depend on the period (`PriceData.period_dependent`) stay in the box with their
-    note: going back to the earlier period brings the asset back into use."""
+    The drops that depend on the period (`PriceData.period_dependent`) stay in the box with
+    their note, going back to the earlier period brings the asset back into use, unless they
+    are among the tickers just typed on this run (`added`): typing another ticker does not
+    take out one that stayed for that reason."""
     said = []
-    while data is not None and (gone := in_box(dropped_for_good(data, typed))):
+    while data is not None:
+        staying = set(data.period_dependent) - (set(added) if typed else set())
+        if not (gone := in_box(dropped_for_good(data, staying))):
+            break
         said += notes_about(data, gone)
         sidebar.take_out(gone)
         data = prices_chosen()
     return said
 
 
-def screen_assets(typed: bool) -> list:
+def screen_assets(typed: bool, added: list[str]) -> list:
     """Before the controls are drawn, so the asset box opens without what was dropped for good:
     Streamlit allows no change to a widget's value once it is drawn in a run. A link's assets
     are left out unnamed; the visitor's own are taken out with the notes that name them, which
@@ -151,13 +155,13 @@ def screen_assets(typed: bool) -> list:
     if by_link:
         screen_link_assets(data)
         return []
-    return take_out_own_assets(data, typed)
+    return take_out_own_assets(data, typed, added)
 
 
-def show_results(data_line_slot, box_slot: dict, typed: bool) -> bool:
+def show_results(data_line_slot, box_slot: dict, typed: bool, added: list[str]) -> bool:
     """Draws the results, or says why there are none. Returns whether the tabs were drawn.
     The asset box's container goes into box_slot for the notices asked for afterwards."""
-    taken_out = screen_assets(typed)  # the notes of the assets just taken out of the box
+    taken_out = screen_assets(typed, added)  # the notes of the assets just taken out of the box
     choice = sidebar.data_controls(cache.risk_free())
     box_slot["notes"] = choice.box_notes
 
@@ -251,6 +255,7 @@ def show_results(data_line_slot, box_slot: dict, typed: bool) -> bool:
 # place with the link that opens that tab in the same browser tab, on the selection on screen.
 address.read()
 typed_now = sidebar.assets_typed_now()
+added_now = sidebar.assets_added_now()
 page.header()
 data_line_slot = st.container()
 page.educational_line()
@@ -262,9 +267,10 @@ page.landing_script()
 with results_area:
     notices_slot = st.container()  # above the results, filled in after them
     box_slot: dict = {}
-    tabs_drawn = show_results(data_line_slot, box_slot, typed_now)
+    tabs_drawn = show_results(data_line_slot, box_slot, typed_now, added_now)
     with notices_slot:
         input_notices(box_slot["notes"], typed_now)
+sidebar.remember_assets()
 address.write()
 if tabs_drawn:
     with footer_slot:

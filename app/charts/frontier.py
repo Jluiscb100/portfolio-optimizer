@@ -126,8 +126,8 @@ def cloud_trace(cloud) -> go.Scatter:
 # The tickers drawn beside the single assets. Like the heatmap's figures (charts/risk.py), they
 # are drawn only for a few assets: with more, hover says them. A label that would cover one
 # already drawn is left to the hover too. The chart's plot is about PLOT_HEIGHT pixels tall at
-# any width and at least LABEL_PLOT_WIDTH wide on a desktop; at phone width the stylesheet hides
-# the labels (.st-key-po-chart-frontier g.textpoint) and a tap on a dot says it.
+# any width and at least LABEL_PLOT_WIDTH wide from 1024 px; below that the stylesheet hides the
+# labels (.st-key-po-chart-frontier g.textpoint) and hover (a tap on a phone) says it.
 LABELS_UP_TO = 12
 LABEL_SIZE = 11  # font size in pixels
 LABEL_CHAR_WIDTH = 7.5  # pixels per character at that size, a capital letter's width

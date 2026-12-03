@@ -1010,10 +1010,19 @@ def test_a_period_change_keeps_what_the_period_dropped_in_the_box(monkeypatch):
     assert at.multiselect(key="assets").value == with_abnb
     assert "ABNB removed" not in page_text(at) and "<strong>4 assets</strong>" in page_text(at)
 
-    # Typing in the box is the visitor's own change: the H07 rule applies and ABNB leaves.
+    # Typing another ticker does not take out what stayed for the period (G4): ABNB stays, and
+    # only the ticker just typed and not usable (H07) leaves.
     at.button_group[0].set_value("10 years").run()
     at.multiselect(key="assets").set_value([*with_abnb, "ZZZZQQ"]).run()
-    assert at.multiselect(key="assets").value == THREE
+    assert at.multiselect(key="assets").value == with_abnb
+    assert "ZZZZQQ removed" in page_text(at) and "ABNB removed" not in page_text(at)
+
+    # Typing the period-dependent ticker itself on a run is the visitor's own: H07 applies.
+    at.multiselect(key="assets").set_value([*THREE, "ABNB"]).run()
+    assert at.multiselect(key="assets").value == with_abnb  # it was already in the box: stays
+    at.multiselect(key="assets").set_value(THREE).run()
+    at.multiselect(key="assets").set_value([*THREE, "ABNB"]).run()
+    assert at.multiselect(key="assets").value == THREE  # added on this run: taken out
 
 
 def test_use_the_latest_prices_without_an_answer_leaves_the_address_clean():

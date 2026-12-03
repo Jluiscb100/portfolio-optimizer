@@ -202,7 +202,7 @@
   display: none;
 }
 
-/* The one-sentence answer: the most important line on the page, in the text face, left-aligned
+/* The answer (two to four sentences): the most important line on the page, in the text face, left-aligned
    at every width (merge F, H31): justified, its two figures left gaps between words. */
 .po-answer {
   background: #FFFFFF;
@@ -712,7 +712,7 @@
   -webkit-hyphens: manual;
 }
 
-/* The swipe hint under a table with a column for each method (merge F, H08). Phone width only,
+/* The swipe hint under a table with a column for each method (merge F, H08). Below 1024px only,
    and only while the frame can scroll sideways: the frame's scroll timeline (the one that
    draws the shadow on the metric column) is shared with the hint, and an animation on an
    inactive timeline has no effect, so the hint stays collapsed until the table overflows. The
@@ -1342,13 +1342,6 @@
     display: none;
   }
 
-  /* The single assets' tickers on the frontier chart: their room is judged for a desktop
-     plot (charts/frontier.py, LABEL_PLOT_WIDTH), so at this width they are left out and a tap
-     on a dot says it. Plotly draws each in a g.textpoint, the chart's only text points. */
-  .st-key-po-chart-frontier g.textpoint {
-    display: none;
-  }
-
   .st-key-po-phone-notes .po-notice {
     margin: 0.25rem 0 0.5rem;
   }
@@ -1781,13 +1774,17 @@
 
 /* Tables at phone width, merge F. Last in the file, so the rules above that other blocks and
    tests find by their first media query or support query stay where they were.
-   H02: the right margin is wider than on a desktop (see .po-table-wrap). H08: the swipe hint
-   (see .po-swipe) collapses to nothing and opens only while its table's frame can scroll. */
+   H02: the right margin is wider than on a desktop (see .po-table-wrap). */
 @media (max-width: 640px) {
   .po-table-wrap {
     margin-right: 3rem;
   }
+}
 
+/* H08: the swipe hint (see .po-swipe) collapses to nothing and opens only while its table's
+   frame can scroll. Below 1024px, not only on phones: from 640 to 1023px the control panel
+   opens over a narrower page and the comparison table scrolls too. */
+@media (max-width: 1023px) {
   @supports (animation-timeline: scroll()) {
     [data-testid="stMarkdownContainer"]:has(.po-swipe) {
       timeline-scope: --po-table;
@@ -1805,6 +1802,16 @@
   }
   /* Without scroll timelines the hint stays hidden: the table's width depends on its content
      (tickers, names), so a count of methods cannot say reliably whether it overflows. */
+}
+
+/* The single assets' tickers on the frontier chart (G3): their room is judged for a plot at
+   least LABEL_PLOT_WIDTH wide (charts/frontier.py), which only holds from 1024px, where the
+   panel is docked. Below it they are left out and hover (a tap on a phone) says each one.
+   Plotly draws each in a g.textpoint, the chart's only text points. */
+@media (max-width: 1023px) {
+  .st-key-po-chart-frontier g.textpoint {
+    display: none;
+  }
 }
 
 /* H01: the two buttons that open and close the control panel below 1024 px, where the panel
