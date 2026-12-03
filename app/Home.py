@@ -113,15 +113,21 @@ def notes_about(data, tickers: list[str]) -> list:
     return [note for note in data.notes if note.text.startswith(removed)]
 
 
+def in_box(tickers: list[str]) -> list[str]:
+    """Those of these tickers that are in the asset box now."""
+    return [t for t in tickers if t in sidebar.chosen()[0]]
+
+
 def take_out_own_assets(data) -> list:
     """The visitor's own assets that the data layer dropped for good (unknown, not quoted in US
     dollars, not a stock, ETF or crypto, no full history, too many gaps) are taken out of the
     asset box, and the notes that name them are returned, to be shown on this run, the one
     where their tags disappear (owner, 2 Dec, H07). An asset Yahoo did not answer for stays
-    (`dropped_for_good`). Asked again without them until nothing more drops: a smaller
-    selection is lined up on its own calendar."""
+    (`dropped_for_good`). Asked again without them until nothing more leaves the box: a
+    smaller selection is lined up on its own calendar. Only assets in the box count, so the
+    loop ends even if an answer names one that was not asked for."""
     said = []
-    while data is not None and (gone := dropped_for_good(data)):
+    while data is not None and (gone := in_box(dropped_for_good(data))):
         said += notes_about(data, gone)
         sidebar.take_out(gone)
         data = prices_chosen()
