@@ -133,7 +133,7 @@ METRICS = {
 }
 
 # Rows of the comparison table, in order. Remove "var" and "cvar" here to drop those rows.
-TABLE_ROWS = ["expected_return", "volatility", "sharpe", "effective_n", "max_weight", "var", "cvar"]
+TABLE_ROWS = ["expected_return", "volatility", "sharpe", "max_weight", "effective_n", "var", "cvar"]
 
 
 @dataclass(frozen=True)
@@ -158,6 +158,10 @@ METHOD_INFO = {
 
 HIGHLIGHT_NOTE = "Highlighted: the strongest value in each row among the methods shown."
 HIGHLIGHT_SECTION = "comparison-table"
+# Under the comparison table, above the tab bar, for everyone: where the rest of the page is.
+MORE_BELOW = "More below: weights, risk, inputs, data, returns and the methodology."
+# Under each table with a column for each method, at phone width, while it scrolls sideways.
+SWIPE_HINT = "Swipe the table to see the other methods."
 
 
 def label(key: str) -> str:
@@ -794,10 +798,6 @@ GROWTH_NONE = "No method you ticked has a result here."
 GROWTH_ALT = (
     "Line chart of what 1 USD would have been worth on each day of the period in each selected "
     "portfolio, rebalanced daily to the same weights, with a dotted line at 1 USD."
-)
-GROWTH_IN_SAMPLE = (
-    "In-sample: this shows how the weights would have done on the very history they were "
-    "chosen from, so it is not a forecast."
 )
 # The chart's one control, above it beside its info control; off by default. In the page
 # address as scale=log (components/address.py).

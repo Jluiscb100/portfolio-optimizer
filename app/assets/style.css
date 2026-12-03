@@ -28,10 +28,9 @@
 
 /* Narrow columns go by their own width, not the screen's: each block that holds body
    paragraphs is a size container in the font size of its text, and when it is narrower than
-   23em (about 45 characters of that text per line) its paragraphs align left. So the answer
-   card beside an open sidebar, a notice, the method notes and the footer each switch on their
-   own line length, at any screen width. */
-.po-answer,
+   23em (about 45 characters of that text per line) its paragraphs align left. So a notice,
+   the method notes and the footer each switch on their own line length, at any screen width.
+   (The answer sentence is left-aligned always, see .po-answer__text.) */
 .po-notice,
 .po-method-notes,
 .po-footer {
@@ -39,7 +38,6 @@
 }
 
 @container (max-width: 23em) {
-  .stMainBlockContainer .po-answer p.po-answer__text,
   .stMainBlockContainer .po-notice p,
   .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-method-note,
   .stMainBlockContainer .po-footer p {
@@ -204,9 +202,8 @@
   display: none;
 }
 
-/* The one-sentence answer: the most important line on the page, in the text face; justified
-   like body text where its line is long enough. The card carries the sentence's font size, so
-   its container query measures in it. */
+/* The one-sentence answer: the most important line on the page, in the text face, left-aligned
+   at every width (merge F, H31): justified, its two figures left gaps between words. */
 .po-answer {
   background: #FFFFFF;
   border: 1px solid #E4E1EC;
@@ -235,6 +232,9 @@
   color: #1A1A24;
   max-width: 62ch;
   margin: 0.35rem 0 0;
+  text-align: left;
+  hyphens: manual;
+  -webkit-hyphens: manual;
 }
 
 .po-dot {
@@ -312,14 +312,20 @@
    beside an open sidebar. Numbers and metric names never wrap, so the table has a smallest
    width (each column as wide as its longest word or figure); only when the frame is narrower
    than that, as on a phone, does the wrapper scroll sideways while the metric column stays
-   put. The page itself never scrolls sideways. */
+   put. The page itself never scrolls sideways.
+   The right margin (merge F, H02) keeps the last column clear of the badge and avatar that
+   Streamlit Community Cloud floats in the bottom-right corner: measured on the public app,
+   the avatar is 32px wide with its left edge 117px from the screen's right edge and the badge
+   is 66px wide, so at 1280px (80px of page padding) 40px clears both. On a phone (16px of
+   padding) 48px clears the badge; clearing the avatar too would take about 100px of a 358px
+   frame, which is not small, so there it stays partly under the avatar. */
 .po-table-wrap {
   max-width: 100%;
   overflow-x: auto;
   background: #FFFFFF;
   border: 1px solid #E4E1EC;
   border-radius: 16px;
-  margin: 0.25rem 0 0.75rem;
+  margin: 0.25rem 2.5rem 0.75rem 0;
 }
 
 .po-table {
@@ -637,6 +643,43 @@
   font-size: 0.85rem;
   margin: 0 0 0.75rem;
   text-align: left;
+}
+
+/* The pointer to the tabs, under the table and its notes (merge F, H13): a quiet caption in
+   the secondary color, left-aligned, that wraps like any line at every width. */
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-more-below {
+  color: #6B6878;
+  font-size: 0.85rem;
+  margin: 0.25rem 0 0;
+  text-align: left;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+}
+
+/* The swipe hint under a table with a column for each method (merge F, H08). Phone width only,
+   and only while the frame can scroll sideways: the frame's scroll timeline (the one that
+   draws the shadow on the metric column) is shared with the hint, and an animation on an
+   inactive timeline has no effect, so the hint stays collapsed until the table overflows. The
+   timeline is declared on the block that holds both. Elsewhere (no scroll timelines) the hint
+   shows at phone width unless the table has too few methods to overflow. */
+.stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-swipe {
+  display: none;
+  text-align: left;
+  hyphens: manual;
+  -webkit-hyphens: manual;
+  color: #6B6878;
+  font-size: 0.85rem;
+  margin: -0.35rem 0 0.6rem;
+}
+
+/* Collapsed, not display: none: an element with no box runs no animation. */
+@keyframes po-swipe-show {
+  from,
+  to {
+    max-height: 3rem;
+    opacity: 1;
+    margin: -0.35rem 0 0.6rem;
+  }
 }
 
 /* Tabs under the table: names in the heading face, a quiet rule, violet for the open one. */
@@ -1465,9 +1508,9 @@
 }
 
 /* Returns tab, merge D. The recovery time's unit sits on a small line under its row's name,
-   so the cells hold short counts. On a desktop the method names stay on one line, as in the
-   comparison table, and a long row name wraps instead, its later lines (and the unit) hanging
-   under the name, past the info control (1.05rem and its 0.45rem gap). On a phone the row
+   so the cells hold short counts. The method names may wrap onto two lines, as in the
+   comparison table (merge F, H05), so all five columns fit at 1280px; a long row name wraps
+   too, its later lines (and the unit) hanging under the name, past the info control (1.05rem and its 0.45rem gap). On a phone the row
    names wrap to the left edge, so the sticky column leaves room for the figures beside it. */
 .po-table--returns tbody th {
   white-space: normal;
@@ -1484,10 +1527,6 @@
 }
 
 @media (min-width: 641px) {
-  .po-table--returns thead th {
-    white-space: nowrap;
-  }
-
   .po-table--returns tbody th {
     padding-left: 2.2rem; /* 0.7rem, the cells' own, plus the hanging 1.5rem */
     text-indent: -1.5rem;
@@ -1601,5 +1640,41 @@
     content: "";
     position: absolute;
     inset: -2px 0;
+  }
+}
+
+/* Tables at phone width, merge F. Last in the file, so the rules above that other blocks and
+   tests find by their first media query or support query stay where they were.
+   H02: the right margin is wider than on a desktop (see .po-table-wrap). H08: the swipe hint
+   (see .po-swipe) collapses to nothing and opens only while its table's frame can scroll. */
+@media (max-width: 640px) {
+  .po-table-wrap {
+    margin-right: 3rem;
+  }
+
+  @supports (animation-timeline: scroll()) {
+    [data-testid="stMarkdownContainer"]:has(.po-swipe) {
+      timeline-scope: --po-table;
+    }
+
+    .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-swipe {
+      display: block;
+      max-height: 0;
+      opacity: 0;
+      overflow: hidden;
+      margin: 0;
+      animation: po-swipe-show linear both;
+      animation-timeline: --po-table;
+    }
+  }
+
+  @supports not (animation-timeline: scroll()) {
+    .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-swipe {
+      display: block;
+    }
+
+    .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-swipe--few {
+      display: none;
+    }
   }
 }

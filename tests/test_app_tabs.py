@@ -625,7 +625,8 @@ def test_the_weights_table_is_the_packages_weights():
     assert markup.count('<th scope="row">') == 10 and "<script" not in markup
     assert tab_text(at, 1)[0] == WEIGHTS_INTRO
     caption = "Shade: darker means closer to the max weight per asset (30%)."
-    assert markup.endswith(f'</table></div><p class="po-table-note">{caption}</p>')
+    hint = '<p class="po-swipe">Swipe the table to see the other methods.</p>'
+    assert markup.endswith(f'</table></div>{hint}<p class="po-table-note">{caption}</p>')
     assert one_sentence(WEIGHTS_INTRO)
 
 
@@ -788,7 +789,7 @@ def test_asset_names_are_escaped_in_the_weights_table():
     assert names == ["Equal weight", "Maximum Sharpe"] and list(rows) == assets
     assert [text for text, _ in rows["A&B"]] == ["30.0%", "–"]
     # Every tag in the table is one the app wrote: nothing else opens an element.
-    tags = {"div", "table", "caption", "thead", "tbody", "tr", "th", "td", "span"}
+    tags = {"div", "table", "caption", "thead", "tbody", "tr", "th", "td", "span", "p"}
     assert set(re.findall(r"<(\w+)", markup)) == tags
 
 

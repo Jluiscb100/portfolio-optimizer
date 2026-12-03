@@ -100,8 +100,8 @@ ROW_LABELS = [
     "Average return",
     "Volatility",
     "Sharpe",
-    "Effective N",
     "Largest weight",
+    "Effective N",
     "1-day VaR (95%)",
     "1-day CVaR (95%)",
 ]
@@ -669,6 +669,12 @@ def test_every_class_in_the_markup_has_a_rule_and_every_rule_is_used(monkeypatch
     for layer in LAYERS:  # the chart's layers: their legend marks and the target's cards
         at.checkbox(key=f"layer-{layer}").check().run()
     seen |= markup_classes(at)
+    few = ["min_variance", "max_sharpe", "risk_parity", "inverse_volatility"]
+    for key in few:  # one method: the swipe hint's mark for a table too narrow to overflow
+        at.checkbox(key=f"pick-{key}").uncheck().run()
+    seen |= markup_classes(at)
+    for key in few:
+        at.checkbox(key=f"pick-{key}").check().run()
     at.slider(key="max_weight").set_value(10).run()  # a frontier of one point: the ring
     seen |= markup_classes(at)
     at.slider(key="max_weight").set_value(5).run()  # alerts with a detail line, in both places
@@ -695,8 +701,8 @@ DEFINITIONS = {
     "annualized, not a forecast.",
     "Volatility": "How much the value swings in a year; lower is calmer.",
     "Sharpe": "Return above the risk-free rate for each unit of volatility.",
-    "Effective N": "How many equal-sized holdings the mix is worth; higher means more spread out.",
     "Largest weight": "The share of money in the biggest single holding.",
+    "Effective N": "How many equal-sized holdings the mix is worth; higher means more spread out.",
     "1-day VaR (95%)": "On 1 day in 20, the loss was at least this much.",
     "1-day CVaR (95%)": "On the worst 1 day in 20, the loss averaged this much.",
 }
@@ -849,6 +855,42 @@ def test_the_highlight_note_is_exact_and_links_to_how_the_metrics_are_built():
         f'<p class="po-table-note">{HIGHLIGHT_NOTE} <a class="po-learn" '
         'href="?tab=methodology#the-metrics" target="_self">Learn more</a></p>'
     ) in table_markup(at)
+
+
+def test_under_the_table_a_quiet_line_says_where_the_rest_of_the_page_is():
+    at = run_app()
+    markup = table_markup(at)
+
+    line = "More below: weights, risk, inputs, data, returns and the methodology."
+    assert sys.modules["labels"].MORE_BELOW == line
+    assert markup.endswith(f'<p class="po-more-below">{line}</p>')  # after the table and its notes
+    assert [t.label for t in at.tabs][:6] == [
+        "Comparison",
+        "Weights",
+        "Risk",
+        "Inputs",
+        "Data",
+        "Returns",
+    ]
+    # Quiet and left-aligned at every width (the stylesheet's rule).
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+    rule = re.search(r"p\.po-more-below \{(.*?)\}", css, flags=re.S).group(1)
+    assert "color: #6B6878;" in rule and "text-align: left;" in rule
+
+
+def test_a_table_with_a_column_for_each_method_has_a_swipe_hint_for_phones():
+    at = run_app()
+    hint = "Swipe the table to see the other methods."
+
+    assert sys.modules["labels"].SWIPE_HINT == hint
+    assert f'<p class="po-swipe">{hint}</p>' in table_markup(at)  # five methods: it can overflow
+    for key in ["min_variance", "max_sharpe", "risk_parity", "inverse_volatility"]:
+        at.checkbox(key=f"pick-{key}").uncheck().run()  # one method fits a phone's frame
+    assert f'<p class="po-swipe po-swipe--few">{hint}</p>' in table_markup(at)
+    # The stylesheet shows it on phones only, and only while the frame can scroll.
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+    assert re.search(r"p\.po-swipe \{\s*display: none;", css)
+    assert "animation-timeline: --po-table;" in css and "timeline-scope: --po-table;" in css
 
 
 def test_every_definition_and_the_note_link_to_the_methodology_tab():
@@ -1369,15 +1411,24 @@ def test_narrow_text_aligns_left_by_its_own_width_not_the_screens():
 
     containers = re.search(r"([^{}]+)\{\s*container-type: inline-size;\s*\}", css).group(1)
     assert {s.strip() for s in containers.split(",")} == {
-        ".po-answer",
         ".po-notice",
         ".po-method-notes",
         ".po-footer",
     }
     query = re.search(r"@container \(max-width: 23em\) \{(.*?)\}\s*\}", css, flags=re.S).group(1)
-    for paragraph in ["p.po-answer__text", ".po-notice p", "p.po-method-note", ".po-footer p"]:
+    for paragraph in [".po-notice p", "p.po-method-note", ".po-footer p"]:
         assert paragraph in query
     assert "text-align: left;" in query and "hyphens: manual;" in query
+
+
+def test_the_answer_sentence_is_left_aligned_at_every_width():
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+
+    rule = re.search(
+        re.escape(".stMainBlockContainer .po-answer p.po-answer__text") + r" \{(.*?)\}", css, re.S
+    ).group(1)
+    assert "text-align: left;" in rule and "hyphens: manual;" in rule
+    assert "justify" not in rule
 
 
 def test_body_paragraphs_are_justified_on_desktop_only():
@@ -1390,7 +1441,8 @@ def test_body_paragraphs_are_justified_on_desktop_only():
     assert "text-align: justify;" in default and "hyphens: auto;" in default
 
     # Phone: below 640px the same paragraphs align left, whatever their block's width.
-    phone = re.search(r"@media \(max-width: 640px\) \{(.*)\n\}\n", css, flags=re.S).group(1)
+    start = css.rindex("@media (max-width: 640px) {", 0, css.rindex(body + " {"))
+    phone = re.match(r"@media \(max-width: 640px\) \{(.*?)\n\}\n", css[start:], flags=re.S).group(1)
     rule = re.search(re.escape(body) + r" \{(.*?)\}", phone, flags=re.S).group(1)
     assert "text-align: left;" in rule and "hyphens: manual;" in rule
     assert "justify" not in phone

@@ -16,6 +16,7 @@ from test_app_smoke import (
     no_network,  # noqa: F401  (autouse: no Yahoo, fresh app modules and caches for every test)
     page_text,
     run_app,
+    table_markup,
 )
 from test_app_tabs import NO_RESULT, tab_text, weights_markup, weights_table
 
@@ -87,6 +88,18 @@ def test_the_one_asset_caption_shows_only_when_the_slider_is_below_100(monkeypat
     labels = sys.modules["labels"]
     assert labels.CAP_ONE_ASSET not in [c.value for c in at.sidebar.caption]
     assert labels.CAP_ONE_ASSET == "With one asset the cap does not apply."
+
+
+def test_with_one_asset_the_maximum_sharpe_note_is_gone_and_two_bring_it_back():
+    note = "depends on historical average returns"
+    at = run_app()
+    assert note in table_markup(at)  # the example: ten assets
+
+    at.multiselect(key="assets").set_value(["AAPL"]).run()
+    assert not at.exception and note not in table_markup(at)
+
+    at.multiselect(key="assets").set_value(["AAPL", "MSFT"]).run()
+    assert not at.exception and note in table_markup(at)
 
 
 def test_with_one_asset_the_frontier_text_says_there_is_one_portfolio(monkeypatch):
