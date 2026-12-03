@@ -28,7 +28,7 @@ portfolio-optimizer/
 │  ├─ labels.py              every word the app puts on screen, the Methodology section keys and anchors
 │  ├─ assets/
 │  │  ├─ style.css           the app's stylesheet
-│  │  └─ anchor.js           the one script: lands a link on its Methodology heading; keeps address writes out of the history
+│  │  └─ anchor.js           the one script: lands a link on its Methodology heading; keeps address writes out of the history; works the panel buttons below 1024 px
 │  ├─ components/
 │  │  ├─ address.py          the page address: parameters, parsing, reading and writing, Methodology links
 │  │  ├─ page.py             page frame: styles, the script element, notices, data line, legend, footer
@@ -397,10 +397,11 @@ Every cache in `app/cache.py` has a maximum number of entries (the entry used lo
 
 `app/assets/anchor.js` is the only script the app adds to the page, given through `st.html(..., unsafe_allow_javascript=True)` in a hidden container (`components/page.py`). Any other script is the owner's decision.
 
-- It may read the address's fragment, the heading with that id (whether it is drawn and where its top is) and the app root's `data-test-script-state` attribute (a test pins that name against the installed Streamlit), and it may scroll that heading to the top.
+- It may read the address's fragment, the heading with that id (whether it is drawn and where its top is) and the app root's `data-test-script-state` attribute (a test pins that name against the installed Streamlit), and it may scroll that heading to the top. (It also does the panel buttons' job, below.)
 - It replaces `history.pushState` with `history.replaceState` for the app's page and, when the outer page shares its origin (the Cloud's wrapper does), for the outer page too, so an address write never adds a history entry. This depends on how Streamlit Community Cloud wraps the app; if that changes, the address simply adds entries again and nothing breaks. A hand-check after each deploy covers it.
 - It stops at the visitor's first wheel, touch, key or mouse-button event; after ten checks in a row with the heading in place and the app idle (pending owner decision: ten checks instead of the proof's one quiet second); and never later than 15 seconds after a load or a change of anchor. One instance per page.
 - On load it may also move the tab bar's own `scrollLeft` (only that, never the page) so the selected tab clears the bar's faded edges at phone width (merge D, review finding C1 of merge C); this runs in the same timed check and stops with it.
+- Panel buttons (merge F, H01, owner's decision of 3 Dec: the script option, including opening the panel at 768 px). Below 1024 px the page draws two plain HTML buttons, `Choose your assets` (`.po-panel-open`, in the header band) and `See the results` (`.po-panel-close`, at the end of the panel), which the stylesheet hides at 1024 px and up (the first also while the panel is open). One click listener presses Streamlit's own controls, `[data-testid="stExpandSidebarButton"]` for the first and `[data-testid="stSidebarCollapseButton"] button` for the second; after a close it moves keyboard focus to `Choose your assets` (the one use of `focus()`, once it is drawn, for at most 2 seconds). At 768 to 1023 px, once per load, it presses the expand control if the panel (`[data-testid="stSidebar"]`, attribute `data-collapsed`) is still closed, because Streamlit itself opens the panel only above 768 px; it gives up after 5 seconds. It reads no text and stores nothing. `tests/test_app_links.py` pins these names against the installed Streamlit's front-end files.
 - It must not make any network request, use storage or cookies, read text or input values, write into the page, evaluate the fragment, or block input. Nothing from a visitor is put into its text, and the file never contains a less-than sign (Streamlit's sanitizer reads one as markup).
 
 ## Method colors (fixed across every chart)

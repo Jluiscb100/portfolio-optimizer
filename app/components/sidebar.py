@@ -12,7 +12,7 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
-from components.page import day, notice
+from components.page import day, notice, panel_close_button
 from labels import CAP_ONE_ASSET, percent
 from optimizer.constraints import CapCheck, check_cap, default_max_weight
 from optimizer.data import DEFAULT_PRESET
@@ -253,9 +253,20 @@ def use_latest() -> None:
     st.session_state["latest"] = True
 
 
+PERIOD_BUTTONS = "period_buttons"  # session key of the three-button control (what it shows)
+
+
 def quick_period_chosen() -> None:
-    """Picking one of the three periods leaves exact dates, as the one selector did."""
-    st.session_state[EXACT_KEY] = False
+    """Picking one of the three periods leaves exact dates and becomes the period. The control
+    shows no selection while exact dates are ticked (the period it remembers is in
+    session["period"], which the address reads); clicking the selected button would clear it,
+    so that is put back."""
+    shown = st.session_state[PERIOD_BUTTONS]
+    if shown is not None:
+        st.session_state["period"] = shown
+        st.session_state[EXACT_KEY] = False
+    elif not st.session_state[EXACT_KEY]:
+        st.session_state[PERIOD_BUTTONS] = st.session_state["period"]
 
 
 def data_controls(risk_free) -> DataChoice:
@@ -279,8 +290,8 @@ def data_controls(risk_free) -> DataChoice:
             select_all=False,  # no "Select all": the menu would add every ready-made ticker
             placeholder="Type a ticker, press Enter",
             help=(
-                "Stocks, ETFs and US-dollar crypto from Yahoo Finance. Type a ticker such as "
-                "AAPL and press Enter; remove one with its x."
+                "Stocks, ETFs and US-dollar crypto from Yahoo Finance. Type one ticker or "
+                "several, separated by spaces or commas, and press Enter; remove one with its x."
             ),
         )
         # Filled after the results are drawn. The stylesheet shows it at phone widths only,
@@ -298,11 +309,14 @@ def data_controls(risk_free) -> DataChoice:
 
         st.session_state.setdefault("period", DEFAULT_PERIOD)
         st.session_state.setdefault(EXACT_KEY, False)
-        period = st.segmented_control(
+        # Before the control is drawn: with exact dates ticked it shows no selection.
+        st.session_state[PERIOD_BUTTONS] = (
+            None if st.session_state[EXACT_KEY] else st.session_state["period"]
+        )
+        st.segmented_control(
             "Period",
             options=list(QUICK_PERIODS),
-            required=True,
-            key="period",
+            key=PERIOD_BUTTONS,
             on_change=quick_period_chosen,
             help=(
                 "How much price history to learn from, up to the most recent prices the app "
@@ -315,7 +329,7 @@ def data_controls(risk_free) -> DataChoice:
             key=EXACT_KEY,
             help="Choose the first and last day yourself, for example to compare two periods.",
         )
-        years = None if exact else QUICK_PERIODS[period]
+        years = None if exact else QUICK_PERIODS[st.session_state["period"]]
         if years is None:
             st.session_state.setdefault("start", default_start(today))
             st.session_state.setdefault("end", today)
@@ -429,4 +443,5 @@ def model_controls(n_assets: int | None, periods_per_year: int) -> ModelChoice:
                 ),
             )
             st.caption(annualization_note(periods_per_year))
+        panel_close_button()
     return ModelChoice(max_weight, covariance, cap)

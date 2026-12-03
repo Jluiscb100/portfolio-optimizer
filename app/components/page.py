@@ -15,6 +15,8 @@ from labels import (
     FOOTER_MADE_BY,
     GITHUB_URL,
     METHODOLOGY_GITHUB_URL,
+    PANEL_CLOSE,
+    PANEL_OPEN,
 )
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -115,8 +117,15 @@ def header() -> None:
     html(
         '<div class="po-header"><h1>Portfolio Optimizer</h1>'
         '<p class="po-lead">Pick a few assets and compare five ways to split money between '
-        "them, side by side, on the same history.</p></div>"
+        "them, side by side, on the same history.</p>"
+        f'<button type="button" class="po-panel-open">{PANEL_OPEN}</button></div>'
     )
+
+
+def panel_close_button() -> None:
+    """The button at the end of the control panel that closes it (assets/anchor.js presses the
+    panel's own close control). The stylesheet shows it only below 1024 px."""
+    html(f'<button type="button" class="po-panel-close">{PANEL_CLOSE}</button>')
 
 
 def day(d: date) -> str:

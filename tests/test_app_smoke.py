@@ -769,7 +769,8 @@ DEFINITIONS = {
     "Average return": "The historical average of the daily returns over the period, "
     "annualized, not a forecast.",
     "Volatility": "How much the value swings in a year; lower is calmer.",
-    "Sharpe": "Return above the risk-free rate for each unit of volatility.",
+    "Sharpe": "What it earned above cash for each unit of swings (volatility) it went through; "
+    "higher is better.",
     "Largest weight": "The share of money in the biggest single holding.",
     "Effective N": "How many equal-sized holdings the mix is worth; higher means more spread out.",
     "1-day VaR (95%)": "On 1 day in 20, the loss was at least this much.",
@@ -778,8 +779,8 @@ DEFINITIONS = {
 METHOD_LINES = {
     "equal_weight": "Equal weight: the same share in every asset.",
     "min_variance": "Minimum variance: the mix with the lowest past volatility.",
-    "max_sharpe": "Maximum Sharpe: the mix with the most return above the risk-free rate for "
-    "each unit of volatility.",
+    "max_sharpe": "Maximum Sharpe: the mix that earned the most above cash for each unit of swings "
+    "(volatility) it went through.",
     "risk_parity": "Risk parity: each asset adds the same amount of risk.",
     "inverse_volatility": "Inverse volatility: calmer assets get more, in proportion to one over "
     "their volatility.",
@@ -1707,8 +1708,18 @@ def test_the_period_is_three_options_and_an_exact_dates_checkbox_below():
     assert not at.exception
     assert [d.label for d in at.date_input] == ["From", "To"]
 
+    # While the box is ticked no quick period is shown as selected (owner, 3 Dec); the period
+    # the app remembers (the address's) is still there.
+    assert at.button_group[0].value is None and at.session_state["period"] == "5 years"
+
     at.button_group[0].set_value("10 years").run()  # a quick period leaves exact dates
     assert at.checkbox(key="exact_dates").value is False and not at.date_input
+    assert at.button_group[0].value == "10 years" and at.session_state["period"] == "10 years"
+
+    at = at.checkbox(key="exact_dates").check().run()  # ticking again clears it, keeps 10 years
+    assert at.button_group[0].value is None and at.session_state["period"] == "10 years"
+    at = at.checkbox(key="exact_dates").uncheck().run()
+    assert at.button_group[0].value == "10 years"
 
 
 def test_the_asset_box_asks_for_a_ticker_and_has_no_select_all():

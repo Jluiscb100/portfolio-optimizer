@@ -1788,3 +1788,59 @@
   /* Without scroll timelines the hint stays hidden: the table's width depends on its content
      (tickers, names), so a count of methods cannot say reliably whether it overflows. */
 }
+
+/* H01: the two buttons that open and close the control panel below 1024 px, where the panel
+   starts closed (assets/anchor.js presses the panel's own controls). "Choose your assets" sits
+   in the header band, white on the gradient; "See the results" ends the panel. Both are gone
+   at 1024 px and up, and the first is gone while the panel is open. */
+.po-panel-open,
+.po-panel-close {
+  display: block;
+  width: 100%;
+  max-width: 22rem;
+  min-height: 44px;
+  padding: 0.65rem 1.1rem;
+  border-radius: 0.75rem;
+  font: 600 1rem/1.2 Inter, sans-serif;
+  cursor: pointer;
+}
+
+.po-panel-open {
+  margin: 1rem 0 0;
+  border: 1px solid #FFFFFF;
+  background: #FFFFFF;
+  color: #820AD1;
+}
+
+.po-panel-close {
+  margin: 1rem 0 0;
+  border: 1px solid #820AD1;
+  background: #820AD1;
+  color: #FFFFFF;
+}
+
+.po-panel-open:hover,
+.po-panel-close:hover {
+  opacity: 0.9;
+}
+
+.po-panel-open:focus-visible {
+  outline: 3px solid #1A1A24;
+  outline-offset: 2px;
+}
+
+.po-panel-close:focus-visible {
+  outline: 3px solid #3A8DF2;
+  outline-offset: 2px;
+}
+
+@media (min-width: 1024px) {
+  .po-panel-open,
+  .po-panel-close {
+    display: none;
+  }
+}
+
+.stApp:has([data-testid="stSidebar"][data-collapsed="false"]) .po-panel-open {
+  display: none;
+}

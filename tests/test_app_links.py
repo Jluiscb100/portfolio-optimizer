@@ -630,7 +630,9 @@ def test_the_script_is_one_instance_lets_go_on_input_and_has_a_time_limit():
     assert "INPUT.forEach((name) => addEventListener(name, stop, " in source
     assert "const LIMIT = 15000;" in source
     assert "if (performance.now() - began > LIMIT) return stop();" in source
-    assert source.count("setInterval(") == 1 and source.count("clearInterval(timer)") == 1
+    assert source.count("timer = setInterval(") == 1 and source.count("clearInterval(timer)") == 1
+    # The panel buttons add two short waits of their own, each bounded (2 and 5 seconds).
+    assert source.count("setInterval(") == 3 and source.count("performance.now() - began > ") == 3
 
 
 def test_the_script_brings_the_selected_tab_into_the_bar_sideways_only():
@@ -648,7 +650,7 @@ def test_the_script_brings_the_selected_tab_into_the_bar_sideways_only():
     assert code.count("scrollLeft = ") == 1 and "bar.scrollLeft = " in code
     # Nothing that could move the page: the one scrollIntoView is the heading's own.
     assert code.count("scrollIntoView") == 1 and "heading.scrollIntoView" in code
-    for word in ["scrollTo", "scrollBy", "scrollTop", "window.scroll", "focus("]:
+    for word in ["scrollTo", "scrollBy", "scrollTop", "window.scroll"]:
         assert word not in code, word
     # The bar is placed by the same timed check as the heading, so it lets go on the visitor's
     # first input (a tap or a click on a tab, a swipe of the bar) and at the time limit.
@@ -704,3 +706,39 @@ def test_the_script_depends_on_one_attribute_of_streamlit_and_streamlit_still_ha
     assert front, "Streamlit's front end no longer writes data-test-script-state"
     assert any('"notRunning"' in text or "notRunning" in text for text in front)
     assert any("stApp" in text for text in front)
+
+
+def test_the_panel_buttons_press_streamlits_own_controls_and_those_names_still_exist():
+    # H01 (merge F): below 1024 px "Choose your assets" and "See the results" press the sidebar's
+    # own expand and collapse controls, found by their test ids, and the opening on load reads
+    # the sidebar's data-collapsed. If Streamlit renames any of them, this test says so.
+    source = SCRIPT_FILE.read_text(encoding="utf-8")
+    for name in [
+        "'[data-testid=\"stExpandSidebarButton\"]'",
+        "'[data-testid=\"stSidebarCollapseButton\"] button'",
+        "'[data-testid=\"stSidebar\"]'",
+        '"data-collapsed"',
+        ".po-panel-open, .po-panel-close",
+    ]:
+        assert name in source, name
+    # It presses and focuses; it writes nothing into the page and reads no input.
+    assert source.count(".click()") == 1 and source.count(".focus()") == 1
+    assert "innerWidth >= 768 && 1024 > innerWidth" in source
+
+    front = "".join(
+        b.read_text("utf-8")
+        for b in (Path(streamlit.__file__).parent / "static" / "static" / "js").glob("*.js")
+    )
+    for name in ["stExpandSidebarButton", "stSidebarCollapseButton", "stSidebar", "data-collapsed"]:
+        assert name in front, f"Streamlit's front end no longer has {name}"
+
+
+def test_both_panel_buttons_are_drawn_and_only_the_stylesheet_hides_them():
+    at = run_app()
+    open_button = '<button type="button" class="po-panel-open">Choose your assets</button>'
+    close_button = '<button type="button" class="po-panel-close">See the results</button>'
+    assert any(open_button in m.value for m in at.main.markdown)
+    assert any(close_button in m.value for m in at.sidebar.markdown)
+    css = (ASSETS / "style.css").read_text(encoding="utf-8")
+    assert "@media (min-width: 1024px) {\n  .po-panel-open,\n  .po-panel-close {" in css
+    assert 'stSidebar"][data-collapsed="false"]) .po-panel-open' in css

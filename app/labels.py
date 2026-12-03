@@ -86,7 +86,8 @@ METRICS = {
     ),
     "sharpe": Metric(
         "Sharpe",
-        "Return above the risk-free rate for each unit of volatility.",
+        "What it earned above cash for each unit of swings (volatility) it went through; "
+        "higher is better.",
         False,
         SHARPE_DECIMALS,  # the package's: the sentence decides ties at this precision
         "higher",
@@ -149,7 +150,8 @@ METHOD_INFO = {
     "equal_weight": MethodInfo("the same share in every asset.", "equal-weight"),
     "min_variance": MethodInfo("the mix with the lowest past volatility.", "minimum-variance"),
     "max_sharpe": MethodInfo(
-        "the mix with the most return above the risk-free rate for each unit of volatility.",
+        "the mix that earned the most above cash for each unit of swings (volatility) it "
+        "went through.",
         "maximum-sharpe",
     ),
     "risk_parity": MethodInfo("each asset adds the same amount of risk.", "risk-parity"),
@@ -612,6 +614,9 @@ START_HOW = (
 
 # The button inside the empty state (no asset selected) that brings the example back (H25).
 EXAMPLE_BUTTON = "Use the ready-made example"
+# The two buttons that open and close the control panel on screens narrower than 1024 px (H01).
+PANEL_OPEN = "Choose your assets"
+PANEL_CLOSE = "See the results"
 
 
 # The footer's opening (components/page.py): the short form of the first disclosure of
