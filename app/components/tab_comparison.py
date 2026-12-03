@@ -25,6 +25,7 @@ from labels import (
     FRONTIER_IN_SAMPLE,
     FRONTIER_INTRO,
     FRONTIER_NAME,
+    FRONTIER_ONE_ASSET,
     FRONTIER_POINT_NAME,
     FRONTIER_SINGLE_POINT,
     LAYER_CLOUD,
@@ -322,7 +323,10 @@ def render(view) -> None:
 
     has_line = len(frontier.points) > 1
     limits = target_risk_range(frontier)
-    st.markdown(FRONTIER_INTRO if has_line else FRONTIER_SINGLE_POINT)
+    if view.prices.shape[1] == 1:
+        st.markdown(FRONTIER_ONE_ASSET)
+    else:
+        st.markdown(FRONTIER_INTRO if has_line else FRONTIER_SINGLE_POINT)
     with st.container(key="po-chart-frontier"):
         on = layer_controls(limits.tangency is not None, view.links)
 

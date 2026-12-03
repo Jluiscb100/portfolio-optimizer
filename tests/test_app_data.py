@@ -185,7 +185,19 @@ def test_the_volatility_is_the_sample_one_and_says_so_whatever_the_estimator():
     text = unescape(data_markup(at))
     assert "Volatility (sample)" in text and labels.STATS_NOTE in text
     assert labels.STATS_LEDOIT_WOLF not in text
-    assert "volatility and Sharpe columns" in labels.STATS_LEDOIT_WOLF  # review merge C, N1
+    # Review merge C, N1 and C2: it names the Inputs tab, which follows the estimator, and every
+    # column here that rests on the sample volatility.
+    assert labels.STATS_LEDOIT_WOLF == (
+        "You chose Ledoit-Wolf under More options: the portfolios use it, and the Inputs tab "
+        "shows it. The volatility, coefficient of variation and Sharpe columns here keep the "
+        "sample figures."
+    )
+    assert labels.TAB_INPUTS in labels.STATS_LEDOIT_WOLF
+    for key in ["std", "cv", "sharpe"]:
+        assert labels.STATS_COLUMNS[key].label.split(" (")[0].lower() in (
+            labels.STATS_LEDOIT_WOLF.lower()
+        )
+    assert "—" not in labels.STATS_LEDOIT_WOLF
 
     at.radio(key="covariance").set_value("ledoit_wolf").run()
 

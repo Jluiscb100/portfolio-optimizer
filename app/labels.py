@@ -219,6 +219,11 @@ FRONTIER_SINGLE_POINT = (
     "There is no line here: with these assets and this max weight per asset, the calmest "
     "portfolio is also the one with the highest average return, so the line is a single point."
 )
+# Under the cap slider when the selection is one asset and the slider is below 100%: the cap
+# does not apply then (owner, 2 Dec; components/sidebar.py).
+CAP_ONE_ASSET = "With one asset the cap does not apply."
+# The owner's sentence (2 Dec), shown instead of both above when the selection is one asset.
+FRONTIER_ONE_ASSET = "With one asset there is only one portfolio, so the chart has a single point."
 FRONTIER_IN_SAMPLE = (
     "In-sample: the line and the points are measured on the same history, so this is not a "
     "forecast."
@@ -653,8 +658,9 @@ STATS_NOTE = (
 )
 # Under the table while Ledoit-Wolf is chosen, after the note above.
 STATS_LEDOIT_WOLF = (
-    "You chose Ledoit-Wolf under More options: the portfolios and the Risk tab's correlation "
-    "use it, while the volatility and Sharpe columns here keep the sample volatility."
+    "You chose Ledoit-Wolf under More options: the portfolios use it, and the Inputs tab "
+    "shows it. The volatility, coefficient of variation and Sharpe columns here keep the "
+    "sample figures."
 )
 
 SERIES_TITLE = "Daily prices and returns"

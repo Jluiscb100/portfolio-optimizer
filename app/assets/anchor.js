@@ -1,6 +1,6 @@
 (() => {
   // The only script this app adds to the page (components/page.py, landing_script). It does
-  // two things. It lands a "Learn more" link on its heading: it reads the fragment of the page
+  // three things. It brings the selected tab into view in the tab bar (see below). It lands a "Learn more" link on its heading: it reads the fragment of the page
   // address (#anchor) and where that heading sits on the screen, and scrolls. And it keeps the
   // page address from adding history entries: a change of the selection replaces the address
   // instead of pushing a new one, so Back leaves the app and a link still shares the selection.
@@ -24,6 +24,12 @@
   // root element, which reads "notRunning" while the app is idle (tests/test_app_links.py
   // pins that name here, so a change is noticed). If the attribute goes away the script only
   // loses its early stop and ends at LIMIT.
+  //
+  // On a phone the tab bar is wider than the screen. A page opened on a tab past its right
+  // edge (?tab=methodology) showed the bar from its start, with the selected tab cut off. So,
+  // while the page loads, the script also slides the tab bar sideways until the selected tab
+  // is in view. Only the bar moves, never the page, and it stops with the rest: on the
+  // visitor's first tap, click, key or wheel, so it never fights a swipe or a tab change.
   //
   // Never write a less-than sign in this file: Streamlit's sanitizer reads it as markup.
   if (window.poAnchor) return; // one instance per document, however often the element is redrawn
@@ -53,22 +59,37 @@
     timer = 0;
     INPUT.forEach((name) => removeEventListener(name, stop, true));
   };
+  const EDGE = 40; // px: the faded edges of the tab bar at phone width (style.css, 2.5rem)
+  // Slides the tab bar so the selected tab clears its faded edges; true once nothing moves (the
+  // tab is in view, or the bar is as far as it goes), false while it moves or is not drawn yet.
+  const placeTabs = () => {
+    const bar = document.querySelector('.st-key-po-tabs [role="tablist"]');
+    const tab = bar === null ? null : bar.querySelector('[role="tab"][aria-selected="true"]');
+    if (tab === null || tab.getClientRects().length === 0) return false;
+    const b = bar.getBoundingClientRect();
+    const t = tab.getBoundingClientRect();
+    const past = Math.max(0, t.right - (b.right - EDGE)); // cut at the right
+    const before = Math.max(0, b.left + EDGE - t.left); // cut at the left
+    const was = bar.scrollLeft;
+    bar.scrollLeft = was + (past > 0 ? past : -before);
+    return bar.scrollLeft === was;
+  };
   const start = () => {
     stop();
     let id = "";
     try {
       id = decodeURIComponent(location.hash.slice(1));
     } catch {
-      return; // a fragment that is not valid text names no heading
+      id = ""; // a fragment that is not valid text names no heading
     }
-    if (!id) return;
     const began = performance.now();
     let calm = 0;
     // The moment the visitor uses the wheel, a finger, a key or the mouse, the script lets go.
     INPUT.forEach((name) => addEventListener(name, stop, { capture: true, passive: true }));
     timer = setInterval(() => {
       if (performance.now() - began > LIMIT) return stop();
-      const heading = document.getElementById(id);
+      const placed = placeTabs();
+      const heading = id ? document.getElementById(id) : null;
       const drawn = heading !== null && heading.getClientRects().length > 0; // not in a closed tab
       const app = document.querySelector('[data-testid="stApp"]');
       const running = app !== null && app.getAttribute("data-test-script-state") !== "notRunning";
@@ -78,7 +99,8 @@
         heading.scrollIntoView({ behavior: "instant", block: "start" });
         moved = Math.abs(heading.getBoundingClientRect().top - before) > 1;
       }
-      calm = drawn && !running && !moved ? calm + 1 : 0;
+      const landed = !id || (drawn && !moved); // no heading to land on, or on it and still
+      calm = placed && landed && !running ? calm + 1 : 0;
       if (calm >= QUIET) stop();
     }, TICK);
   };

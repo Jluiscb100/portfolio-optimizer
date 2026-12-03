@@ -631,6 +631,33 @@ def test_the_script_is_one_instance_lets_go_on_input_and_has_a_time_limit():
     assert source.count("setInterval(") == 1 and source.count("clearInterval(timer)") == 1
 
 
+def test_the_script_brings_the_selected_tab_into_the_bar_sideways_only():
+    # Review merge C, C1: at phone width a page opened on a tab past the bar's right edge
+    # (?tab=methodology) showed the bar from its start, the selected tab cut off. The script
+    # slides the bar, never the page: it moves the tab bar's scrollLeft and nothing else.
+    source = SCRIPT_FILE.read_text(encoding="utf-8")
+    first = source[: source.index("if (window.poAnchor)")]
+    assert "the selected tab" in first and "the tab bar" in first
+
+    code = source[source.index("if (window.poAnchor)") :]
+    assert "'.st-key-po-tabs [role=\"tablist\"]'" in code
+    assert '[role="tab"][aria-selected="true"]' in code
+    # The one move: sideways, inside the bar, once per check at most.
+    assert code.count("scrollLeft = ") == 1 and "bar.scrollLeft = " in code
+    # Nothing that could move the page: the one scrollIntoView is the heading's own.
+    assert code.count("scrollIntoView") == 1 and "heading.scrollIntoView" in code
+    for word in ["scrollTo", "scrollBy", "scrollTop", "window.scroll", "focus("]:
+        assert word not in code, word
+    # The bar is placed by the same timed check as the heading, so it lets go on the visitor's
+    # first input (a tap or a click on a tab, a swipe of the bar) and at the time limit.
+    assert code.count("placeTabs()") == 1
+    tick = code[code.index("timer = setInterval(") :]
+    assert "placeTabs()" in tick
+    # It runs on every load, with or without a heading to land on, and only a page with
+    # neither the bar nor a heading still waiting lets it stop early.
+    assert "if (!id) return;" not in code
+
+
 def test_the_script_makes_every_address_write_replace_the_current_history_entry():
     # Streamlit writes the address with history.pushState and, on the Cloud, the outer page
     # pushes an entry of its own; the script turns both into replaceState, once per document,

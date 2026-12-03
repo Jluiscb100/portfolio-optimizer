@@ -85,6 +85,11 @@ RISK_FREE_PATH = Path(__file__).resolve().parents[2] / "data" / "snapshots" / "r
 SNAPSHOT_PATH = Path(__file__).resolve().parents[2] / "data" / "snapshots" / "preset_prices.csv"
 
 
+def format_day(d: date) -> str:
+    """A date as the screen writes it: "9 Aug 2026" (no leading zero, so not `%-d`)."""
+    return f"{d.day} {d:%b} {d.year}"
+
+
 @dataclass
 class Note:
     kind: str  # INFO or WARNING; the app decides how to show a note by kind only
@@ -165,7 +170,10 @@ def clean(
         if first is None:
             note = _removed(t, REASON_NOT_SAVED) if t in unsaved else _no_prices(t, looked_up)
         elif first.date() > start + timedelta(days=START_TOLERANCE_DAYS):
-            note = _removed(t, REASON_NO_HISTORY.format(first=first.date(), start=start))
+            reason = REASON_NO_HISTORY.format(
+                first=format_day(first.date()), start=format_day(start)
+            )
+            note = _removed(t, reason)
         else:
             eligible.append(t)
             continue
@@ -233,7 +241,7 @@ def _package(
     prices.index.name = "Date"
     prices.columns.name = None
     if prices.index[-1].date() < end - timedelta(days=START_TOLERANCE_DAYS):
-        text = TEXT_ENDS.format(last=prices.index[-1].date(), end=end)
+        text = TEXT_ENDS.format(last=format_day(prices.index[-1].date()), end=format_day(end))
         notes.append(Note(WARNING, text))
     unlooked = "equity" if source == "snapshot" else "unknown"  # saved tickers are stocks
     asset_types = {t: types.get(t) or unlooked for t in prices.columns}
@@ -307,7 +315,8 @@ def saved_prices(tickers: list[str], years: int, path: Path = SNAPSHOT_PATH) -> 
     start = (pd.Timestamp(end) - pd.DateOffset(years=years)).date()
     if raw.index[0].date() > start + timedelta(days=START_TOLERANCE_DAYS):
         raise ValueError(
-            f"The saved data starts on {raw.index[0].date()}, so it does not cover {years} years."
+            f"The saved data starts on {format_day(raw.index[0].date())}, "
+            f"so it does not cover {years} years."
         )
     window = raw.loc[pd.Timestamp(start) : pd.Timestamp(end)]
     result = _package(window, tickers, start, end, "snapshot", [])  # no lookup: all "equity"
@@ -323,7 +332,7 @@ def _move_notes(prices: pd.DataFrame) -> list[Note]:
     notes = []
     for t in big.columns[big.notna().any()]:
         day = big[t].abs().idxmax()
-        text = TEXT_MOVE.format(ticker=t, move=big.at[day, t], day=day.date())
+        text = TEXT_MOVE.format(ticker=t, move=big.at[day, t], day=format_day(day.date()))
         notes.append(Note(INFO, text))
     return notes
 
@@ -419,11 +428,11 @@ def _prices_for(
     notes = [Note(WARNING, TEXT_FALLBACK)]
     if not saved.empty and saved.index[0].date() > start + timedelta(days=START_TOLERANCE_DAYS):
         first = saved.index[0].date()
-        notes.append(Note(WARNING, TEXT_SAVED_STARTS.format(first=first)))
+        notes.append(Note(WARNING, TEXT_SAVED_STARTS.format(first=format_day(first))))
     if saved.empty:
         last = pd.read_csv(snapshot_path, index_col=0, parse_dates=True).index[-1].date()
         if last < start:
-            notes.append(Note(WARNING, TEXT_SAVED_ENDS.format(last=last)))
+            notes.append(Note(WARNING, TEXT_SAVED_ENDS.format(last=format_day(last))))
     unsaved = tuple(t for t in tickers if t not in known)
     result = _package(saved, tickers, start, end, "snapshot", notes, unsaved, types)
     result.unanswered = tickers  # Yahoo gave nothing for any of them
