@@ -318,3 +318,24 @@ def test_one_asset_every_method_holds_it_whole(monkeypatch):
     _, rows = summary(at)
     for cells in rows.values():  # the same in every column with a result
         assert len({c for c in cells if c != NO_RESULT[0]}) == 1
+
+
+def test_date_ticks_follow_the_length_of_the_period():
+    """Under 2 years Plotly picks at most 4 labels; to 6 years one label each January; past 6
+    years every other January (labels that fit side by side on a phone)."""
+    from charts.returns import date_ticks
+
+    def span(years: float) -> pd.DatetimeIndex:
+        return pd.DatetimeIndex(
+            [
+                pd.Timestamp("2020-01-01"),
+                pd.Timestamp("2020-01-01") + pd.Timedelta(days=round(years * 365.25)),
+            ]
+        )
+
+    assert date_ticks(span(1.5)) == {"nticks": 4}
+    year = {"tick0": "2000-01-01", "dtick": "M12", "tickformat": "%Y"}
+    assert date_ticks(span(2.1)) == year
+    assert date_ticks(span(5)) == year
+    assert date_ticks(span(5.9)) == year
+    assert date_ticks(span(6.1)) == {**year, "dtick": "M24"}

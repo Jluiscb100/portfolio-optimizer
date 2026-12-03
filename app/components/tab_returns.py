@@ -59,10 +59,11 @@ def recovery(fall) -> str:
     return str(fall.duration_days)
 
 
-def cell(text: str) -> str:
-    """A figure; "Not yet recovered" and "No fall" may wrap, so they never squeeze the names."""
-    words = ' class="po-table__words"' if text in (NOT_YET_RECOVERED, NO_FALL) else ""
-    return f"<td{words}>{escape(text)}</td>"
+def cell(text: str, words: bool = False) -> str:
+    """A figure; words is True for "Not yet recovered" and "No fall", which may wrap, so they
+    never squeeze the names. The caller decides it from the drawdown, not from the text."""
+    css = ' class="po-table__words"' if words else ""
+    return f"<td{css}>{escape(text)}</td>"
 
 
 def summary_table(methods, growth: dict, unit: str, links: dict[str, str]) -> str:
@@ -88,7 +89,13 @@ def summary_table(methods, growth: dict, unit: str, links: dict[str, str]) -> st
             opens_up=row_key == "recovery",
         )
         cells = "".join(
-            cell(shown[row_key](m.key)) if m.key in growth else no_value() for m in methods
+            cell(
+                shown[row_key](m.key),
+                row_key == "recovery" and (falls[m.key].depth == 0 or not falls[m.key].recovered),
+            )
+            if m.key in growth
+            else no_value()
+            for m in methods
         )
         body.append(f'<tr><th scope="row">{info}{name}</th>{cells}</tr>')
     return (
