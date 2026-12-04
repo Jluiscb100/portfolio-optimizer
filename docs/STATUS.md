@@ -7,16 +7,15 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-04: merge G (Part 10 of `docs/PLAN.md`) is complete on `wip/corrections-2` at `9da8f94` (pushed): every item built, the owner's three texts approved and built, his decision 3 (link assets past the limit counted, never named) built; full review and the change review PASS (`docs/reviews/merge-g-review.md`). Full suite run 1 alone: 1745 passed. Run 2 was stopped by Claude Code for low memory. Not on `main`.
+Updated 2026-12-04: merge G (Part 10 of `docs/PLAN.md`, the corrections from the second user and design review) is on `main`: every item built, the owner's approvals built, full review and change review PASS (`docs/reviews/merge-g-review.md`), two clean full runs alone (1745 passed each).
 
-**Whose turn.** The owner: free memory on the machine, then tell the orchestrator to run the second full suite.
+**Whose turn.** The owner: reboot the app on Streamlit Community Cloud. Then the orchestrator runs the deployed check with real clicks and taps.
 
 **Next steps, in order.**
-1. Full suite run 2, alone, at `9da8f94` (about 13 to 25 min).
-2. If green: merge `wip/corrections-2` into `main`, push, check CI; the owner reboots the app; a deployed check with real clicks and taps.
-3. Still open from v1: the GitHub rename (`GITHUB_USER` in `app/labels.py`), the handover to the site project; the owner's real-phone hand-checks (merge F list, plus N01, N04 with the badge, N08, N09, N10, N11, N22).
+1. Owner reboots; deployed check on the public URL at 1440, 1280, 1024, 768 and 390 px (panel on load, "<<", "Exact dates" "?", Tesla note, a 32-entry link, weights download, Back to the top, the date line).
+2. Still open from v1: the GitHub rename (`GITHUB_USER` in `app/labels.py`), the handover to the site project; the owner's real-phone hand-checks (merge F list, plus N01, N04 with the badge, N08, N09, N10, N11, N22).
 
-**Known items.** Memory is short: one pytest at a time; agents run only their test files; the full suite runs alone. `.playwright-mcp/` is ignored and untracked; recheck before every push. Low findings still open from v1: L1 heatmap contrast; M3; R4; B1; two-voter L1; merge D code L1 and L2.
+**Known items.** Memory is short: one pytest at a time; agents run only their test files; the full suite runs alone (Claude Code stops background jobs when memory is critically low; close other sessions, editors and tabs first). `.playwright-mcp/` is ignored and untracked; recheck before every push. Low findings still open from v1: L1 heatmap contrast; M3; R4; B1; two-voter L1; merge D code L1 and L2.
 
 **How to restart.** Read `CLAUDE.md`, this section, the 4 Dec entries of the Decisions log, `docs/PLAN.md` Part 10 and `docs/reviews/merge-g-review.md`. Look at what is running before starting any server, and never stop a process you did not start.
 
@@ -35,6 +34,8 @@ Updated 2026-12-04: merge G (Part 10 of `docs/PLAN.md`) is complete on `wip/corr
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-04] Merge G on `main` (`3bd5df5`, a merge of `wip/corrections-2`). Full suite run 2 alone at `d67789e` after the owner freed memory (2.7 GB free): 1745 passed (10 min 35 s); with run 1 (1745 passed at `7d92d5d`, the only later commits are docs) the owner's condition of two clean full runs is met. Checks before the push: nothing under `context/` or `.playwright-mcp/` tracked, no private paths or emails in the diff from `1731be2`, `ruff` clean. Next: CI, the owner reboots the app, the deployed check.
 
 - [2026-12-04] Merge G change review of the approved builds at `7d92d5d` (reviewer Opus 5.5, appended to `docs/reviews/merge-g-review.md`): PASS, one informational note (G-5: `docs/answer-forms-n06.md` describes the "N7, 3 selected" form in words; the package prints what it describes). N06 forms word for word from the snapshot and the frozen file; four windows recomputed independently; no "close" method above Maximum Sharpe beyond 2.2e-16 in 543 random cases. The owner's security attack on the link rule held in code, AppTest and the browser at 1280 and 390 px (ticker-shaped words, dots, dashes, carets, `=X`, long words, encoded separators, repeated `assets=`, invalid parameters, exactly 31, link then typing, Yahoo down): only the count is shown; no cut word in the page HTML, attributes, title or the address. Full suite run 1 alone at `7d92d5d`: 1745 passed (24 min 23 s). Run 2 at `9da8f94` was stopped by Claude Code at about 5% because the machine was critically low on memory; not restarted, as the tool asks. `main` NOT merged: the owner's condition (the full suite twice) is not met yet.
 
