@@ -62,7 +62,7 @@ def stats_table(at) -> tuple[list[str], dict[str, list[str]]]:
     found = [v for v in data_text(at) if "po-table--data" in v]
     assert len(found) == 1
     markup = found[0]
-    heads = [unescape(h) for h in re.findall(r'<th scope="col">([^<]*)</th>', markup)]
+    heads = [unescape(h) for h in re.findall(r'<th scope="col"[^>]*>([^<]*)</th>', markup)]
     rows = {}
     name = r'(?:<span class="po-asset-name">[^<]*</span>)?'
     row = rf'<tr><th scope="row">([^<]*){name}</th>(<td.*?)</tr>'
@@ -195,7 +195,7 @@ def test_the_name_is_also_under_the_ticker_for_phones():
     assert '<th scope="row">AAPL<span class="po-asset-name">Apple Inc.</span></th>' in markup
     css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
     assert "display: none" in css_rule(css, ".po-table--data .po-asset-name")
-    start = "@media (max-width: 640px) {\n  .po-table--data thead th:nth-child(2)"
+    start = "@media (max-width: 640px) {\n  .po-table--data thead th.po-table__name-head"
     phone = css[css.index(start) :]
     phone = phone[: phone.index("\n}\n")]
     assert "td.po-table__text" in phone and "display: none;" in phone

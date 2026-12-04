@@ -98,7 +98,7 @@ def stats_table(stats: pd.DataFrame, names: dict[str, str]) -> str:
     phones."""
     head = (
         f'<th scope="col">{escape(STATS_FIRST_COLUMN)}</th>'
-        f'<th scope="col">{escape(STATS_NAME_COLUMN)}</th>'
+        f'<th scope="col" class="po-table__name-head">{escape(STATS_NAME_COLUMN)}</th>'
         + "".join(f'<th scope="col">{escape(c.label)}</th>' for c in STATS_COLUMNS.values())
     )
     body = "".join(

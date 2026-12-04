@@ -1575,7 +1575,7 @@
 
 /* The Name column (merge F, H11): text, so left-aligned like its cells, and narrow enough to
    wrap a long name onto a second line, so the figures keep their room. */
-.po-table--data thead th:nth-child(2) {
+.po-table--data thead th.po-table__name-head {
   text-align: left;
   min-width: 8rem;
   padding-left: 0.7rem; /* where the names below it start, not the room a dot would need */
@@ -1607,7 +1607,7 @@
 /* On a phone the Name column goes and the name sits in small type under the ticker, so the
    Asset column is the only one that stays in place and the figures show beside it. */
 @media (max-width: 640px) {
-  .po-table--data thead th:nth-child(2),
+  .po-table--data thead th.po-table__name-head,
   .po-table--data td.po-table__text {
     display: none;
   }
