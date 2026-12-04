@@ -101,16 +101,22 @@ def test_check_cap_reports_the_lowest_cap_that_works():
     assert not check.feasible
     assert check.min_cap == 1 / 8
     assert check.message == (
-        "A 10% cap cannot be met with 8 assets: the weights would add up to 80% at most. "
+        "A cap of 10% cannot be met with 8 assets: the weights would add up to 80% at most. "
         "The lowest cap that works is 12.5% (1 divided by the number of assets)."
     )
+    # T05: "a cap of" reads right before any figure, also those said with a vowel sound.
+    for cap, n_assets, total in [(0.08, 10, "80%"), (0.11, 9, "99%"), (0.18, 5, "90%")]:
+        assert check_cap(n_assets, cap).message.startswith(
+            f"A cap of {cap:.0%} cannot be met with {n_assets} assets: the weights would add "
+            f"up to {total} at most. "
+        )
     assert "is 33.34% (" in check_cap(3, 0.30).message  # rounded up, never below 1/N
     # A cap just under 1/N: the cap is shown rounded down and the minimum rounded up, so the
     # sentence never says that X% fails and X% works.
     close = check_cap(7, 0.1428).message
-    assert "A 14.28% cap" in close and "99.96% at most" in close and "is 14.29% (" in close
-    assert "A 50% cap cannot be met with 1 asset:" in check_cap(1, 0.5).message
-    assert "A 29% cap" in check_cap(3, 0.29).message  # no 28.99% from floating point
+    assert "A cap of 14.28%" in close and "99.96% at most" in close and "is 14.29% (" in close
+    assert "A cap of 50% cannot be met with 1 asset:" in check_cap(1, 0.5).message
+    assert "A cap of 29% cannot" in check_cap(3, 0.29).message  # no 28.99% from floating point
     ok = check_cap(8, 0.125)
     assert ok.feasible and ok.message is None
     assert check_cap(10, 0.1).feasible and check_cap(3, 1 / 3).feasible

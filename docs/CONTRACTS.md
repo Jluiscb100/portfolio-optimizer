@@ -257,7 +257,7 @@ def one_sentence_answer(run: RunResult, inputs: Inputs, selected: Sequence[str] 
 
 Historical VaR and CVaR are a separate function, `historical_var_cvar(returns, weights, level=0.95)`, because they need the daily returns, which `Inputs` does not carry. Convention: one-day horizon, losses as positive numbers, historical method on the portfolio's daily simple returns.
 
-Portfolio daily returns, growth of 1 USD and maximum drawdown (merges B to D) live in `metrics.py`:
+Portfolio daily returns, growth of 1 USD, its compound growth per year (merge H) and maximum drawdown (merges B to D) live in `metrics.py`:
 
 ```python
 def portfolio_returns(returns: pd.DataFrame, weights: pd.Series) -> pd.Series: ...
@@ -268,7 +268,12 @@ def portfolio_returns(returns: pd.DataFrame, weights: pd.Series) -> pd.Series: .
 def growth_of_one(prices: pd.DataFrame, weights: pd.Series) -> pd.Series: ...
 # What 1 USD invested on the first price date is worth on each price date, rebalanced daily to the same weights.
 # Index: every date of `prices`; exactly 1.0 on the first date, then the cumulative product of 1 + portfolio return.
-# The ending value shown on screen is growth.iloc[-1] (not a compound growth rate).
+# The ending value shown on screen is growth.iloc[-1].
+
+def growth_per_year(growth: pd.Series, periods_per_year: int) -> float: ...
+# Compound growth per year (CAGR) of a value series such as growth_of_one: (W_T / W_0) ** (P / T) - 1, with
+# T = len(growth) - 1 daily returns and P = Inputs.periods_per_year (252, or 365 when every asset is crypto),
+# the basis of the average return. A fraction (-0.075 is -7.5%). Shown as "Growth per year (compound)".
 
 @dataclass
 class Drawdown:

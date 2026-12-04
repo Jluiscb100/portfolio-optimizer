@@ -40,7 +40,7 @@ def check_cap(n_assets: int, max_weight: float) -> CapCheck:
         return CapCheck(True, min_cap, None)
     assets = "1 asset" if n_assets == 1 else f"{n_assets} assets"
     message = (
-        f"A {percent_down(max_weight)} cap cannot be met with {assets}: "
+        f"A cap of {percent_down(max_weight)} cannot be met with {assets}: "
         f"the weights would add up to {percent_down(max_weight * n_assets)} at most. "
         f"The lowest cap that works is {percent_up(min_cap)} (1 divided by the number of assets)."
     )

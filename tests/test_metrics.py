@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 from sklearn.covariance import LedoitWolf
 
-from optimizer.data import SNAPSHOT_PATH
+from optimizer.data import DEFAULT_PRESET, SNAPSHOT_PATH, saved_prices
 from optimizer.estimators import (
     ANNUALIZATION_NOTES,
     CALENDAR_DAYS,
@@ -33,6 +33,7 @@ from optimizer.metrics import (
     Drawdown,
     correlation,
     growth_of_one,
+    growth_per_year,
     historical_var_cvar,
     max_drawdown,
     portfolio_result,
@@ -772,6 +773,83 @@ def test_growth_of_one_asset_is_its_price_relative(prices):
     weights = pd.Series([0.0, 1.0, 0.0, 0.0], index=prices.columns)
     expected = prices["MSFT"] / prices["MSFT"].iloc[0]
     assert np.allclose(growth_of_one(prices, weights), expected, rtol=1e-12, atol=0)
+
+
+def test_growth_per_year_by_hand():
+    days = pd.date_range("2024-01-01", periods=3, freq="D")
+    assert growth_per_year(pd.Series([1.0, 1.5, 0.75], index=days), 2) == pytest.approx(-0.25)
+    assert growth_per_year(pd.Series([1.0, 1.1, 1.21], index=days), 1) == pytest.approx(0.10)
+    # A year is periods_per_year daily returns: 252 for stocks, 365 for crypto alone.
+    one_year = pd.Series(np.linspace(1.0, 1.1, TRADING_DAYS + 1))
+    assert growth_per_year(one_year, TRADING_DAYS) == pytest.approx(0.10)
+    two_years = pd.Series(np.linspace(1.0, 1.21, 2 * TRADING_DAYS + 1))
+    assert growth_per_year(two_years, TRADING_DAYS) == pytest.approx(0.10)
+    half_year = pd.Series(np.linspace(1.0, 1.5, CALENDAR_DAYS // 2 + 1))
+    assert growth_per_year(half_year, CALENDAR_DAYS) == pytest.approx(1.5 ** (365 / 182) - 1)
+    assert growth_per_year(pd.Series([2.0, 3.0, 2.2]), 2) == pytest.approx(0.1)  # from W_0
+
+
+def test_growth_per_year_is_negative_while_the_average_return_is_positive():
+    # By hand: +60% then -50%, again and again. The average daily return is +5%, but each
+    # pair of days turns 1 USD into 0.80 USD.
+    steps = np.tile([1.6, 0.5], TRADING_DAYS // 2)
+    prices = pd.DataFrame(
+        {"A": np.concatenate([[100.0], 100.0 * np.cumprod(steps)])},
+        index=pd.date_range("2024-01-01", periods=TRADING_DAYS + 1, freq="D"),
+    )
+    weights = pd.Series({"A": 1.0})
+    mu = build_inputs(prices, 0.0, 1.0).mu["A"]
+    assert mu == pytest.approx(0.05 * TRADING_DAYS)
+    rate = growth_per_year(growth_of_one(prices, weights), TRADING_DAYS)
+    assert rate == pytest.approx(0.8 ** (TRADING_DAYS / 2) - 1) and rate < 0
+
+
+def test_growth_per_year_below_cash_on_the_saved_prices():
+    """A case from the saved prices (merge H, T03, case S1): Maximum Sharpe averaged above
+    cash, yet compounded to a loss over the year."""
+    prices = pd.read_csv(SNAPSHOT_PATH, index_col=0, parse_dates=True)
+    prices = prices.loc["2019-11-27":"2020-11-27", ["JNJ", "JPM", "KO", "XOM"]]
+    inputs = build_inputs(prices, 0.0415, 0.30)
+    best = next(r for r in run_all(inputs).results if r.key == "max_sharpe")
+    rate = growth_per_year(growth_of_one(prices, best.weights), inputs.periods_per_year)
+    assert best.expected_return > inputs.rf > 0 > rate
+
+
+def test_growth_per_year_on_the_example():
+    """Each method on the example: the compound rate from the daily returns computed another
+    way (the mean of their logarithms), and below the average daily return compounded over a
+    year, as it must be with any swings at all (the geometric mean is below the arithmetic).
+    It need not be below the average return itself, which is annualized without compounding
+    (the daily mean times 252): on the example it is above it for some methods."""
+    data = saved_prices(DEFAULT_PRESET, 5)
+    inputs = build_inputs(data.prices, 0.0415, 0.30)
+    returns = daily_returns(data.prices)
+    for result in run_all(inputs).results:
+        rate = growth_per_year(growth_of_one(data.prices, result.weights), TRADING_DAYS)
+        logs = np.log1p(returns.to_numpy() @ result.weights.to_numpy())
+        assert rate == pytest.approx(np.expm1(logs.mean() * TRADING_DAYS), rel=1e-10), result.key
+        daily_mean = result.expected_return / TRADING_DAYS
+        assert 0 < rate < (1 + daily_mean) ** TRADING_DAYS - 1, result.key
+
+
+def test_the_methodology_says_the_figures_of_its_average_and_growth_example():
+    """The paragraph on average return and growth is arithmetic typed into the document: the
+    figures are computed here and the text must say them."""
+    text = " ".join((Path(__file__).parents[1] / "docs" / "methodology.md").read_text().split())
+    prices = pd.DataFrame({"A": [100.0, 150.0, 75.0]})
+    returns = daily_returns(prices)["A"]
+    growth = growth_of_one(prices, pd.Series({"A": 1.0}))
+    gain, loss = returns.iloc[0], -returns.iloc[1]
+    said = (
+        f"If a portfolio gains {gain:.0%} one year and loses {loss:.0%} the next, its average "
+        f"return is {returns.mean():.0%}, but 1 USD became {growth.iloc[1]:.2f} USD and then "
+        f"{growth.iloc[2]:.2f} USD."
+    )
+    assert said == (
+        "If a portfolio gains 50% one year and loses 50% the next, its average return is 0%, "
+        "but 1 USD became 1.50 USD and then 0.75 USD."
+    )
+    assert said in text
 
 
 def wealth(values):

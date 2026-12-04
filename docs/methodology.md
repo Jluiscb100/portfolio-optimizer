@@ -275,7 +275,17 @@ What 1 USD invested on the first date of the period would be worth on each later
 
 $$W_0 = 1, \qquad W_t = W_{t-1}\,(1 + r_{p,t})$$
 
-The summary is the ending value, the last $W_t$, in USD. It is not a compound annual growth rate.
+The summary is the ending value, the last $W_t$, in USD.
+
+### Growth per year (compound)
+
+How fast the money actually grew each year, known as the compound annual growth rate (CAGR): the constant yearly rate that turns 1 USD into the ending value over the same period. With $W_T$ the ending value after $T$ daily returns and $P$ the periods per year used for the average return (252, or 365 when every asset is a cryptocurrency):
+
+$$\text{CAGR} = W_T^{\,P/T} - 1$$
+
+So a year is counted as $P$ daily returns, as in the average return, not as calendar days. The two figures are built differently: the average return is the average daily return times $P$, without compounding, while this one compounds what actually happened day after day. Swings pull it down, so it can be lower than the average return, and even negative when the average return is positive; with small swings it can also come out slightly higher, because a year of compounding adds a little to the plain average.
+
+Average return and growth are not the same number. If a portfolio gains 50% one year and loses 50% the next, its average return is 0%, but 1 USD became 1.50 USD and then 0.75 USD. The larger the swings, the wider that gap. That is why a portfolio can show a positive average return and still end the period with less money than it started with.
 
 The chart can switch to a log scale. On that scale, equal distances mean equal percentage changes, so a doubling from 1 to 2 USD looks the same as one from 5 to 10 USD. It helps when one method ends far above the others. The values themselves do not change, only how the axis spaces them.
 
