@@ -1411,7 +1411,7 @@ def test_the_footer_link_opens_the_methodology_tab_at_limitations():
 
 
 def test_the_sentence_is_escaped(monkeypatch):
-    def with_markup(run, inputs, selected=None):
+    def with_markup(run, inputs, selected=None, prices=None):
         return "Over this period, <b>BOLD</b> & more."
 
     monkeypatch.setattr(optimizer.narrative, "one_sentence_answer", with_markup)

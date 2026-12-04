@@ -116,8 +116,8 @@ def check_links(at: AppTest) -> dict[str, str]:
     ]
     # metrics, methods, layers, the highlight note, the Risk tab's three headings and three
     # rows, the Data tab's two headings and six columns, the Inputs tab's two headings, the
-    # Returns tab's two headings and three rows
-    assert len(tags) == 7 + 5 + 4 + 1 + 3 + 3 + 2 + 6 + 2 + 5
+    # Returns tab's two headings and four rows (merge H, T13: growth per year)
+    assert len(tags) == 7 + 5 + 4 + 1 + 3 + 3 + 2 + 6 + 2 + 6
     for tag in tags:
         assert tag.endswith(' target="_self">') and "rel=" not in tag and "_blank" not in tag
         assert parts(href(tag))[0] == expected, tag
@@ -520,8 +520,8 @@ def test_an_address_is_escaped_where_it_is_written_into_a_link():
 
     assert not at.exception
     tags = [*learn_more_tags(at), footer_tag(at)]
-    # The Data tab's eight, the Inputs tab's two, the Returns tab's five, the footer.
-    assert len(tags) == 7 + 5 + 4 + 1 + 3 + 3 + 2 + 6 + 2 + 5 + 1
+    # The Data tab's eight, the Inputs tab's two, the Returns tab's six, the footer.
+    assert len(tags) == 7 + 5 + 4 + 1 + 3 + 3 + 2 + 6 + 2 + 6 + 1  # Returns: four rows (T13)
     for tag in tags:
         assert 'href="?x=&quot;&gt;&lt;b onmouseover=alert(1)&gt;&amp;y=&#x27;#z"' in tag
         assert href(tag) == hostile
