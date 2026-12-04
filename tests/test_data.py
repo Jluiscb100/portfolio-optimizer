@@ -1448,6 +1448,30 @@ def test_no_answer_note_when_yahoo_sends_nothing_and_nothing_is_saved(monkeypatc
     assert {n.kind for n in result.notes} == {data.WARNING}
 
 
+def test_g1_outage_does_not_tell_a_real_ticker_what_a_ticker_is(monkeypatch):
+    # The download raises and the lookup fails too (an outage): NVDA is real, so it gets the
+    # short note, not "Assets go by their ticker".
+    def boom(*args, **kwargs):
+        raise ConnectionError("no network")
+
+    lookup_only(monkeypatch, set())
+    monkeypatch.setattr(data, "download_yahoo", boom)
+    result = get_prices(["NVDA"], START, END, snapshot_path=FIXTURE)
+    assert result.prices.empty and result.dropped == ["NVDA"]
+    assert texts(result.notes) == [data.TEXT_YAHOO_NONE, "NVDA removed: no prices returned."]
+
+
+def test_g1_a_failed_download_with_a_working_lookup_still_explains_a_name(monkeypatch):
+    # Yahoo's lookup answers for NVDA, so it is up: "Tesla" is then a name or a typo.
+    def boom(*args, **kwargs):
+        raise ConnectionError("no network")
+
+    lookup_only(monkeypatch, {"NVDA"})
+    monkeypatch.setattr(data, "download_yahoo", boom)
+    result = get_prices(["NVDA", "TESLA"], START, END, snapshot_path=FIXTURE)
+    assert texts(result.notes)[2] == removed_unknown("TESLA")
+
+
 def test_saved_data_stands_in_keeps_the_not_saved_reason(monkeypatch):
     # The shown prices come from the saved data, so the reason NVDA is absent is that file.
     lookup_only(monkeypatch, {"AAPL", "NVDA"})

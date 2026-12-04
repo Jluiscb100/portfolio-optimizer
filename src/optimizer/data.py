@@ -159,13 +159,14 @@ def _removed(ticker: str, reason: str) -> Note:
     return Note(WARNING, REMOVED.format(ticker=ticker, reason=reason), ticker)
 
 
-def _no_prices(ticker: str, looked_up: tuple[str, ...], from_saved: bool = False) -> Note:
+def _no_prices(ticker: str, looked_up: tuple[str, ...], short: bool = False) -> Note:
     """The ticker has no prices. If Yahoo's lookup answered, Yahoo knows it; a ticker the saved
-    data holds is a real one too. Only otherwise can it be a name or a typo, so only then the
-    note explains what a ticker is."""
+    data holds is a real one too, and so is any ticker when the download itself failed (`short`:
+    a failed lookup then proves nothing). Only otherwise can it be a name or a typo, so only
+    then the note explains what a ticker is."""
     if ticker in looked_up:
         return Note(WARNING, TEXT_NO_ANSWER.format(ticker=ticker), ticker)
-    return _removed(ticker, REASON_NO_PRICES if from_saved else REASON_NO_PRICES_UNKNOWN)
+    return _removed(ticker, REASON_NO_PRICES if short else REASON_NO_PRICES_UNKNOWN)
 
 
 def _missing(prices: pd.Series, dates: pd.Index) -> float:
@@ -492,10 +493,11 @@ def _prices_for(
     types: dict[str, str] | None = None,
     looked_up: tuple[str, ...] = (),
 ) -> PriceData:
+    failed = False
     try:
         raw = download_yahoo(tickers, start, end)
     except Exception:  # any download failure means "use the snapshot"
-        raw = pd.DataFrame()
+        raw, failed = pd.DataFrame(), True
     if not raw.dropna(how="all").empty:
         result = _package(raw, tickers, start, end, "yahoo", [], types=types, looked_up=looked_up)
         result.unanswered = [t for t in tickers if t not in raw.columns or raw[t].isna().all()]
@@ -505,7 +507,10 @@ def _prices_for(
     known = [t for t in tickers if t in saved.columns]
     if not known:  # nothing to fall back on: a typo or a ticker outside the example portfolio
         notes = [Note(WARNING, TEXT_YAHOO_NONE)]
-        notes += [_no_prices(t, looked_up) for t in tickers]
+        # A download that raised and a lookup that answered for nothing: Yahoo is not answering,
+        # so a failed lookup proves nothing about the symbol (it may be a real ticker).
+        outage = failed and not looked_up
+        notes += [_no_prices(t, looked_up, short=outage) for t in tickers]
         return PriceData(pd.DataFrame(), "yahoo", start, end, tickers, notes, unanswered=tickers)
 
     notes = [Note(WARNING, TEXT_FALLBACK)]

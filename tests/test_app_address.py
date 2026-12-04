@@ -1424,16 +1424,22 @@ def test_thirty_assets_are_within_the_limit(monkeypatch):
     assert notices(at, LIMIT_TITLE) == []
 
 
-def test_two_hundred_unknown_words_in_a_link_cost_thirty_lookups_and_show_nothing():
+def test_two_hundred_unknown_words_in_a_link_cost_thirty_lookups_and_only_the_cut_ones_are_named():
     at = open_at({"assets": " ".join(MANY)})  # the tests' Yahoo answers for none of them
 
     assert not at.exception
     assert at.multiselect(key="assets").value == []
     assert f"<p>{unchecked(30)}</p>" in notices(at, LINK_TITLE)[0]
-    assert len(notices(at, LIMIT_TITLE)) == 1
     assert len(NETWORK_CALLS) == 30 + 1  # the limit bounds the lookups: thirty and one request
-    assert "T000" not in page_and_box(at)  # the ones used are not named; the ones cut are
     assert dict(at.query_params) == {"assets": " ".join(MANY[:30])}  # the first thirty, kept
+    shown = notices(at, LIMIT_TITLE)
+    assert len(shown) == 1 and f"<p>{limit_note(MANY[30:])}</p>" in shown[0]
+    everything = page_and_box(at)
+    for word in MANY[:30]:  # the thirty looked up are named nowhere
+        assert word not in everything
+    for word in MANY[30:]:  # each cut word appears once: in the limit note
+        assert everything.count(word) == 1
+    assert everything.count(", ".join(MANY[30:])) == 1  # and in order, as one list
 
 
 def test_typed_assets_over_the_limit_become_the_first_thirty():
@@ -2283,7 +2289,7 @@ def test_the_notice_sentences_are_plain_single_sentences():
     ]:
         assert one_sentence(sentence)
         assert "\u2014" not in sentence
-    assert "—" not in limit_note(["IBM", "KO"])  # two sentences by design: the list follows
+    assert "—" not in labels.assets_limit(30, ["IBM", "KO"])  # two sentences by design
     assert labels.ASSETS_REFUSED_TITLE == REFUSED_TITLE
     assert labels.assets_refused(1) == ONE_REFUSED
     assert labels.assets_refused(7) == several_refused(7)
