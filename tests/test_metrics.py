@@ -32,6 +32,7 @@ from optimizer.methods import OptimizationError
 from optimizer.metrics import (
     Drawdown,
     correlation,
+    growth_of_cash,
     growth_of_one,
     growth_per_year,
     historical_var_cvar,
@@ -773,6 +774,21 @@ def test_growth_of_one_asset_is_its_price_relative(prices):
     weights = pd.Series([0.0, 1.0, 0.0, 0.0], index=prices.columns)
     expected = prices["MSFT"] / prices["MSFT"].iloc[0]
     assert np.allclose(growth_of_one(prices, weights), expected, rtol=1e-12, atol=0)
+
+
+def test_growth_of_cash_by_hand():
+    days = pd.date_range("2024-01-01", periods=4, freq="D")
+    prices = pd.DataFrame({"A": [1.0, 2.0, 3.0, 4.0]}, index=days)
+    cash = growth_of_cash(prices, 0.10, 2)
+    assert list(cash.index) == list(days)
+    assert cash.to_numpy() == pytest.approx([1.0, 1.05, 1.1025, 1.157625], abs=1e-15)
+    # A year of daily returns at the annualization factor: cash averages exactly the rate, and
+    # compounds to a little more; its growth per year is that compounded rate.
+    year = pd.DataFrame({"A": 1.0}, index=pd.date_range("2024-01-01", periods=TRADING_DAYS + 1))
+    cash = growth_of_cash(year, 0.0415, TRADING_DAYS)
+    assert cash.iloc[-1] == pytest.approx((1 + 0.0415 / TRADING_DAYS) ** TRADING_DAYS)
+    assert growth_per_year(cash, TRADING_DAYS) == pytest.approx(cash.iloc[-1] - 1)
+    assert growth_of_cash(year, 0.0, TRADING_DAYS).eq(1.0).all()
 
 
 def test_growth_per_year_by_hand():

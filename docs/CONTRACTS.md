@@ -21,7 +21,7 @@ portfolio-optimizer/
 │  │  └─ inverse_volatility.py
 │  ├─ metrics.py             PortfolioResult, RunResult, run_all, risk contribution, VaR and CVaR
 │  ├─ frontier.py            frontier, Monte Carlo cloud, target volatility, CML
-│  └─ narrative.py           the answer (two to four sentences) from templates
+│  └─ narrative.py           the answer (two to five sentences) from templates
 ├─ app/
 │  ├─ Home.py                Streamlit entry point: reads the address, draws the page, writes the address
 │  ├─ cache.py               every cached call into the package, each with a maximum number of entries
@@ -247,10 +247,15 @@ SHARPE_DECIMALS = 2
 def format_sharpe(value: float) -> str: ...    # narrative: the Sharpe ratio as the table shows it; ties in the sentence are
                                              # decided on these strings, so the table and the sentence cannot disagree
 
-def one_sentence_answer(run: RunResult, inputs: Inputs, selected: Sequence[str] | None = None) -> str: ...
+def one_sentence_answer(run: RunResult, inputs: Inputs, selected: Sequence[str] | None = None,
+                        prices: pd.DataFrame | None = None) -> str: ...
 # selected: the ticked method keys, any order; None means all five; empty gives "No method is selected.";
 # an unknown key raises ValueError
-# templates filled with computed values only; always returns one sentence, never raises on failed methods
+# prices: the prices `inputs` were built from; with them the answer says when the best ended below cash (T03),
+# without them it never does
+# templates filled with computed values only; two to five sentences, never raises on failed methods
+
+def format_usd(value: float) -> str: ...       # narrative: a value of 1 USD invested, "0.68 USD", as the Returns tab
 ```
 
 `Inputs` lives in `estimators.py`, `PortfolioResult` and `RunResult` in `metrics.py`.
@@ -269,6 +274,10 @@ def growth_of_one(prices: pd.DataFrame, weights: pd.Series) -> pd.Series: ...
 # What 1 USD invested on the first price date is worth on each price date, rebalanced daily to the same weights.
 # Index: every date of `prices`; exactly 1.0 on the first date, then the cumulative product of 1 + portfolio return.
 # The ending value shown on screen is growth.iloc[-1].
+
+def growth_of_cash(prices: pd.DataFrame, rf: float, periods_per_year: int) -> pd.Series: ...
+# What 1 USD held as cash is worth on each price date: (1 + rf / P) ** t after t daily returns, P = Inputs.periods_per_year.
+# rf is the slider's rate held over the whole period. The answer's "below cash" (T03) compares with its last value.
 
 def growth_per_year(growth: pd.Series, periods_per_year: int) -> float: ...
 # Compound growth per year (CAGR) of a value series such as growth_of_one: (W_T / W_0) ** (P / T) - 1, with

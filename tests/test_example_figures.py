@@ -169,6 +169,20 @@ def test_the_sentences_of_the_example(name):
     assert_reads_well(now[name], most=48)
 
 
+@pytest.mark.parametrize("years", [3, 5, 10])
+def test_the_example_never_ends_below_cash_or_all_as_steady(years):
+    """T03 and T06 (merge H) never show on the ready-made example: at every period of the
+    quick buttons, five caps and every rate of the slider in steps of 0.25 points, the best
+    ends above cash and the methods are not all as steady. Depends on the saved data: after a
+    refresh, a failure here means the example now shows one of those sentences."""
+    prices = saved_prices(DEFAULT_PRESET, years).prices
+    for cap in (0.15, 0.20, 0.30, 0.50, 1.0):
+        for step in range(41):
+            inputs = build_inputs(prices, step * 0.0025, cap)
+            sentence = one_sentence_answer(run_all(inputs), inputs, prices=prices)
+            assert "Even so" not in sentence and "equally steady" not in sentence, (cap, step)
+
+
 def block() -> str:
     """The figures as the saved data gives them now, written the way the block above is."""
     lines = []
