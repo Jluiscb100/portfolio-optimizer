@@ -363,7 +363,9 @@ def owned() -> dict[str, list[str]]:
 
 def controls() -> dict[str, object]:
     """Every control's value in the session now: any key with a plain value, the app's own
-    bookkeeping apart. Not only the controls the address owns: any change is the visitor's."""
+    bookkeeping apart. Not only the controls the address owns: any change is the visitor's.
+    Keyed buttons are in it too (their value is True on the run their click starts): a keyed
+    button that stayed on screen with a True value would read as a change on every run."""
     return {
         key: copy.deepcopy(value)
         for key, value in st.session_state.items()
@@ -378,8 +380,9 @@ def control_changed() -> bool:
     ended = st.session_state.get(ENDED)
     if ended is None:
         return False
-    now = controls()
-    return any(key in now and now[key] != value for key, value in ended.items())
+    # A key the snapshot lacks is a control drawn since (a run stopped early took the snapshot
+    # before the widgets existed): a value there is the visitor's.
+    return any(key not in ended or ended[key] != value for key, value in controls().items())
 
 
 def read() -> None:
@@ -398,6 +401,10 @@ def read() -> None:
     sidebar.assets_arrived_by_link("assets" in latest)
     st.session_state[DROPPED] = unusable
     st.session_state[TARGET_READ] = found.get("target")
+    # The snapshot and the written address as of now, so that a run stopped by a click before
+    # `write()` (the slow first run of a link) still has them: the click then wins.
+    st.session_state[WRITTEN] = {name: values for name, values in incoming.items()}
+    st.session_state[ENDED] = controls()
 
 
 def dropped() -> list[str]:

@@ -2422,3 +2422,29 @@ def test_a_first_load_by_link_applies_the_address():
     assert next(w for w in at.button_group if w.key == "period_buttons").value == "3 years"
     assert at.slider(key="max_weight").value == 45
     assert dict(at.query_params) == {"period": "3y", "cap": "45"}
+
+
+def test_a_click_that_stops_the_slow_first_run_of_a_link_wins_too(monkeypatch):
+    # The first run of a link is the slowest. A click that interrupts it arrives before the run
+    # reached `write()`, so the session has no snapshot unless `read()` took one (T02, second
+    # review). The run is stopped here by an error just before write().
+    run_app()  # loads the modules, so one of them can be patched before the link opens
+    sidebar = sys.modules["components.sidebar"]
+    real = sidebar.remember_assets
+
+    def stop() -> None:
+        raise RuntimeError("the run was stopped before write()")
+
+    monkeypatch.setattr(sidebar, "remember_assets", stop)
+    at = AppTest.from_file(str(HOME), default_timeout=60)
+    at.query_params["cap"] = "45"
+    at.run()
+    assert at.exception and at.slider(key="max_weight").value == 45
+    assert dict(at.query_params) == {"cap": "45"}  # write() never ran
+
+    monkeypatch.setattr(sidebar, "remember_assets", real)
+    at.slider(key="max_weight").set_value(50).run()
+
+    assert not at.exception
+    assert at.slider(key="max_weight").value == 50
+    assert dict(at.query_params) == {"cap": "50"}

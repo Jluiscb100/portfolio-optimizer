@@ -33,7 +33,7 @@ portfolio-optimizer/
 │  │  ├─ address.py          the page address: parameters, parsing, reading and writing, Methodology links
 │  │  ├─ page.py             page frame: styles, the script element, notices, data line, legend, footer
 │  │  ├─ sidebar.py          the control panel
-│  │  ├─ answer.py           the answer (two to four sentences)
+│  │  ├─ answer.py           the answer (two to five sentences)
 │  │  ├─ selection.py        the method selector
 │  │  ├─ table.py            the comparison table
 │  │  ├─ tabs.py             the tabs, in order, and which one is open

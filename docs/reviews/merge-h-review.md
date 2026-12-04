@@ -102,3 +102,157 @@ None is urgent beyond the planned final pass. That pass should include:
 - the Returns first column, now fixed at 16rem, on desktop;
 - T01 at 390 px in Inputs;
 - T07 on a trading day.
+
+---
+
+# Second change review: T02, T03, T06, T13 "i" (4 Dec 2026)
+
+Reviewer, 4 Dec 2026. Commits `64424e2..2d3462f` on `wip/corrections-3`. Code only. The browser pass comes after this, on the final version, and is **not done here**.
+
+## Verdict: FAIL
+
+There is one medium finding (1). T02 leaves one path open: a click made during a session's first run still loses to the address. That first run is the slowest one, because it downloads the prices. Everything else checks out:
+- T03 and T06 match the approved document word for word, and I recomputed their figures independently.
+- The T13 texts are the owner's, word for word.
+- Lint, format and the touched tests are green.
+- `context/` is clean.
+
+## Findings, ranked
+
+1. **Medium. T02 does not protect a click made during the first run of a session opened by a link.** Owner: app-builder (`app/components/address.py`).
+   - **What happens.** `control_changed()` returns False whenever `ENDED` is absent. `ENDED` and `WRITTEN` are only set by `write()`, at the end of a run. Suppose the visitor clicks a control while the first run of a link (for example `?cap=45`) is still drawing. Streamlit stops that run before `write()`. The next run then sees an address that differs from `WRITTEN` (`{}`) and no snapshot to compare with. So `read()` applies the link again and puts the clicked control back.
+   - **Why it matters.** The first run is the slowest of a session (Yahoo download, optimisation, every tab), so it is the run most likely to be interrupted. The sidebar's controls are on screen and usable while the results are still drawing.
+   - **Reproduce (AppTest simulation of the interrupted run).** Open `?cap=45`. Delete `po-address` and `po-address-ended` from the session, as if the run had stopped before `write()`. Set the cap slider to 50 and run. The slider shows **45**, not 50. Script: `test_t02_firstload.py` in my scratchpad.
+   - **Limits.** AppTest cannot interrupt a real run, so this simulates the state the interruption leaves. Whether a real click lands in that window is for the browser pass, with quick clicks on a fresh link.
+   - **Is it new?** No. The same thing happened before T02. But it falls inside the owner's decision ("a control changed since the last run wins over the address the click carried").
+   - **A possible fix, for the builder to judge.** At the end of a `read()` that applied the address, also store `ENDED = controls()`. The next run then compares against what the address set.
+2. **Low. A run that stops before `write()` leaves `ENDED` stale.** This covers an interrupted run, or an unexpected error in the results, where `write()` is never reached (`Home.py` calls it last, outside any `try`).
+   - **Effect.** Until a run completes, any key that changed since the last complete run counts as "a control changed". So an address-only change is ignored in that window.
+   - **Why it is low.** In practice, an address change on an open session does not happen: Back leaves the app, and links and pasted addresses load a new session. The next complete run resolves it.
+   - **Related fragility.** `controls()` snapshots every plain session value, buttons included. Today the two keyed buttons (`latest_button`, `example_button`) disappear after their click, so this is harmless. But a keyed button that stays on screen would be `True` in `ENDED` and `False` on the next run. That would read as a change on every following run.
+
+   Worth a one-line comment in `address.py`. Owner: app-builder.
+3. **Low. `docs/CONTRACTS.md` line 36 still says `answer.py  the answer (two to four sentences)`.** The other mentions now say two to five. Owner: whoever keeps `CONTRACTS.md` (orchestrator or quant).
+
+## T02 (check 1)
+
+### (a) No key changes after `write()`, and address-only changes are applied
+
+After `address.write()`, `Home.py` only redraws the footer. That code calls `methodology_links()` and `page.footer()`, and both only read. Every session write in `app/` happens either in callbacks (before the run) or before `write()`. There is no `st.rerun` anywhere in `app/`.
+
+**Proof by AppTest** (`test_t02_probe.py` in my scratchpad: 1 passed, 56 checks). One session went through many runs. After each step below, I changed only the address (the cap, 40 or 41, with the other parameters kept) and ran with no control touched. Every time the address was applied. It also held on a plain rerun after it. The steps:
+- the rf slider;
+- each of the 7 tabs, opened as its `on_change` opens it (`po-tab`), twice each;
+- the four layer checkboxes;
+- the target slider;
+- log scale;
+- unticking a method;
+- covariance;
+- the period buttons;
+- exact dates on, then off;
+- **"Use the latest prices"**;
+- removing an asset.
+
+### (b) Values that do not compare well
+
+The snapshot only keeps `str, int, float, bool, date, list, tuple, None`, deep-copied:
+- `date` compares by value.
+- `np.float64` is a `float` and compares by value.
+- `np.int64` and arrays are skipped (missed, never a false change).
+- Dicts are skipped.
+- A NaN would read as "changed" on every run. No session value can be NaN: rf comes from the saved rate via `round`, and the target from integer steps.
+- A key that disappears is ignored (`key in now`). A key that appears is not compared.
+
+Safe as built, apart from the button point in finding 2.
+
+### (c) The "3 new tests failed once"
+
+I disabled the fix (`control_changed` forced to False) and ran the five new tests. Exactly three fail:
+- `quick_second_click_on_the_period`;
+- `quick_third_press_on_the_cap_slider`;
+- `any_control_counts`.
+
+The other two (`back_and_forward_still_apply`, `first_load_by_link`) pass. Those three are the T02 reproductions, so a single red run of exactly them is what a test-first run before the fix looks like.
+
+I found no shared state or ordering cause:
+- each test starts with the autouse `no_network` (fresh modules and caches);
+- the tests use no clock beyond the date boxes' own defaults;
+- with the fix in place, the five pass 3 times out of 3 when run on their own;
+- the whole file passes: `test_app_address.py` **206 passed** (137 s), run alone.
+
+### (d) Back leaves the app
+
+This is not new. The owner chose option (A) on 2 Dec (Decisions log): "The address is replaced, never added to the history: one Back leaves the app". It is in `CONTRACTS.md` and the post-deploy hand-check. T02 does not touch `anchor.js` or history.
+
+## T03 and T06 (check 2)
+
+I printed six forms myself (my own script, `build_inputs` and `run_all` on the frozen and saved prices, my own word split). All six match `docs/answer-forms-t03-t06.md` word for word, including the sentence word counts:
+- **R1 (the review's crypto case, from `tests/resources/frozen_crypto.csv`):** "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 13.6% a year on average, with swings (volatility) of about 65.3%. Even so, 1 USD in it ended the period at 0.68 USD: with swings this large, the money grows less than the average suggests. Minimum variance was the steadiest mix, with swings of about 62.2%." (25, 24, 11)
+- **Q1 (AAPL and MSFT):** "... 17.0% a year on average, with swings (volatility) of about 24.7%. All 5 methods were about equally steady, with swings near 24.7%." (25, 11). Volatilities: 24.723%, 24.720%, 24.739%, 24.722%, 24.722%.
+- **S3:** "... Even so, 1 USD in it ended the period at 1.34 USD (1.35 USD in cash): with swings, money grows less than the average suggests. It was also the steadiest mix." (21, 22, 25, 6)
+- **Q7/B2:** "... Looking back at the 2 methods you selected, both were about equally steady, with swings (volatility) near 22.0% a year." (23, 20)
+- **R6 (tie):** "... 1 USD in each ended the period at 0.67 USD or less: ..." (24, 15, 25, 12)
+- **R4 (five sentences):** (10, 19, 22, 25, 6)
+
+The templates in `narrative.py` match the document's table. The T06 form "near" is as the owner changed question 9.
+
+### Independent figures
+
+- **Cash, R1:** `(1 + 0.0415/365) ** 1825` = **1.230583**, printed 1.23 USD. Here P = 365 (all crypto) and T = 1,826 prices − 1.
+- **Cash, S3:** `(1 + 0.10/252) ** 756` = **1.349778**, printed 1.35 USD.
+- **Ending values,** as the product of (1 + the portfolio's daily return) over the period:
+  - R1, Maximum Sharpe: **0.675555**, printed 0.68 USD (a buy-and-hold would give 0.6030, so the package rebalances daily, as `growth_of_one` and the Returns tab do);
+  - R6: Risk parity 0.6671 and Inverse volatility 0.6665, so the highest is 0.67, "or less";
+  - S3: 1.3399, printed 1.34 USD.
+
+  All of these agree with the package.
+
+### Hard line 2
+
+Each figure in the new sentences comes from code:
+- `{ending}` comes from `growth_of_one(prices, weights).iloc[-1]`;
+- `{cash_ending}` comes from `growth_of_cash(prices, inputs.rf, inputs.periods_per_year).iloc[-1]`;
+- `{steadiest_volatility}` is the existing computed value;
+- the counts are computed.
+
+`format_usd` rounds to two decimals, and the comparison is made on those rounded values. `app/cache.py` passes the same `price_frame` that the inputs are built from. `src/optimizer/` imports no Streamlit.
+
+### Hard line 3 and the frozen files
+
+- **`frozen_crypto.csv`:** I downloaded BTC-USD, ETH-USD and SOL-USD from Yahoo Finance via `yfinance` today for 5 to 7 Dec 2021 and for 1 to 2 Jun 2026. Every close is identical to the file, to the last digit shown.
+- **Its header is honest:** source Yahoo through `optimizer.data.get_prices`, downloaded 4 Dec 2026, cut to start 5 Dec 2021, never refreshed. The file has 1,826 rows and no gaps.
+- **`frozen_cash_steady.csv`:** it equals the saved prices in all 20,120 cells (max difference 0.0).
+
+## T13 "i" and the methodology (check 3)
+
+- **`labels.SUMMARY_ROWS["growth_per_year"]`:** word for word the owner's text (4 Dec decision, item 4).
+- **The methodology paragraph:** word for word item 5, with P written as `$P$`.
+- **The new "answer" bullets in `docs/methodology.md` match the code:**
+  - the sentence comes after the best's figures (`told()`, `FIGURES`);
+  - for ties, every tied portfolio must have ended below cash, and the highest ending value is shown with "or less";
+  - the comparison uses the printed two decimals;
+  - it is never added when no best is named;
+  - cash is `(1 + r_f/P)^T` on the same days, today's rate held over the whole period;
+  - the T06 count is of the methods compared;
+  - "two to five" sentences.
+- **One small omission:** the bullet does not mention the "both were" form after the "you selected" opener (Q7). This is not a finding.
+- No old wording ("even negative, when the swings") is left in `app/` or `src/`.
+
+## Other checks (check 4)
+
+- `git ls-files context .playwright-mcp`: empty. `git status`: clean, and nothing written to the repo but this section.
+- Diff: no em dashes in added copy (the only hit is a test asserting their absence), no private paths, no emails.
+- `ruff check`: all checks passed. `ruff format --check`: 72 files already formatted.
+- Tests, one file at a time:
+  - `test_app_address.py`: 206 passed;
+  - `test_narrative.py`: 132 passed;
+  - `test_metrics.py`: 91 passed;
+  - `test_example_figures.py`: 15 passed;
+  - `test_app_returns.py`: 25 passed.
+
+## For the browser pass
+
+- **T02:** quick double clicks on the period and arrow keys on the sliders. Also a click made while a link's first page is still drawing (finding 1).
+- **T03:** the crypto case on the app's own window. Expect live prices to move the figures from 0.68, 13.6% and so on.
+- **T06:** AAPL and MSFT.
+- **T13:** the "i" text.
