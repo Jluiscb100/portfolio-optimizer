@@ -333,7 +333,7 @@ Source: a third independent user and design review of the public app on 4 Dec (f
 - [ ] **N12** "To" cannot be set after the last date with prices, and "Date set outside allowed range" does not show. (4 Dec: the calendar holds; a typed later date still shows the error, the merge G limit pending the owner.)
 
 ### 11.4 Not doing (owner, 4 Dec)
-- T08 (names for any ticker; goes with "search by company name"), T09, T10, T11 (decided 1 to 3 Dec), T15 (Streamlit's date component: changed only if it accepts the format). T14 (settings inside the CSV files) is an idea for a later version. Everything the first two plans list as "Not doing" still holds.
+- T08 (names for any ticker; goes with "search by company name"), T09, T10, T11 (decided 1 to 3 Dec), T15 (Streamlit's date component: changed only if it accepts the format). T14 (settings inside the CSV files) and a "Cash" line and column on Returns, with the market reference (T03 question 3, owner 4 Dec), are ideas for a later version. Everything the first two plans list as "Not doing" still holds.
 
 Success: every item above checked as written; lint and tests green; a full review and one browser pass on the final version with real clicks and taps; nothing under `.playwright-mcp/` tracked; the owner approves before `main`.
 
