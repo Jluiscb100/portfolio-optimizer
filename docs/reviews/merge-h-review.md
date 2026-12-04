@@ -256,3 +256,48 @@ Each figure in the new sentences comes from code:
 - **T03:** the crypto case on the app's own window. Expect live prices to move the figures from 0.68, 13.6% and so on.
 - **T06:** AAPL and MSFT.
 - **T13:** the "i" text.
+
+---
+
+# Browser pass on the final version (4 Dec 2026)
+
+`wip/corrections-3` at `8d6d0af`. Reviewer Opus 5.5. A fresh copy on port 8631 (started and stopped by me), Chromium through Playwright; 390 px in a separate touch context (`hasTouch`, `isMobile`). Every control was pressed by a real mouse click or touch tap at its centre, after `elementFromPoint` confirmed the control was on top. Screenshots are in the scratchpad only. The browser tool wrote no new file in `.playwright-mcp/`. It did append to an existing log, `console-2026-12-04T18-51-13-597Z.log`, which is ignored and untracked. Nothing in the repo was written except this section.
+
+## Verdict: PASS
+
+There are no findings. Every item behaves as Part 11 and the owner's 4 Dec decisions say.
+
+| Item | Width | What I did | What I saw | Result |
+|---|---|---|---|---|
+| T01 | 390 touch | Inputs, Data | Each covariance column starts at the same x as its ticker header (80 px columns, every header and first-row cell align). The average-return table header "Asset / Average return (annualized)" is shown. On Data, the company name sits under each ticker ("AAPL / Apple Inc."). | Pass |
+| T01 | 1280 | Inputs | Every covariance header (Asset, AAPL ... HD) is Space Grotesk 600, 14.72 px, ink, 33 px high. All are right-aligned except "Asset", and header x equals cell x for each column. | Pass |
+| T02 period | 1280 | "10 years" then "3 years" at 300 ms, 3 times; then 3y to 5y and 5y to 10y | Each time the checked button and the address agree: `period=3y` (dates 27 Nov 2023 to 27 Nov 2026) three times, then no parameter (5 years) and `period=10y`. | Pass |
+| T02 sliders | 1280 | Focused each thumb by click, then 6 right arrows at 150 ms and at 400 ms | Risk-free 4.15 to 4.45 to 4.75; cap 30 to 36 to 42. All 24 presses counted. Control and address agree (`rf=4.75&cap=42`). | Pass |
+| T02 link | 1280 | Opened `?assets=AAPL+MSFT+NVDA&period=10y&cap=45`, clicked "3 years" as soon as it showed | Ended with `period=3y`, 3 years checked, dates 4 Dec 2023 to 4 Dec 2026, AAPL/MSFT/NVDA kept, cap 45. | Pass |
+| T02 Back/Forward | 1280 | Back, then Forward | Back went to the previous page load (5 years). Forward restored the link with 3 years. This is unchanged from merge G (note only). | Note |
+| T03 | 1280 | `?assets=BTC-USD+ETH-USD+SOL-USD&cap=38`, 5 years, live (4 Dec 2021 to 4 Dec 2026) | The extra sentence shows with 0.66 USD. Returns shows Maximum Sharpe "Ending value of 1 USD" 0.66 USD (the others: 0.63, 0.66, 0.66, 0.66). The ready-made example has no such sentence. | Pass |
+| T06 | 1280 | `?assets=AAPL+MSFT`, all 5 ticked | The form does not fire, as the rule says. Live, Maximum Sharpe prints 24.8% and the others print 24.7%, so not every portfolio prints the lowest. The screen gives the four-way steadiest list. With only Equal weight and Minimum variance ticked (real clicks), the "Both" form fires. | Pass |
+| T04 | 1000, panel opened by a real click | Comparison, Risk | "Scroll the table sideways to see the other methods." shows under the comparison table (590 px in a 489 px frame) and under Concentration (559 px in 489). | Pass |
+| T04 | 1280, 1440; 768 panel closed | Comparison, Risk, Returns | No hint is shown (max-height 0, opacity 0). The tables fit (769/769, 929/929, 684/684). At 1024 it shows, correctly, because the tables overflow (590 px in 513). | Pass |
+| T04 | 390 touch | Comparison, Returns | "Swipe the table to see the other methods." | Pass |
+| T05 | 1280 | `?cap=8`, example | "A cap of 8% cannot be met with 10 assets: the weights would add up to 80% at most. The lowest cap that works is 10% (1 divided by the number of assets)." | Pass |
+| T07 | 1280 | Example; then a real click on "Use the latest prices" | No note on the saved example. After the click (last date 4 Dec 2026, today) a "Good to know" box reads "The last price is today's and may not be a closing price yet." | Pass |
+| T12 | 1280 | Frontier table expander (click) | Volatility has two decimals: 12.22%, 12.23%, 12.24% and so on. | Pass |
+| T13 | 1280 | Returns | "Growth per year (compound)" is under the ending value, on one line (45 px row). | Pass |
+| T13 | 390 touch | Returns | Under the ending value, wrapped in the narrow first column. Example: 14.9%, 16.7%, 23.x% (matches the quant's 14.88 and 16.72). | Pass |
+| T13 "i" | 1280 | Clicked "i" | The text is word for word the owner's item 4. | Pass |
+| T13 "Learn more" | 1280 | Clicked | Landed on `tab=methodology#growth-per-year-compound`, with the heading 60 px from the top. The quant's paragraph is word for word item 5, followed by the owner's 50% paragraph. | Pass |
+| T13 crypto | 1280 | Returns | Growth per year -8.7%, -8.1%, -7.9%, -8.0%, -8.0%. Average return is positive for all five (12.1%, 11.0%, 13.2%, 11.5%, 11.4%). | Pass |
+| T16 | 1440 | Methodology | Every "Back to the top" inside a card ends about 11 px above the card's bottom edge. Clear of the edge (seen on the disclosures card). | Pass |
+| Page width | 390 (all 7 tabs), 768, 1024, 1280, 1440 (Risk, Inputs, Data, Returns, Methodology, Weights) | | `scrollWidth` equals the window width everywhere. There is no sideways scroll at page level. | Pass |
+
+## Sentences as read on screen
+
+- **T03 (crypto, live):** "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 13.2% a year on average, with swings (volatility) of about 65.3%. Even so, 1 USD in it ended the period at 0.66 USD: with swings this large, the money grows less than the average suggests. Minimum variance was the steadiest mix, with swings of about 62.2%."
+- **T06 (`?assets=AAPL+MSFT`, all five, live):** "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 15.7% a year on average, with swings (volatility) of about 24.8%. Equal weight, Minimum variance, Risk parity and Inverse volatility were the steadiest mixes, with swings of about 24.7%." The form does not fire because live data moved Maximum Sharpe to 24.8%.
+- **T06 (same, two ticked):** "Looking back at the 2 methods you selected, Minimum variance earned the most above cash for the risk it took. It averaged 15.4% a year, with swings (volatility) of about 24.7%. Both methods were about equally steady, with swings near 24.7%."
+
+## Not done
+
+- A real phone (owner's hand check).
+- The deployed app.
