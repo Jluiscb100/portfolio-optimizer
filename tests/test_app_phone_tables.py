@@ -4,8 +4,8 @@ The statistics table hides its Name column on phones. It once did so by position
 (`th:nth-child(2)`), and the Inputs tables, which share a class with it, lost their own second
 header while their cells stayed: every covariance column then sat under the wrong ticker. The
 stylesheet is read as text (no browser here): the selectors that set `display: none` inside the
-`max-width: 640px` media queries must not be positional, and, for every table the app builds,
-the visible header cells must equal the visible cells of every body row.
+`max-width` media queries (the phone one and every other) must not be positional, and, for
+every table the app builds, the visible header cells must equal the visible cells of every body row.
 """
 
 import re
@@ -17,14 +17,14 @@ from test_app_smoke import (
     run_app,
 )
 
-PHONE = re.compile(r"@media[^{]*max-width:\s*640px")
+NARROW = re.compile(r"@media[^{]*max-width")  # every max-width query, not only the phone one
 POSITIONAL = re.compile(r":(nth-[\w-]+|first-child|last-child|first-of-type|last-of-type|only-)")
 COMPOUND = re.compile(r"^([a-z]+)?((?:\.[\w-]+)*)$")
 
 
-def rules(css: str, inside_phone: bool = False):
-    """(selector text, declarations, inside a phone media query) for every style rule, nested
-    at-rules included."""
+def rules(css: str, narrow: bool = False):
+    """(selector text, declarations, inside a max-width media query) for every style rule,
+    nested at-rules included. Each block is read on its own, by its braces."""
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     found, i = [], 0
     while i < len(css):
@@ -37,9 +37,9 @@ def rules(css: str, inside_phone: bool = False):
             k += 1
         body = css[j + 1 : k - 1]
         if head.startswith("@"):
-            found += rules(body, inside_phone or bool(PHONE.match(head)))
+            found += rules(body, narrow or bool(NARROW.match(head)))
         else:
-            found.append((head, body, inside_phone))
+            found.append((head, body, narrow))
         i = k
     return found
 
@@ -48,8 +48,8 @@ def hidden_selectors() -> list[str]:
     hiding = re.compile(r"display:\s*none")
     return [
         s.strip()
-        for head, body, phone in rules(STYLE_FILE.read_text(encoding="utf-8"))
-        if phone and hiding.search(body)
+        for head, body, narrow in rules(STYLE_FILE.read_text(encoding="utf-8"))
+        if narrow and hiding.search(body)
         for s in head.split(",")
     ]
 
@@ -127,9 +127,9 @@ def matches(node: Node, chain) -> bool:
 
 def test_nothing_is_hidden_on_phones_by_position():
     selectors = hidden_selectors()
-    assert selectors, "no display: none found in the phone media queries: parser broken?"
+    assert selectors, "no display: none found in the max-width media queries: parser broken?"
     positional = [s for s in selectors if POSITIONAL.search(s)]
-    assert not positional, f"hidden by position at phone width: {positional}"
+    assert not positional, f"hidden by position in a max-width query: {positional}"
 
 
 def app_tables() -> list[str]:

@@ -820,7 +820,7 @@ def test_growth_per_year_on_the_example():
     way (the mean of their logarithms), and below the average daily return compounded over a
     year, as it must be with any swings at all (the geometric mean is below the arithmetic).
     It need not be below the average return itself, which is annualized without compounding
-    (the daily mean times 252): on the example it is above it for some methods."""
+    (the daily mean times 252): on the example it is above it for all five methods."""
     data = saved_prices(DEFAULT_PRESET, 5)
     inputs = build_inputs(data.prices, 0.0415, 0.30)
     returns = daily_returns(data.prices)
@@ -835,7 +835,8 @@ def test_growth_per_year_on_the_example():
 def test_the_methodology_says_the_figures_of_its_average_and_growth_example():
     """The paragraph on average return and growth is arithmetic typed into the document: the
     figures are computed here and the text must say them."""
-    text = " ".join((Path(__file__).parents[1] / "docs" / "methodology.md").read_text().split())
+    document = Path(__file__).parents[1] / "docs" / "methodology.md"
+    text = " ".join(document.read_text(encoding="utf-8").split())
     prices = pd.DataFrame({"A": [100.0, 150.0, 75.0]})
     returns = daily_returns(prices)["A"]
     growth = growth_of_one(prices, pd.Series({"A": 1.0}))

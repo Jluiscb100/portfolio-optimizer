@@ -14,6 +14,7 @@ from test_app_address import (
     open_at,
     yahoo_that_knows,
 )
+from test_app_phone_tables import rules as css_rules
 from test_app_smoke import (
     STYLE_FILE,
     latest_prices,
@@ -110,11 +111,10 @@ def test_the_example_has_no_notice_in_the_sidebar():
 
 
 def test_the_sidebar_copy_shows_on_phones_only():
-    css = STYLE_FILE.read_text(encoding="utf-8")
-    hidden = css.index(".st-key-po-phone-notes")
-    assert "display: none" in css[hidden : css.index("}", hidden)]
-    phone = css.index("@media (max-width: 640px)", hidden)
-    assert ".st-key-po-phone-notes" in css[phone : css.index("@supports", phone)]
+    found = css_rules(STYLE_FILE.read_text(encoding="utf-8"))
+    notes = [(body, narrow) for sel, body, narrow in found if sel == ".st-key-po-phone-notes"]
+    assert "display: none" in notes[0][0] and not notes[0][1]  # hidden by default
+    assert any("display: block" in body and narrow for body, narrow in notes)  # shown on phones
 
 
 WRAPPER = '[data-testid="stLayoutWrapper"]:has(> .st-key-po-phone-notes)'
@@ -124,10 +124,11 @@ def test_on_desktop_the_hidden_copy_leaves_no_gap_under_the_box():
     # Streamlit wraps the keyed container in a layout wrapper, a flex item of the sidebar's
     # column: hidden inside, it still took the column's 16px gap (merge B review, M2). The
     # wrapper is hidden above 640 px and shown again below.
-    css = STYLE_FILE.read_text(encoding="utf-8")
-    phone = css.index("@media (max-width: 640px) {")
-    rule = css.index(WRAPPER + " {")
-    assert rule < phone and "display: none" in css[rule : css.index("}", rule)]
-    again = css.index(WRAPPER + " {", phone)
-    assert again < css.index("@supports", phone)
-    assert "display: flex" in css[again : css.index("}", again)]
+    wrapper = [
+        (body, narrow)
+        for sel, body, narrow in css_rules(STYLE_FILE.read_text(encoding="utf-8"))
+        if sel == WRAPPER
+    ]
+    assert len(wrapper) == 2
+    assert "display: none" in wrapper[0][0] and not wrapper[0][1]
+    assert "display: flex" in wrapper[1][0] and wrapper[1][1]

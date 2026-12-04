@@ -41,6 +41,7 @@ from optimizer.frontier import (
 from optimizer.methods import METHODS, MaxSharpe, MinVariance, OptimizationError
 from optimizer.metrics import run_all
 from optimizer.narrative import format_percent
+from test_app_phone_tables import rules as css_rules
 from test_app_smoke import (
     METHOD_NAMES,
     STYLE_FILE,
@@ -1059,7 +1060,8 @@ def test_the_empty_state_message_is_centered_at_every_width():
     assert len(re.findall(r"\.[\w-]+|\[[^\]]+\]", message)) > len(
         re.findall(r"\.[\w-]+|\[[^\]]+\]", phone)
     )
-    assert "po-empty p" not in re.search(r"@media \(max-width: 640px\) \{(.*)\n\}\n", css, re.S)[1]
+    narrow = [sel for sel, _, inside in css_rules(css) if inside]  # every max-width block alone
+    assert narrow and not [s for s in narrow if ".po-empty p" in s]
 
 
 def test_the_table_fits_its_frame_by_wrapping_method_names_only():
@@ -1424,10 +1426,8 @@ def test_the_tickers_drawn_beside_the_dots_never_cover_each_other():
     # hides them all; hover says each one.
     css = STYLE_FILE.read_text(encoding="utf-8")
     sheet = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-    narrow = [part.split("\n}")[0] for part in sheet.split("@media (max-width: 1023px)")[1:]]
-    assert any(".st-key-po-chart-frontier g.textpoint" in block for block in narrow)
-    phone = sheet.split("@media (max-width: 640px)")[1].split("\n}")[0]
-    assert ".st-key-po-chart-frontier g.textpoint" not in phone
+    hidden = [s for s, body, inside in css_rules(sheet) if inside and "display: none" in body]
+    assert ".st-key-po-chart-frontier g.textpoint" in hidden
 
 
 def test_the_example_draws_every_ticker_that_has_room_and_the_legend_mark_is_styled():
