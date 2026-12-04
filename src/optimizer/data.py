@@ -38,6 +38,11 @@ WARNING = "warning"  # changes what the user asked for, or how far to trust it
 # these strings.
 REMOVED = "{ticker} removed: {reason}"
 REASON_NO_PRICES = "no prices returned."
+# Yahoo had no prices and its lookup did not confirm the symbol: it may be a name or a typo
+REASON_NO_PRICES_UNKNOWN = (
+    "no prices returned. Assets go by their ticker, a short code such as TSLA for Tesla. "
+    "You can look one up on Yahoo Finance."
+)
 # The two drops that depend on the period chosen (clean rules 1 and 2): their chip may stay in
 # the box, so these notes do not say "removed".
 TEXT_LEFT_OUT_NO_HISTORY = (
@@ -154,11 +159,14 @@ def _removed(ticker: str, reason: str) -> Note:
     return Note(WARNING, REMOVED.format(ticker=ticker, reason=reason), ticker)
 
 
-def _no_prices(ticker: str, looked_up: tuple[str, ...]) -> Note:
-    """Yahoo's download had nothing for the ticker; if its lookup answered, Yahoo knows it."""
+def _no_prices(ticker: str, looked_up: tuple[str, ...], short: bool = False) -> Note:
+    """The ticker has no prices. If Yahoo's lookup answered, Yahoo knows it; a ticker the saved
+    data holds is a real one too, and so is any ticker when the download itself failed (`short`:
+    a failed lookup then proves nothing). Only otherwise can it be a name or a typo, so only
+    then the note explains what a ticker is."""
     if ticker in looked_up:
         return Note(WARNING, TEXT_NO_ANSWER.format(ticker=ticker), ticker)
-    return _removed(ticker, REASON_NO_PRICES)
+    return _removed(ticker, REASON_NO_PRICES if short else REASON_NO_PRICES_UNKNOWN)
 
 
 def _missing(prices: pd.Series, dates: pd.Index) -> float:
@@ -175,6 +183,7 @@ def clean(
     unknown: tuple[str, ...] = (),
     looked_up: tuple[str, ...] = (),
     period_dependent: list[str] | None = None,
+    from_saved: bool = False,
 ) -> tuple[pd.DataFrame, list[str], list[Note]]:
     """Apply the data quality rules. Returns (prices, dropped, notes).
 
@@ -186,6 +195,8 @@ def clean(
     Yahoo data only: one of them with no prices gets "try again later" instead. If a list is
     given as `period_dependent`, the tickers dropped by rule 1 (no full history) or rule 2 (too
     much missing data) are appended to it, in the order of the returned `dropped`.
+    `from_saved`: the prices are the saved data, whose tickers are real, so a ticker with no
+    prices in the window gets the short note.
     """
     raw = raw.reindex(columns=tickers).sort_index()
     dropped, notes, eligible = [], [], []
@@ -193,7 +204,11 @@ def clean(
     for t in tickers:  # rule 1, and tickers with no prices at all
         first = raw[t].first_valid_index()
         if first is None:
-            note = _removed(t, REASON_NOT_SAVED) if t in unsaved else _no_prices(t, looked_up)
+            note = (
+                _removed(t, REASON_NOT_SAVED)
+                if t in unsaved
+                else _no_prices(t, looked_up, from_saved)
+            )
         elif first.date() > start + timedelta(days=START_TOLERANCE_DAYS):
             text = TEXT_LEFT_OUT_NO_HISTORY.format(
                 ticker=t, first=format_day(first.date()), start=format_day(start)
@@ -263,7 +278,15 @@ def _package(
     unknown = tuple(t for t in tickers if not types.get(t))
     period_dependent: list[str] = []
     prices, dropped, clean_notes = clean(
-        raw, tickers, start, unsaved, crypto, unknown, looked_up, period_dependent
+        raw,
+        tickers,
+        start,
+        unsaved,
+        crypto,
+        unknown,
+        looked_up,
+        period_dependent,
+        source == "snapshot",
     )
     notes = notes + clean_notes
     if prices.empty:
@@ -470,10 +493,11 @@ def _prices_for(
     types: dict[str, str] | None = None,
     looked_up: tuple[str, ...] = (),
 ) -> PriceData:
+    failed = False
     try:
         raw = download_yahoo(tickers, start, end)
     except Exception:  # any download failure means "use the snapshot"
-        raw = pd.DataFrame()
+        raw, failed = pd.DataFrame(), True
     if not raw.dropna(how="all").empty:
         result = _package(raw, tickers, start, end, "yahoo", [], types=types, looked_up=looked_up)
         result.unanswered = [t for t in tickers if t not in raw.columns or raw[t].isna().all()]
@@ -483,7 +507,10 @@ def _prices_for(
     known = [t for t in tickers if t in saved.columns]
     if not known:  # nothing to fall back on: a typo or a ticker outside the example portfolio
         notes = [Note(WARNING, TEXT_YAHOO_NONE)]
-        notes += [_no_prices(t, looked_up) for t in tickers]
+        # A download that raised and a lookup that answered for nothing: Yahoo is not answering,
+        # so a failed lookup proves nothing about the symbol (it may be a real ticker).
+        outage = failed and not looked_up
+        notes += [_no_prices(t, looked_up, short=outage) for t in tickers]
         return PriceData(pd.DataFrame(), "yahoo", start, end, tickers, notes, unanswered=tickers)
 
     notes = [Note(WARNING, TEXT_FALLBACK)]

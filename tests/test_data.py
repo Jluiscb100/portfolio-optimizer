@@ -95,10 +95,32 @@ def test_clean_removes_dates_with_small_gaps_and_reports_them(fixture_prices):
     assert "1 date removed" in texts(notes)[0] and "AAPL (1)" in texts(notes)[0]
 
 
+def removed_unknown(ticker):
+    """The note for an entry Yahoo has no prices for and its lookup did not confirm (owner, N02)."""
+    return (
+        f"{ticker} removed: no prices returned. Assets go by their ticker, a short code such as "
+        "TSLA for Tesla. You can look one up on Yahoo Finance."
+    )
+
+
 def test_clean_unknown_ticker_is_dropped(fixture_prices):
     prices, dropped, notes = clean(fixture_prices, ["AAPL", "NOPE"], START)
     assert dropped == ["NOPE"]
-    assert "no prices returned" in texts(notes)[0]
+    assert texts(notes) == [removed_unknown("NOPE")]
+
+
+def test_clean_ticker_of_the_saved_data_without_prices_keeps_the_short_note(fixture_prices):
+    prices, dropped, notes = clean(fixture_prices, ["AAPL", "NOPE"], START, from_saved=True)
+    assert dropped == ["NOPE"]
+    assert texts(notes) == ["NOPE removed: no prices returned."]
+
+
+def test_n02_a_name_and_a_typo_get_the_same_note(monkeypatch):
+    lookup_only(monkeypatch, set())  # "Tesla" and ZZZZQQ: the lookup answers for neither
+    monkeypatch.setattr(data, "download_yahoo", lambda *a: pd.DataFrame())
+    result = get_prices(["TESLA", "ZZZZQQ"], START, END, snapshot_path=FIXTURE)
+    assert texts(result.notes)[1:] == [removed_unknown("TESLA"), removed_unknown("ZZZZQQ")]
+    assert [n.ticker for n in result.notes[1:]] == ["TESLA", "ZZZZQQ"]
 
 
 def test_snapshot_load_respects_dates():
@@ -218,7 +240,7 @@ def test_f3_partial_answer_is_not_an_outage(monkeypatch, fixture_prices):
     result = get_prices(["AAPL", "ZZZZ"], START, END, snapshot_path=FIXTURE)
     assert result.source == "yahoo"
     assert result.dropped == ["ZZZZ"]
-    assert texts(result.notes) == ["ZZZZ removed: no prices returned."]
+    assert texts(result.notes) == [removed_unknown("ZZZZ")]
 
 
 def test_f3_snapshot_start_note(monkeypatch):
@@ -348,7 +370,7 @@ def test_n4_nothing_requested_in_saved_data_is_not_presented_as_saved_results(mo
     assert result.dropped == ["ZZZZQQ"]
     assert texts(result.notes) == [
         "Yahoo Finance returned no prices for these tickers. Check the symbols or try again later.",
-        "ZZZZQQ removed: no prices returned.",
+        removed_unknown("ZZZZQQ"),
     ]
 
 
@@ -1396,7 +1418,7 @@ def test_no_answer_note_in_a_partial_answer(monkeypatch, fixture_prices):
     assert result.dropped == ["NVDA", "ZZZZQQ"] and result.unanswered == ["NVDA"]
     assert texts(result.notes) == [
         NO_ANSWER_NVDA,
-        "ZZZZQQ removed: no prices returned.",  # the lookup failed too: maybe a typo
+        removed_unknown("ZZZZQQ"),  # the lookup failed too: maybe a typo
     ]
     assert [n.kind for n in result.notes] == [data.WARNING, data.WARNING]
 
@@ -1421,9 +1443,33 @@ def test_no_answer_note_when_yahoo_sends_nothing_and_nothing_is_saved(monkeypatc
     assert texts(result.notes) == [
         data.TEXT_YAHOO_NONE,
         NO_ANSWER_NVDA,
-        "ZZZZQQ removed: no prices returned.",
+        removed_unknown("ZZZZQQ"),
     ]
     assert {n.kind for n in result.notes} == {data.WARNING}
+
+
+def test_g1_outage_does_not_tell_a_real_ticker_what_a_ticker_is(monkeypatch):
+    # The download raises and the lookup fails too (an outage): NVDA is real, so it gets the
+    # short note, not "Assets go by their ticker".
+    def boom(*args, **kwargs):
+        raise ConnectionError("no network")
+
+    lookup_only(monkeypatch, set())
+    monkeypatch.setattr(data, "download_yahoo", boom)
+    result = get_prices(["NVDA"], START, END, snapshot_path=FIXTURE)
+    assert result.prices.empty and result.dropped == ["NVDA"]
+    assert texts(result.notes) == [data.TEXT_YAHOO_NONE, "NVDA removed: no prices returned."]
+
+
+def test_g1_a_failed_download_with_a_working_lookup_still_explains_a_name(monkeypatch):
+    # Yahoo's lookup answers for NVDA, so it is up: "Tesla" is then a name or a typo.
+    def boom(*args, **kwargs):
+        raise ConnectionError("no network")
+
+    lookup_only(monkeypatch, {"NVDA"})
+    monkeypatch.setattr(data, "download_yahoo", boom)
+    result = get_prices(["NVDA", "TESLA"], START, END, snapshot_path=FIXTURE)
+    assert texts(result.notes)[2] == removed_unknown("TESLA")
 
 
 def test_saved_data_stands_in_keeps_the_not_saved_reason(monkeypatch):

@@ -214,6 +214,20 @@ def test_every_section_of_the_document_is_drawn_with_its_anchor_in_order():
             assert as_streamlit_gets_it(paragraph) in shown, (heading, paragraph[:60])
 
 
+def test_every_section_ends_with_a_back_to_the_top_link_to_the_contents_list():
+    shown = text_of(tab())
+
+    sections = len(re.findall(r"^## ", DOC.read_text(encoding="utf-8"), flags=re.M))
+    links = re.findall(r'<p class="po-back-top"><a href="#([^"]+)">([^<]+)</a></p>', shown)
+    assert links == [("po-methodology-top", "Back to the top")] * sections
+    assert shown.count('id="po-methodology-top"') == 1  # the target, drawn once, on the list
+    assert 'id="po-methodology-top" aria-label="On this page"' in shown
+    assert "po-methodology-top" not in {slug(h) for h in SECTIONS}  # no heading's anchor
+    # The link ends its section: the next heading comes after it, never before.
+    parts = re.split(r'<p class="po-back-top">', shown)
+    assert all("data-anchor" not in part.split("</p>")[0] for part in parts[1:])
+
+
 def test_every_display_formula_reaches_streamlit_as_a_block_and_every_formula_is_shown():
     at = tab()
 
@@ -268,7 +282,7 @@ def test_the_plan_and_the_document_list_the_same_eight_disclosures():
 
 def check_disclosures(at: AppTest) -> None:
     """All eight in full, outside any collapsed block, in the last block of the tab."""
-    blocks = [m.value for m in at.markdown]
+    blocks = [m.value for m in at.markdown if "po-back-top" not in m.value]  # its link ends it
     inside_expanders = {m.value for e in at.expander for m in e.markdown}
     last = blocks[-1]
     assert last not in inside_expanders
@@ -290,8 +304,9 @@ def test_the_temporary_sentence_is_gone_and_the_page_opens_on_what_it_explains()
     at = tab()
     assert TEMPORARY not in text_of(at)
     assert "next version" not in text_of(at)
+    # The date of the last review comes first (merge G, N17), then the page's opening.
     assert at.markdown[0].value.startswith(
-        "This page explains how every number in the app is built."
+        "Last reviewed on 4 Dec 2026.\n\nThis page explains how every number in the app is built."
     )
     assert not hasattr(sys.modules["labels"], "METHODOLOGY_NOT_SHOWN")
 

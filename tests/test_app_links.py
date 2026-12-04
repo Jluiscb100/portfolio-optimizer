@@ -728,12 +728,22 @@ def test_the_panel_buttons_press_streamlits_own_controls_and_those_names_still_e
     assert source.count(".click()") == 1 and source.count(".focus()") == 1
     # The one focus() is inside the click listener, and the two waits stay bounded.
     listener = source[
-        source.index('addEventListener("click"') : source.index("if (innerWidth >= 768")
+        source.index('addEventListener("click"') : source.index("const closed = 1024 > innerWidth")
     ]
     assert listener.count(".focus()") == 1
     assert "performance.now() - began > 2000) clearInterval(back)" in source
     assert "performance.now() - began > 5000) clearInterval(once)" in source
-    assert "innerWidth >= 768 && 1024 > innerWidth" in source
+    # N08, N14 (merge G): on load the state follows the width alone, closed below 1024 px and
+    # open from there; the old rule that opened the panel between 768 and 1023 px is gone.
+    assert "const closed = 1024 > innerWidth;" in source
+    assert '(bar.getAttribute("data-collapsed") === "true") !== closed' in source
+    assert "innerWidth >= 768" not in source
+    # N11 (merge G): on a phone Enter in the asset box blurs it a moment later, in the capture
+    # phase; the key is read, never the text, and above phone width the focus stays.
+    assert 'e.key !== "Enter" || innerWidth > 640' in source
+    assert "setTimeout(() => {" in source and "}, true);" in source
+    assert "closest('[data-testid=\"stMultiSelect\"]')" in source
+    assert "e.target.value" not in source
 
     front = "".join(
         b.read_text("utf-8")

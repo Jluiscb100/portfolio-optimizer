@@ -7,7 +7,7 @@ it for the number of assets that survived, and "More options".
 
 import math
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 import streamlit as st
@@ -33,7 +33,8 @@ CAP_MIN, CAP_MAX, CAP_STEP = 5, 100, 1  # the cap slider, in whole percent
 # The most assets one selection can hold, typed or from the page address: the first ones are
 # kept and a notice says so. The one place this number lives.
 MAX_ASSETS = 30
-ASSETS_CUT = "assets_cut"  # session key: the assets just given were over the limit
+ASSETS_CUT = "assets_cut"  # session key: the assets just typed that were over the limit
+ASSETS_CUT_BY_LINK = "assets_cut_by_link"  # session key: how many of a link's were over it
 ASSETS_TYPED = "assets_typed"  # session key: this run follows a change in the asset box
 ASSETS_ADDED = "assets_added"  # session key: the tickers just typed into the box on this run
 ASSETS_SEEN = "assets_seen"  # session key: the box as the last run left it
@@ -76,6 +77,14 @@ class ModelChoice:
     max_weight: float  # decimal
     covariance: str  # "sample" or "ledoit_wolf"
     cap: CapCheck | None  # None when there are no assets to check against
+
+
+def last_price_day(today: date) -> date:
+    """The latest day the date boxes allow (N12): today, or the Friday before on a weekend.
+    The true last day with prices is known only after the download, which comes after the boxes
+    are drawn, so the bound is the latest day that can have them (no equity or fund quotes on
+    a weekend). A holiday still passes; the data layer's note then says where the data ends."""
+    return today - timedelta(days=max(0, today.weekday() - 4))
 
 
 def years_back(end: date, years: int) -> date:
@@ -126,7 +135,7 @@ def hold_assets(tickers: list[str], refused: int = 0) -> None:
     was known about the selection before it (held-back assets) goes with it."""
     st.session_state["assets"] = tickers[:MAX_ASSETS]
     forget_what_was_dropped()
-    st.session_state[ASSETS_CUT] = len(tickers) > MAX_ASSETS
+    st.session_state[ASSETS_CUT] = tickers[MAX_ASSETS:]
     st.session_state[ASSETS_REFUSED] = refused
 
 
@@ -161,9 +170,15 @@ def remember_assets() -> None:
     st.session_state[ASSETS_SEEN] = list(st.session_state.get("assets", []))
 
 
-def assets_cut() -> bool:
-    """Whether the assets just given were over the limit; asked once, then forgotten."""
-    return st.session_state.pop(ASSETS_CUT, False)
+def assets_cut() -> list[str]:
+    """The assets just given that were over the limit, in the order given (none when within
+    it); asked once, then forgotten."""
+    return st.session_state.pop(ASSETS_CUT, [])
+
+
+def assets_cut_by_link() -> int:
+    """How many of a link's assets were over the limit; asked once, then forgotten."""
+    return st.session_state.pop(ASSETS_CUT_BY_LINK, 0)
 
 
 def assets_refused() -> int:
@@ -173,8 +188,11 @@ def assets_refused() -> int:
 
 def assets_arrived_by_link(arrived: bool) -> None:
     """Said by the address when it has just been read: whether it held the assets. Words in
-    a link are someone else's, so what the data layer cannot use of them is never named."""
+    a link are someone else's, so what the data layer cannot use of them is never named, and
+    neither are the ones past the limit: only their number is kept, the names are dropped."""
     st.session_state[ASSETS_BY_LINK] = arrived
+    cut = st.session_state.pop(ASSETS_CUT, []) if arrived else []
+    st.session_state[ASSETS_CUT_BY_LINK] = len(cut)
 
 
 def assets_by_link() -> bool:
@@ -238,7 +256,7 @@ def chosen() -> tuple[list[str], date, date, int | None]:
     years = None if st.session_state.setdefault(EXACT_KEY, False) else quick
     if years is None:
         start = st.session_state.setdefault("start", default_start(today))
-        return tickers, start, st.session_state.setdefault("end", today), None
+        return tickers, start, st.session_state.setdefault("end", last_price_day(today)), None
     return tickers, years_back(today, years), today, years
 
 
@@ -305,8 +323,10 @@ def data_controls(risk_free) -> DataChoice:
             select_all=False,  # no "Select all": the menu would add every ready-made ticker
             placeholder="Type a ticker, press Enter",
             help=(
-                "Stocks, ETFs and US-dollar crypto from Yahoo Finance. Type one ticker or "
-                "several, separated by spaces or commas, and press Enter; remove one with its x."
+                "Stocks, ETFs and US-dollar crypto from Yahoo Finance. Each one goes by its "
+                "ticker, a short code such as TSLA for Tesla, which you can look up there. Type "
+                "one ticker or several, separated by spaces or commas, and press Enter; remove "
+                "one with its x."
             ),
         )
         # Filled after the results are drawn. The stylesheet shows it at phone widths only,
@@ -339,27 +359,32 @@ def data_controls(risk_free) -> DataChoice:
                 "two different periods."
             ),
         )
-        exact = st.checkbox(
-            EXACT_DATES,
-            key=EXACT_KEY,
-            help="Choose the first and last day yourself, for example to compare two periods.",
-        )
+        # The "?" sits beside the checkbox, not in its label, so pressing it never ticks the box.
+        with st.container(
+            horizontal=True, gap="small", vertical_alignment="center", key="po-exact"
+        ):
+            exact = st.checkbox(EXACT_DATES, key=EXACT_KEY)
+            st.markdown(
+                "​",
+                width="content",
+                help="Choose the first and last day yourself, for example to compare two periods.",
+            )
         years = None if exact else QUICK_PERIODS[st.session_state["period"]]
         if years is None:
             st.session_state.setdefault("start", default_start(today))
-            st.session_state.setdefault("end", today)
+            st.session_state.setdefault("end", last_price_day(today))
             # One under the other: side by side, the boxes cut the day off ("2021/12").
             start = st.date_input(
                 "From",
                 min_value=EARLIEST,
-                max_value=today,
+                max_value=last_price_day(today),
                 key="start",
                 help="First day of prices to use.",
             )
             end = st.date_input(
                 "To",
                 min_value=EARLIEST,
-                max_value=today,
+                max_value=last_price_day(today),
                 key="end",
                 help="Last day of prices to use.",
             )

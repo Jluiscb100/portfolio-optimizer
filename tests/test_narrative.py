@@ -21,6 +21,7 @@ NAMES = {method.key: method.name for method in METHODS}
 KEYS = list(NAMES)
 GLOSS = "earned the most above cash for the risk it took"
 GLOSS_TIED = "tied for the most above cash for the risk they took"
+CLOSE = "came close, within 0.01 in Sharpe ratio"
 ALL_FIVE = "Equal weight, Minimum variance, Maximum Sharpe, Risk parity and Inverse volatility"
 
 
@@ -136,11 +137,17 @@ def best_named(sentence):
     return None
 
 
+def close_named(text):
+    """The methods the answer says came close to Maximum Sharpe, or None if it names none."""
+    sentence = next((s for s in sentences_of(text) if CLOSE in s), None)
+    return None if sentence is None else keys_named_in(sentence[: sentence.index(CLOSE)])
+
+
 def steadiest_named(text):
     """The methods the answer calls the steadiest."""
     sentence = next(s for s in sentences_of(text) if "steadiest" in s)
     if sentence.startswith(("They were also", "It was also")) or "and was also the" in sentence:
-        return best_named(text)
+        return close_named(text) or best_named(text)  # "it" or "they": the last ones named
     after = re.search(r"the steadiest mix(?:es)? (?:was|were) (.*?), with", sentence)
     if after:
         return keys_named_in(after[1])
@@ -172,6 +179,8 @@ TABLE_RETURN = dict(zip(KEYS, [0.1476, 0.1622, 0.2177, 0.1511, 0.1487], strict=T
 TABLE_VOLATILITY = dict(zip(KEYS, [0.1329, 0.1222, 0.1408, 0.1284, 0.1291], strict=True))
 TABLE_SHARPE = dict(zip(KEYS, [0.81, 1.0, 1.26, 0.87, 0.84], strict=True))
 TIED = TABLE_SHARPE | {"max_sharpe": 1.234, "risk_parity": 1.231}
+# Two others tied, Maximum Sharpe below them (the figures are set here, not computed).
+TIED_OTHERS = TABLE_SHARPE | {"max_sharpe": 1.1, "risk_parity": 1.234, "inverse_volatility": 1.231}
 
 
 def table():
@@ -209,20 +218,15 @@ def test_every_number_in_the_sentence_is_a_computed_value(seed, cap):
     assert_reads_well(sentence)
     assert len(portfolios_of(run.results)) == 5
     tops, calmest = top_keys(run.results), calm_keys(run.results)
-    assert best_named(sentence) == tops and steadiest_named(sentence) == calmest
+    assert best_named(sentence) == ["max_sharpe"] and steadiest_named(sentence) == calmest
     low = f"{calm.volatility:.1%}"
     if len(tops) > 1:
-        # Under a tight cap some methods show the same Sharpe ratio. Two tied: both returns,
-        # both volatilities, then the steadiest's unless the same two are the steadiest. More:
-        # only the steadiest's volatility.
-        assert sentence.startswith(f"With hindsight, {narrative.joined([NAMES[k] for k in tops])} ")
-        assert GLOSS_TIED in sentence
-        expected = [low]
-        if len(tops) == 2:
-            first, second = (figures(by_key(run)[key]) for key in tops)
-            expected = [first[0], second[0], first[1], second[1]]
-            expected += [] if calmest == tops else [low]
-        assert numbers_in(sentence) == expected
+        # Under a tight cap some methods show the same Sharpe ratio as Maximum Sharpe: it is
+        # named alone with its figures, the others came close, then the steadiest's volatility.
+        assert sentence.startswith(f"With hindsight, Maximum Sharpe {GLOSS}: ")
+        assert GLOSS_TIED not in sentence
+        assert close_named(sentence) == [key for key in tops if key != "max_sharpe"]
+        assert numbers_in(sentence) == [*figures(best), "0.01", low]
         return
     # In order: the best trade-off's return and volatility, then the steadiest's volatility.
     assert numbers_in(sentence) == [*figures(best), low]
@@ -248,17 +252,18 @@ def test_the_best_trade_off_is_measured_above_cash():
 
 def test_two_methods_that_show_the_same_sharpe_are_named_together():
     inputs, full = table()
-    run = with_fields(full, sharpe=TIED)
-    assert top_keys(run.results) == ["max_sharpe", "risk_parity"]
+    run = with_fields(full, sharpe=TIED_OTHERS)
+    assert top_keys(run.results) == ["risk_parity", "inverse_volatility"]
     sentence = one_sentence_answer(run, inputs)
     assert sentence == (
-        "With hindsight, Maximum Sharpe and Risk parity tied for the most above cash for the "
-        "risk they took. They averaged 21.8% and 15.1% a year, with swings (volatility) of "
-        "about 14.1% and 12.8%. Minimum variance was the steadiest mix, with swings of about "
+        "With hindsight, Risk parity and Inverse volatility tied for the most above cash for the "
+        "risk they took. They averaged 15.1% and 14.9% a year, with swings (volatility) of "
+        "about 12.8% and 12.9%. Minimum variance was the steadiest mix, with swings of about "
         "12.2%."
     )
     results = by_key(run)
-    best, second, calm = results["max_sharpe"], results["risk_parity"], results["min_variance"]
+    best, second = results["risk_parity"], results["inverse_volatility"]
+    calm = results["min_variance"]
     assert numbers_in(sentence) == [
         f"{best.expected_return:.1%}",
         f"{second.expected_return:.1%}",
@@ -283,16 +288,22 @@ def test_two_methods_that_show_the_same_sharpe_are_named_together():
 )
 def test_a_tie_is_decided_on_the_ratios_as_the_table_prints_them(first, second, tied):
     inputs, full = table()
-    sharpe = TIED | {"max_sharpe": first, "risk_parity": second}
+    pair = ["risk_parity", "inverse_volatility"]
+    sharpe = TIED_OTHERS | {"risk_parity": first, "inverse_volatility": second}
     run = with_fields(full, sharpe=sharpe)
     assert (format_sharpe(first) == format_sharpe(second)) is tied
     sentence = one_sentence_answer(run, inputs)
-    assert best_named(sentence) == (["max_sharpe", "risk_parity"] if tied else ["max_sharpe"])
+    assert best_named(sentence) == (pair if tied else ["risk_parity"])
     assert (GLOSS_TIED in sentence) is tied and (GLOSS in sentence) is not tied
     # The same with the two the other way round: the order of the methods decides nothing.
-    swapped = sharpe | {"max_sharpe": second, "risk_parity": first}
+    swapped = sharpe | {"risk_parity": second, "inverse_volatility": first}
     sentence = one_sentence_answer(with_fields(run, sharpe=swapped), inputs)
-    assert best_named(sentence) == (["max_sharpe", "risk_parity"] if tied else ["risk_parity"])
+    assert best_named(sentence) == (pair if tied else ["inverse_volatility"])
+    # With Maximum Sharpe as one of the two, the same rule decides whether the other came close.
+    sharpe = TIED | {"max_sharpe": first, "risk_parity": second}
+    sentence = one_sentence_answer(with_fields(full, sharpe=sharpe), inputs)
+    assert best_named(sentence) == ["max_sharpe"] and GLOSS_TIED not in sentence
+    assert close_named(sentence) == (["risk_parity"] if tied else None)
 
 
 def test_the_sharpe_format_is_the_tables():
@@ -322,67 +333,66 @@ def test_the_sharpe_format_is_the_tables():
 def test_three_or_more_tied_are_named_without_figures():
     inputs, full = table()
     calm = by_key(full)["min_variance"]
-    three = TIED | {"inverse_volatility": 1.226}
+    three = TIED_OTHERS | {"equal_weight": 1.226}
     sentence = one_sentence_answer(with_fields(full, sharpe=three), inputs)
     # No figures were given before the steadiest's, so that is where swings is defined.
     assert sentence == (
-        "With hindsight, Maximum Sharpe, Risk parity and Inverse volatility tied for the most "
+        "With hindsight, Equal weight, Risk parity and Inverse volatility tied for the most "
         "above cash for the risk they took. Minimum variance was the steadiest mix, with "
         f"swings (volatility) of about {calm.volatility:.1%}."
     )
     assert numbers_in(sentence) == ["12.2%"]
     assert_reads_well(sentence)
-    assert word_counts(sentence) == [20, 12]  # the document's A11
+    assert word_counts(sentence) == [20, 12]
     # The steadiest is one of the tied.
     four = three | {"min_variance": 1.229}
     sentence = one_sentence_answer(with_fields(full, sharpe=four), inputs)
     assert sentence == (
-        "With hindsight, Minimum variance, Maximum Sharpe, Risk parity and Inverse volatility "
+        "With hindsight, Equal weight, Minimum variance, Risk parity and Inverse volatility "
         "tied for the most above cash for the risk they took. Minimum variance was also "
         f"the steadiest mix, with swings (volatility) of about {calm.volatility:.1%}."
     )
     assert_reads_well(sentence)
-    # All five tied, and all five as steady as each other.
-    level = dict.fromkeys(KEYS, 1.23)
+    # All five tied but for Maximum Sharpe, and all five as steady as each other.
+    level = dict.fromkeys(KEYS, 1.23) | {"max_sharpe": 1.1}
     swings = {key: 0.1221 + 0.00005 * i for i, key in enumerate(KEYS)}
     sentence = one_sentence_answer(with_fields(full, sharpe=level, volatility=swings), inputs)
     assert sentence == (
-        f"With hindsight, {ALL_FIVE} {GLOSS_TIED}. They were also the steadiest mixes, with "
-        "swings (volatility) of about 12.2%."
+        "With hindsight, Equal weight, Minimum variance, Risk parity and Inverse volatility "
+        f"{GLOSS_TIED}. Equal weight, Minimum variance, Maximum Sharpe, Risk parity and Inverse "
+        "volatility were the steadiest mixes, with swings (volatility) of about 12.2%."
     )
     assert_reads_well(sentence)
-    # Some of the tied are also the steadiest (the document's A12).
-    some = TIED | {"inverse_volatility": 1.226, "min_variance": 1.229}
-    swings = {"min_variance": 0.1222, "max_sharpe": 0.1223, "inverse_volatility": 0.1224}
-    sentence = one_sentence_answer(with_fields(full, sharpe=some, volatility=swings), inputs)
+    # Every tied method the steadiest too: "they".
+    swings = {key: 0.1221 + 0.00005 * i for i, key in enumerate(KEYS)} | {"max_sharpe": 0.15}
+    sentence = one_sentence_answer(with_fields(full, sharpe=level, volatility=swings), inputs)
     assert sentence == (
-        "With hindsight, Minimum variance, Maximum Sharpe, Risk parity and Inverse volatility "
-        "tied for the most above cash for the risk they took. Minimum variance, Maximum Sharpe "
-        "and Inverse volatility were also the steadiest mixes, with swings (volatility) of "
-        "about 12.2%."
+        "With hindsight, Equal weight, Minimum variance, Risk parity and Inverse volatility "
+        f"{GLOSS_TIED}. They were also the steadiest mixes, with swings (volatility) of about "
+        "12.2%."
     )
     assert_reads_well(sentence)
 
 
 def test_two_tied_when_the_steadiest_is_one_of_them_or_both():
     inputs, full = table()
-    kept = ["max_sharpe", "risk_parity"]
-    run = with_fields(full, sharpe=TIED)
+    kept = ["risk_parity", "inverse_volatility"]
+    run = with_fields(full, sharpe=TIED_OTHERS)
     sentence = one_sentence_answer(run, inputs, selected=kept)
     assert sentence == (
-        "Looking back at the 2 methods you selected, Maximum Sharpe and Risk parity tied for "
-        "the most above cash for the risk they took. They averaged 21.8% and 15.1% a year, "
-        "with swings (volatility) of about 14.1% and 12.8%. Risk parity was also the steadiest "
+        "Looking back at the 2 methods you selected, Risk parity and Inverse volatility tied "
+        "for the most above cash for the risk they took. They averaged 15.1% and 14.9% a year, "
+        "with swings (volatility) of about 12.8% and 12.9%. Risk parity was also the steadiest "
         "mix, with swings of about 12.8%."
     )
     assert_reads_well(sentence)
     # Both print the same volatility too: their swings were just given, so they are not repeated.
-    swings = {"max_sharpe": 0.1281, "risk_parity": 0.1284}
-    run = with_fields(full, sharpe=TIED, volatility=swings)
+    swings = {"risk_parity": 0.1284, "inverse_volatility": 0.1281}
+    run = with_fields(full, sharpe=TIED_OTHERS, volatility=swings)
     sentence = one_sentence_answer(run, inputs, selected=kept)
     assert sentence == (
-        "Looking back at the 2 methods you selected, Maximum Sharpe and Risk parity tied for "
-        "the most above cash for the risk they took. They averaged 21.8% and 15.1% a year, "
+        "Looking back at the 2 methods you selected, Risk parity and Inverse volatility tied "
+        "for the most above cash for the risk they took. They averaged 15.1% and 14.9% a year, "
         "with swings (volatility) of about 12.8% and 12.8%. They were also the steadiest "
         "mixes."
     )
@@ -454,15 +464,14 @@ def test_a_tie_inside_a_selection_with_a_failed_method():
     sentence = one_sentence_answer(
         run, inputs, selected=["equal_weight", "min_variance", "max_sharpe", "risk_parity"]
     )
-    # Both steps: the count in a sentence of its own, then the figures in theirs.
+    # The count in a sentence of its own (N06, the document's N8 with four selected).
     assert sentence == (
-        "Of the 4 methods you selected, 3 could be computed. Looking back, Maximum Sharpe and "
-        "Risk parity tied for the most above cash for the risk they took. They averaged 21.8% "
-        "and 15.1% a year, with swings (volatility) of about 14.1% and 12.8%. Risk parity was "
-        "also the steadiest mix, with swings of about 12.8%."
+        "Of the 4 methods you selected, 3 could be computed. Looking back, Maximum Sharpe "
+        f"{GLOSS}: 21.8% a year on average, with swings (volatility) of about 14.1%. Risk parity "
+        f"{CLOSE}. It was also the steadiest mix, with swings of about 12.8%."
     )
     assert_reads_well(sentence, sentences=4)
-    assert word_counts(sentence) == [10, 18, 15, 12]
+    assert word_counts(sentence) == [10, 25, 9, 11]
     # The tied method outside the selection, or without a result, is not part of it.
     sentence = one_sentence_answer(run, inputs, selected=["equal_weight", "max_sharpe"])
     assert sentence.startswith(
@@ -476,6 +485,256 @@ def test_a_tie_inside_a_selection_with_a_failed_method():
     assert "tied" not in sentence and "Risk parity" not in sentence
 
 
+# Maximum Sharpe among the tied (N06) -----------------------------------------------------------
+# Approved on 4 Dec (docs/answer-forms-n06.md). Maximum Sharpe has the highest ratio by
+# construction, so when other portfolios print the same ratio it is named alone and they "came
+# close, within 0.01 in Sharpe ratio". The cases are the document's, on a frozen cut of the
+# saved prices that the monthly refresh never touches.
+TIES = Path(__file__).parent / "resources" / "frozen_ties.csv"
+TIE_WINDOWS = {
+    "AAPL-JNJ-KO": (["AAPL", "JNJ", "KO"], "2023-11-27", "2026-11-27", 0.0415, 0.45),
+    "JPM-KO-MSFT": (["JPM", "KO", "MSFT"], "2020-11-27", "2022-11-25", 0.10, 0.60),
+    "PG-UNH-XOM": (["PG", "UNH", "XOM"], "2023-11-27", "2024-11-27", 0.0415, 0.45),
+    "AAPL-KO": (["AAPL", "KO"], "2024-11-27", "2025-11-26", 0.10, 1.0),
+    "HD-JPM-PG-WMT": (["HD", "JPM", "PG", "WMT"], "2018-11-27", "2023-11-27", 0.0415, 0.26),
+    "AAPL-HD-JNJ-KO-UNH": (
+        ["AAPL", "HD", "JNJ", "KO", "UNH"],
+        "2023-11-27",
+        "2026-11-27",
+        0.0415,
+        0.21,
+    ),
+    "AAPL-MSFT-PG-UNH-WMT": (
+        ["AAPL", "MSFT", "PG", "UNH", "WMT"],
+        "2023-11-27",
+        "2025-11-26",
+        0.10,
+        0.21,
+    ),
+    "JNJ-JPM-PG-UNH-WMT": (
+        ["JNJ", "JPM", "PG", "UNH", "WMT"],
+        "2024-11-27",
+        "2025-11-26",
+        0.0415,
+        0.21,
+    ),
+}
+SOME = ["equal_weight", "max_sharpe", "inverse_volatility"]
+NOT_MAX_SHARPE = [key for key in KEYS if key != "max_sharpe"]
+# Form: (window, selected, methods without a result, answer, words per sentence).
+TIE_FORMS = {
+    "N1": (
+        "AAPL-JNJ-KO",
+        None,
+        [],
+        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 23.6% a "
+        "year on average, with swings (volatility) of about 13.8%. Inverse volatility came close, "
+        "within 0.01 in Sharpe ratio. Minimum variance was the steadiest mix, with swings of "
+        "about 13.6%.",
+        [25, 9, 11],
+    ),
+    "N2": (
+        "JPM-KO-MSFT",
+        None,
+        [],
+        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 12.9% a "
+        "year on average, with swings (volatility) of about 16.7%. Minimum variance came close, "
+        "within 0.01 in Sharpe ratio. It was also the steadiest mix, with swings of about 16.6%.",
+        [25, 9, 11],
+    ),
+    "N3": (
+        "PG-UNH-XOM",
+        None,
+        [],
+        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 18.7% a "
+        "year on average, with swings (volatility) of about 11.6%. Minimum variance came close, "
+        "within 0.01 in Sharpe ratio. Minimum variance and Maximum Sharpe were also the "
+        "steadiest mixes, with swings of about 11.6%.",
+        [25, 9, 15],
+    ),
+    "N4": (
+        "AAPL-KO",
+        None,
+        [],
+        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 18.9% a "
+        "year on average, with swings (volatility) of about 17.1%. The portfolio shared by Risk "
+        "parity and Inverse volatility came close, within 0.01 in Sharpe ratio. Minimum "
+        "variance was the steadiest mix, with swings of about 16.3%.",
+        [25, 16, 11],
+    ),
+    "N5": (
+        "HD-JPM-PG-WMT",
+        None,
+        [],
+        "With hindsight, the portfolio shared by Minimum variance and Maximum Sharpe earned the "
+        "most above cash for the risk it took. Equal weight, Risk parity and Inverse volatility "
+        "came close, within 0.01 in Sharpe ratio. Minimum variance, Maximum Sharpe and Inverse "
+        "volatility were also the steadiest mixes, with swings (volatility) of about 19.8%.",
+        [21, 14, 18],
+    ),
+    "N6": (
+        "AAPL-HD-JNJ-KO-UNH",
+        None,
+        [],
+        "With hindsight, the portfolio shared by Minimum variance, Maximum Sharpe and Inverse "
+        "volatility earned the most above cash for the risk it took. Risk parity came close, "
+        "within 0.01 in Sharpe ratio. Minimum variance, Maximum Sharpe, Risk parity and Inverse "
+        "volatility were also the steadiest mixes, with swings (volatility) of about 13.9%.",
+        [23, 9, 20],
+    ),
+    "N7": (
+        "AAPL-JNJ-KO",
+        ["max_sharpe", "inverse_volatility"],
+        [],
+        "Looking back at the 2 methods you selected, Maximum Sharpe earned the most above cash "
+        "for the risk it took. Inverse volatility came close, within 0.01 in Sharpe ratio. It "
+        "was also the steadiest mix, with swings (volatility) of about 13.7%.",
+        [20, 9, 12],
+    ),
+    "N7, 3 selected": (
+        "AAPL-JNJ-KO",
+        SOME,
+        [],
+        "Looking back at the 3 methods you selected, Maximum Sharpe earned the most above cash "
+        "for the risk it took. Inverse volatility came close, within 0.01 in Sharpe ratio. It "
+        "was also the steadiest mix, with swings (volatility) of about 13.7%.",
+        [20, 9, 12],
+    ),
+    "N8": (
+        "AAPL-JNJ-KO",
+        None,
+        ["equal_weight"],
+        "Of the 5 methods, 4 could be computed. Looking back, Maximum Sharpe earned the most "
+        "above cash for the risk it took: 23.6% a year on average, with swings (volatility) of "
+        "about 13.8%. Inverse volatility came close, within 0.01 in Sharpe ratio. Minimum "
+        "variance was the steadiest mix, with swings of about 13.6%.",
+        [8, 25, 9, 11],
+    ),
+    "N8, 3 selected": (
+        "AAPL-JNJ-KO",
+        SOME,
+        ["equal_weight"],
+        "Of the 3 methods you selected, 2 could be computed. Looking back, Maximum Sharpe earned "
+        "the most above cash for the risk it took: 23.6% a year on average, with swings "
+        "(volatility) of about 13.8%. Inverse volatility came close, within 0.01 in Sharpe "
+        "ratio. It was also the steadiest mix, with swings of about 13.7%.",
+        [10, 25, 9, 11],
+    ),
+    "N9": (
+        "HD-JPM-PG-WMT",
+        None,
+        ["equal_weight"],
+        "Of the 5 methods, 4 could be computed. Looking back, the portfolio shared by Minimum "
+        "variance and Maximum Sharpe earned the most above cash for the risk it took. Risk "
+        "parity and Inverse volatility came close, within 0.01 in Sharpe ratio. Minimum "
+        "variance, Maximum Sharpe and Inverse volatility were also the steadiest mixes, with "
+        "swings (volatility) of about 19.8%.",
+        [8, 21, 12, 18],
+    ),
+    "N10": (
+        "AAPL-HD-JNJ-KO-UNH",
+        ["min_variance", "max_sharpe", "risk_parity"],
+        [],
+        "Looking back at the 3 methods you selected, the portfolio shared by Minimum variance and "
+        "Maximum Sharpe earned the most above cash for the risk it took. Risk parity came close, "
+        "within 0.01 in Sharpe ratio. Minimum variance, Maximum Sharpe and Risk parity were "
+        "also the steadiest mixes, with swings (volatility) of about 13.9%.",
+        [27, 9, 18],
+    ),
+    # Unchanged: Maximum Sharpe not ticked (U1) or without a result (U2), and a true tie, where
+    # the methods share its weights (U3, U4).
+    "U1": (
+        "HD-JPM-PG-WMT",
+        NOT_MAX_SHARPE,
+        [],
+        "Looking back at the 4 methods you selected, Equal weight, Minimum variance, Risk parity "
+        "and Inverse volatility tied for the most above cash for the risk they took. Minimum "
+        "variance and Inverse volatility were also the steadiest mixes, with swings (volatility) "
+        "of about 19.8%.",
+        [28, 16],
+    ),
+    "U2": (
+        "HD-JPM-PG-WMT",
+        None,
+        ["max_sharpe"],
+        "Of the 5 methods, 4 could be computed. Looking back, Equal weight, Minimum variance, "
+        "Risk parity and Inverse volatility tied for the most above cash for the risk they took. "
+        "Minimum variance and Inverse volatility were also the steadiest mixes, with swings "
+        "(volatility) of about 19.8%.",
+        [8, 22, 16],
+    ),
+    "U3": (
+        "AAPL-MSFT-PG-UNH-WMT",
+        None,
+        [],
+        "With hindsight, the portfolio shared by Maximum Sharpe and Inverse volatility earned the "
+        "most above cash for the risk it took. It averaged 14.9% a year, with swings (volatility) "
+        "of about 14.4%. Minimum variance was the steadiest mix, with swings of about 14.3%.",
+        [21, 11, 11],
+    ),
+    "U4": (
+        "JNJ-JPM-PG-UNH-WMT",
+        None,
+        [],
+        "With hindsight, Minimum variance, Maximum Sharpe, Risk parity and Inverse volatility "
+        "land on the same portfolio here, because the cap sets the weights. It earned the most "
+        "above cash for the risk it took: 6.5% a year on average, with swings (volatility) of "
+        "about 15.2%. It was also the steadiest mix.",
+        [23, 22, 6],
+    ),
+}
+
+
+def tie_run(window, failed=()):
+    tickers, start, end, rf, cap = TIE_WINDOWS[window]
+    prices = pd.read_csv(TIES, index_col=0, parse_dates=True, comment="#")
+    inputs = build_inputs(prices.loc[start:end, tickers], rf, cap)
+    full = run_all(inputs)
+    run = RunResult(
+        [r for r in full.results if r.key not in failed],
+        dict(full.failures) | dict.fromkeys(failed, "x"),
+    )
+    return inputs, run
+
+
+@pytest.mark.parametrize("form", TIE_FORMS)
+def test_maximum_sharpe_is_named_alone_when_it_ties(form):
+    window, selected, failed, answer, words = TIE_FORMS[form]
+    inputs, run = tie_run(window, failed)
+    sentence = one_sentence_answer(run, inputs, selected)
+    assert sentence == answer
+    assert word_counts(sentence) == words
+    # Over MAX_WORDS only where the opener and the names leave no shorter form (N10, U1).
+    assert_reads_well(sentence, most=28, sentences=4)
+    solved = [r for r in run.results if selected is None or r.key in selected]
+    tops = with_mates(top_keys(solved), solved)
+    if form.startswith("N"):
+        # The close methods are exactly the tied ones whose weights differ from Maximum
+        # Sharpe's; those on its weights are named with it, never as close.
+        leader = with_mates(["max_sharpe"], solved)
+        assert best_named(sentence) == leader
+        assert close_named(sentence) == [key for key in tops if key not in leader]
+        assert GLOSS_TIED not in sentence
+        # Maximum Sharpe has the highest ratio, on the true values too.
+        assert max(r.sharpe for r in solved) == by_key(run)["max_sharpe"].sharpe
+    else:
+        assert CLOSE not in sentence
+
+
+def test_the_margin_is_the_tables_smallest_step(monkeypatch):
+    assert narrative.format_sharpe(10**-narrative.SHARPE_DECIMALS) == "0.01"
+    inputs, full = table()
+    sharpe = TABLE_SHARPE | {"max_sharpe": 1.2344, "risk_parity": 1.2341}
+    sentence = one_sentence_answer(with_fields(full, sharpe=sharpe), inputs)
+    assert "Risk parity came close, within 0.01 in Sharpe ratio." in sentence
+    # With three decimals in the table, the tie and the margin follow.
+    monkeypatch.setattr(narrative, "SHARPE_DECIMALS", 3)
+    sentence = one_sentence_answer(with_fields(full, sharpe=sharpe), inputs)
+    assert "Risk parity came close, within 0.001 in Sharpe ratio." in sentence
+    sharpe |= {"risk_parity": 1.2334}
+    assert "came close" not in one_sentence_answer(with_fields(full, sharpe=sharpe), inputs)
+
+
 def test_a_method_that_did_not_beat_cash_is_never_among_the_best():
     # 0.004 and -0.004 both show 0.00 in the table. Above cash is judged on the true value.
     inputs, full = table()
@@ -487,7 +746,8 @@ def test_a_method_that_did_not_beat_cash_is_never_among_the_best():
     run = with_fields(full, sharpe={"max_sharpe": 0.004, "risk_parity": 0.0})
     assert best_named(one_sentence_answer(run, inputs, selected=kept)) == ["max_sharpe"]
     run = with_fields(full, sharpe={"max_sharpe": 0.004, "risk_parity": 0.001})
-    assert best_named(one_sentence_answer(run, inputs, selected=kept)) == kept
+    sentence = one_sentence_answer(run, inputs, selected=kept)
+    assert best_named(sentence) == ["max_sharpe"] and close_named(sentence) == ["risk_parity"]
     run = with_fields(full, sharpe={"max_sharpe": -0.001, "risk_parity": -0.004})
     sentence = one_sentence_answer(run, inputs, selected=kept)
     assert best_named(sentence) is None and "none of them averaged more than cash" in sentence
@@ -1144,8 +1404,9 @@ SWEEP = {
 }
 
 
-# Measured over this sweep (12,896 answers): 337 of them (2.6%) have a sentence over MAX_WORDS, at
-# most 30 words, and none has more than 4 sentences. All are a long opener (the count, or a
+# Measured over this sweep (12,896 answers, 627 of them with a method that came close to Maximum
+# Sharpe): 277 of them (2.1%) have a sentence over MAX_WORDS, at most 30 words, and none has
+# more than 4 sentences. All are a long opener (the count, or a
 # selection of three or four method names) that the wording cannot shorten.
 LONGEST_SENTENCE = 30
 
@@ -1177,8 +1438,10 @@ def test_every_selection_and_every_failure_gives_a_true_sentence(case):
                     assert NAMES[key] not in sentence
                 elif key in run.failures and NAMES[key] in sentence:
                     assert "no result" in sentence
-            # Every number is a computed value at the printed precision, or a count.
+            # Every number is a computed value at the printed precision, a count, or the
+            # table's step in "came close, within 0.01".
             allowed = fixed | {str(len(selected)), str(len(solved))}
+            allowed |= {"0.01"} if CLOSE in sentence else set()
             for result in solved:
                 allowed |= set(figures(result))
             assert set(numbers_in(sentence.replace(inputs.mu.index[0], ""))) <= allowed
@@ -1197,14 +1460,25 @@ def test_every_selection_and_every_failure_gives_a_true_sentence(case):
                 assert "could be computed" not in sentence and "no result" not in sentence
             # The methods named are the ones the table highlights: every method that shows the
             # top Sharpe ratio, and every one that shows the lowest volatility, with the
-            # methods that share their portfolios. More than one portfolio is said as a tie.
+            # methods that share their portfolios. More than one portfolio is said as a tie,
+            # except that Maximum Sharpe's portfolio is named alone and the others came close.
             if n_assets == 1 or len(portfolios_of(solved)) < 2:
                 assert "tied" not in sentence and "steadiest" not in sentence
+                assert CLOSE not in sentence
                 continue
             tops = with_mates(top_keys(solved), solved)
-            assert best_named(sentence) == (tops or None)
             several = len(portfolios_of([r for r in solved if r.key in tops])) > 1
-            assert (GLOSS_TIED in sentence) is several
+            if several and "max_sharpe" in tops:
+                leader = with_mates(["max_sharpe"], solved)
+                assert best_named(sentence) == leader
+                assert close_named(sentence) == [key for key in tops if key not in leader]
+                assert GLOSS_TIED not in sentence
+            else:
+                assert best_named(sentence) == (tops or None)
+                assert (GLOSS_TIED in sentence) is several and CLOSE not in sentence
+            # "Tied" is never said of Maximum Sharpe.
+            tied = [s for s in sentences_of(sentence) if GLOSS_TIED in s]
+            assert not any(NAMES["max_sharpe"] in s for s in tied)
             calm = with_mates(calm_keys(solved), solved)
             assert steadiest_named(sentence) == calm
             several = len(portfolios_of([r for r in solved if r.key in calm])) > 1

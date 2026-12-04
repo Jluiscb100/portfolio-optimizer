@@ -645,11 +645,12 @@
   text-align: left;
 }
 
-/* "New to this? Start here" (merge F, H10): an ordinary expander under the answer. Its text is
-   one column of a comfortable line length, like the Methodology tab's; paragraphs follow the
+/* "New to this? Start here" (merge F, H10): an ordinary expander under the answer. The box spans
+   the column like the answer card (merge G, N05); its text is one column of a comfortable line
+   length (the content under the summary, not the box), like the Methodology tab's; paragraphs follow the
    page's rules (justified on desktop, left on a phone and in a narrow column). The list of what
    each method takes is a column of lines, each led by the method's color dot. */
-.st-key-po-start {
+.st-key-po-start details > :not(summary) {
   max-width: 50rem;
   container-type: inline-size;
 }
@@ -1323,6 +1324,13 @@
   font-size: 0.86rem;
 }
 
+/* "Back to the top" at the end of each section of the document (merge G, N17). */
+.po-back-top {
+  margin: 0.4rem 0 0;
+  font-size: 0.86rem;
+  text-align: right;
+}
+
 /* Phone width (about 390px; Streamlit collapses the sidebar). The table scrolls inside its
    own frame (see .po-table-wrap). */
 @media (max-width: 640px) {
@@ -1545,7 +1553,7 @@
 }
 
 .po-table--data thead th {
-  min-width: 6.5rem;
+  min-width: 4.5rem;
 }
 
 /* The comparison table's headers leave room on the left for a dot or an icon; the rows here
@@ -1569,7 +1577,7 @@
    wrap a long name onto a second line, so the figures keep their room. */
 .po-table--data thead th:nth-child(2) {
   text-align: left;
-  min-width: 9rem;
+  min-width: 8rem;
   padding-left: 0.7rem; /* where the names below it start, not the room a dot would need */
 }
 
@@ -1579,15 +1587,37 @@
   white-space: normal;
 }
 
-/* On a phone the names are narrower still, so the first figures show beside them. */
+/* The name under the ticker, in small type: in the Weights table at every width (merge G, N07),
+   in the statistics table on phones only, where its Name column goes (N03). */
+.po-asset-name {
+  display: block;
+  max-width: 7rem;
+  margin-top: 0.1rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.25;
+  color: #6B6878;
+  white-space: normal;
+}
+
+.po-table--data .po-asset-name {
+  display: none;
+}
+
+/* On a phone the Name column goes and the name sits in small type under the ticker, so the
+   Asset column is the only one that stays in place and the figures show beside it. */
 @media (max-width: 640px) {
-  .po-table--data thead th:nth-child(2) {
+  .po-table--data thead th:nth-child(2),
+  .po-table--data td.po-table__text {
+    display: none;
+  }
+
+  .po-table--data thead th {
     min-width: 6.5rem;
   }
 
-  .po-table--data td.po-table__text {
-    max-width: 7rem;
-    font-size: 0.85rem;
+  .po-table--data tbody th .po-asset-name {
+    display: block;
   }
 }
 
@@ -1630,7 +1660,7 @@
    names wrap to the left edge, so the sticky column leaves room for the figures beside it. */
 .po-table--returns tbody th {
   white-space: normal;
-  max-width: 13rem;
+  max-width: 14rem;
   text-wrap: balance;
 }
 
@@ -1646,7 +1676,7 @@
   .po-table--returns tbody th {
     padding-left: 2.2rem; /* 0.7rem, the cells' own, plus the hanging 1.5rem */
     text-indent: -1.5rem;
-    min-width: 10rem;
+    min-width: 13rem; /* "Ending value of 1 USD" and "Maximum drawdown" on one line */
   }
 
   .po-table--returns tbody th .po-info {
@@ -1725,9 +1755,17 @@
   }
 
   /* A method, its checkbox and its "i" stay on one line in a column; a long name wraps
-     inside its own label instead of pushing the "i" under it. */
+     inside its own label instead of pushing the "i" under it. The box's wrapper grows to
+     fill the cell (N10; the layout wrapper that is the grid cell takes the column's full width), so the "i" sits at the cell's end, whether the name takes one line
+     or two. */
+  .st-key-po-selector > [data-testid="stLayoutWrapper"]:has([class*="st-key-po-pick-"]) {
+    width: 100%;
+    min-width: 0;
+  }
+
   .st-key-po-selector [class*="st-key-po-pick-"] {
     flex-wrap: nowrap !important;
+    width: 100%;
     min-width: 0;
     gap: 0.25rem !important;
   }
@@ -1739,7 +1777,7 @@
   /* The box's wrapper may shrink (it is fit-content and does not shrink by default), so the
      label wraps and the "i" stays inside its column (review merge F, F7). */
   .st-key-po-selector [class*="st-key-po-pick-"] > [data-testid="stElementContainer"]:has([data-testid="stCheckbox"]) {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-width: 0;
   }
 
@@ -1759,11 +1797,18 @@
     position: relative;
   }
 
-  [data-testid="stTooltipHoverTarget"] button::after,
   .po-info__button::after {
     content: "";
     position: absolute;
     inset: -5px;
+  }
+
+  /* N22: the panel's "?" under the title sits just below the header band, which (z-index 1)
+     covers the top of its padding, so it gets more below to reach 24px both ways. */
+  [data-testid="stTooltipHoverTarget"] button::after {
+    content: "";
+    position: absolute;
+    inset: -5px -5px -8px;
   }
 
   [data-testid="stMultiSelectTagsContainer"] [data-tag] button::after {
@@ -1781,10 +1826,11 @@
 
 /* Tables at phone width, merge F. Last in the file, so the rules above that other blocks and
    tests find by their first media query or support query stay where they were.
-   H02: the right margin is wider than on a desktop (see .po-table-wrap). */
+   N04 (merge G): no right margin at all, so the tables use the full column (it replaces H02's
+   wider one; the desktop margin stays, see .po-table-wrap). */
 @media (max-width: 640px) {
   .po-table-wrap {
-    margin-right: 3rem;
+    margin-right: 0;
   }
 }
 
@@ -1875,4 +1921,28 @@
 
 .stApp:has([data-testid="stSidebar"][data-collapsed="false"]) .po-panel-open {
   display: none;
+}
+
+/* Merge G, wave 2a. N09: below 1024 px the panel's double arrow is always visible, not only on hover
+   (Streamlit hides it until the pointer is over the panel, which a finger never is). The
+   panel header's position and z-index above stay, so the button takes real clicks. */
+@media (max-width: 1023px) {
+  [data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"],
+  [data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] button {
+    visibility: visible;
+  }
+}
+
+/* N05: above phone width the answer card and the "Start here" box end where the tables do,
+   one right edge for the three (the table's margin keeps its last column clear of the
+   Community Cloud badge; see .po-table-wrap). The expander's box has a width of its own
+   (100%), so it is narrowed by the same 2.5rem instead of given a margin. */
+@media (min-width: 641px) {
+  .po-answer {
+    margin-right: 2.5rem;
+  }
+
+  .st-key-po-start [data-testid="stExpander"] {
+    width: calc(100% - 2.5rem);
+  }
 }

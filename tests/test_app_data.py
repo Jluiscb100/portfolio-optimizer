@@ -64,7 +64,9 @@ def stats_table(at) -> tuple[list[str], dict[str, list[str]]]:
     markup = found[0]
     heads = [unescape(h) for h in re.findall(r'<th scope="col">([^<]*)</th>', markup)]
     rows = {}
-    for asset, cells in re.findall(r'<tr><th scope="row">([^<]*)</th>(<td.*?)</tr>', markup):
+    name = r'(?:<span class="po-asset-name">[^<]*</span>)?'
+    row = rf'<tr><th scope="row">([^<]*){name}</th>(<td.*?)</tr>'
+    for asset, cells in re.findall(row, markup):
         rows[unescape(asset)] = [unescape(c) for c in re.findall(r"<td[^>]*>([^<]*)</td>", cells)]
     return heads, rows
 
@@ -182,6 +184,23 @@ def test_the_name_column_follows_the_ticker_and_holds_the_data_layers_names(monk
     assert not at.exception
     _, rows = stats_table(at)
     assert {asset: cells[0] for asset, cells in rows.items()} == {"AAPL": saved["AAPL"], "NVDA": ""}
+
+
+def test_the_name_is_also_under_the_ticker_for_phones():
+    # N03: one markup. Above 640 px the Name column shows and the small name is hidden (the
+    # Weights table shows it at every width); below
+    # it the column goes and the name sits under the ticker, so only Asset stays frozen.
+    at = run_app()
+    markup = unescape(data_markup(at))
+    assert '<th scope="row">AAPL<span class="po-asset-name">Apple Inc.</span></th>' in markup
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+    assert "display: none" in css_rule(css, ".po-table--data .po-asset-name")
+    start = "@media (max-width: 640px) {\n  .po-table--data thead th:nth-child(2)"
+    phone = css[css.index(start) :]
+    phone = phone[: phone.index("\n}\n")]
+    assert "td.po-table__text" in phone and "display: none;" in phone
+    assert ".po-table--data tbody th .po-asset-name" in phone and "display: block;" in phone
+    assert "min-width: 4.5rem" in css_rule(css, ".po-table--data thead th")
 
 
 def test_a_mean_of_zero_or_below_shows_n_a(monkeypatch):
@@ -345,12 +364,14 @@ def test_each_csv_holds_the_packages_numbers_at_full_precision(downloads):
         "po-download-statistics",
         "po-download-prices",
         "po-download-returns",
+        "po-download-weights",  # the Weights tab's (N18); its own tests are in test_app_tabs
     }
     names = {key: d["file_name"] for key, d in downloads.items()}
     assert names == {
         "po-download-statistics": f"asset-statistics-{start}-to-{end}.csv",
         "po-download-prices": f"daily-prices-{start}-to-{end}.csv",
         "po-download-returns": f"daily-returns-{start}-to-{end}.csv",
+        "po-download-weights": f"portfolio-weights-{start}-to-{end}.csv",
     }
     for name in names.values():
         assert re.fullmatch(r"[a-z]+(-[a-z0-9]+)*\.csv", name), name
@@ -407,7 +428,7 @@ def test_a_download_click_does_not_rerun_the_page(downloads):
     # What the browser gets: each button is told not to rerun the page on a click, and its file
     # is served apart from the page (deferred), built when asked for.
     buttons = at.get("download_button")
-    assert len(buttons) == 3
+    assert len(buttons) == 4  # the Weights tab's one included
     assert all(b.proto.ignore_rerun and b.proto.deferred_file_id for b in buttons)
     built = downloads["po-download-prices"]["data"]
     assert built() == built()

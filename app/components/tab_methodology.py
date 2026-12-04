@@ -31,6 +31,8 @@ from labels import (
     METHODOLOGY_GITHUB_URL,
     METHODOLOGY_SECTION_MISSING,
     METHODOLOGY_SECTIONS,
+    METHODOLOGY_TOP,
+    METHODOLOGY_TOP_ANCHOR,
     METHODOLOGY_UNAVAILABLE,
     PLAN_DISCLOSURES,
     methodology_anchor,
@@ -155,11 +157,21 @@ def contents(general: list[Section], disclosures: str | None) -> str:
     if disclosures:
         rest.append(link(disclosures))
     return (
-        f'<nav class="po-toc" aria-label="{escape(METHODOLOGY_CONTENTS)}">'
+        f'<nav class="po-toc" id="{METHODOLOGY_TOP_ANCHOR}" '
+        f'aria-label="{escape(METHODOLOGY_CONTENTS)}">'
         f'<span class="po-toc__label">{escape(METHODOLOGY_CONTENTS)}</span>'
         f'<div class="po-toc__columns"><ul>{methods}</ul><ul>{"".join(rest)}</ul></div>'
         f'<a class="po-toc__source" href="{escape(METHODOLOGY_GITHUB_URL)}" target="_blank" '
         f'rel="noopener">{escape(METHODOLOGY_GITHUB)}</a></nav>'
+    )
+
+
+def back_to_top() -> None:
+    """The link at the end of a section: it lands on the list of jump links, in the same way
+    the list's own links land on their headings, so the tab and the selection stay as they are."""
+    html(
+        f'<p class="po-back-top"><a href="#{METHODOLOGY_TOP_ANCHOR}">'
+        f"{escape(METHODOLOGY_TOP)}</a></p>"
     )
 
 
@@ -174,6 +186,7 @@ def method_block(method, section: Section | None) -> None:
         if formula:
             with st.expander(METHODOLOGY_FORMULA):
                 show(formula)
+        back_to_top()
 
 
 def general_section(section: Section) -> None:
@@ -182,6 +195,7 @@ def general_section(section: Section) -> None:
     for part in section.parts:
         html(heading("h4", part.heading))
         show(part.rows)
+    back_to_top()
 
 
 def plan_disclosures() -> list[str]:
@@ -197,6 +211,7 @@ def disclosures_block(rows: list[str]) -> None:
     with st.container(border=True, key="po-doc-disclosures"):
         html(heading("h3", METHODOLOGY_DISCLOSURES))
         show(rows)
+        back_to_top()
 
 
 def render(view) -> None:

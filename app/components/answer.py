@@ -8,6 +8,7 @@ import streamlit as st
 from components.page import html, notice
 from labels import (
     START_HOW,
+    START_SHARE,
     START_TAKES,
     START_TAKES_CLOSING,
     START_TAKES_LINES,
@@ -47,3 +48,4 @@ def start_here() -> None:
         )
         st.markdown(START_TAKES_CLOSING)
         st.markdown(START_HOW)
+        st.markdown(START_SHARE)

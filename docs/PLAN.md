@@ -272,6 +272,43 @@ Source: an independent user and design review of the public app on 2 Dec (findin
 
 Success: every item above checked as written; lint and tests green; a full review and one browser pass on the final version; the owner approves before `main`.
 
+## Part 10 · Corrections from the second user and design review (merge G)
+
+Source: a second independent user and design review of the public app on 3 Dec (findings N01 to N24) and the owner's second correction plan of 3 Dec, which carries his decision on each finding. Both live outside the repo; this part copies what the build needs. Branch `wip/corrections-2`. Order: "Fix now" first (N01 and N03 came in with merge F), then the rest in small checkpointed tasks. Three texts go to the owner before they are built: every affected form of the answer under N06, the new sentence of the Assets "?" (N02) and the methodology's date line (N17). Browser checks press every control with a real click or tap, never only by its position.
+
+### 10.1 Fix now
+- [x] **N01** The "?" of "Exact dates" shows its help and never ticks the box or recalculates: move it outside the checkbox's label. Help unchanged: `Choose the first and last day yourself, for example to compare two periods.` Check: a real tap at 390 and 768 px and a real click at 1280 px show the help; the box stays as it was; no recalculation.
+- [x] **N03** Data tab, "Statistics for each asset": narrower number columns so the whole table fits at 1280 px. At phone width only Asset stays frozen, and the name goes in small type under the ticker in the same cell. No text change. Check: at 1280 px every column, Sharpe included, visible with no sideways scroll; at 390 px at least two data columns beside the frozen Asset column.
+- [x] **N02** A typed entry with no prices: `TESLA removed: no prices returned. Assets go by their ticker, a short code such as TSLA for Tesla. You can look one up on Yahoo Finance.` The Assets "?" adds one sentence with the same idea (wording to the owner first). Check: "Tesla" gives that note exactly; ZZZZQQ gets the same note.
+- [x] **N04** No right margin on the tables below 640 px; unchanged on desktop. Check: at 390 px the tables use the full column width; at 1280 and 1440 px the margin is unchanged.
+
+### 10.2 First view and texts
+- [x] **N05** "New to this? Start here" spans the full column like the answer card and the tables; its text keeps its 50rem reading width. Check: at 1280 and 1440 px the answer card, the expander and the table end on the same right edge, within a few pixels.
+- [x] **N06** When Maximum Sharpe is among the methods tied at two decimals for the best Sharpe and the tied portfolios do not have the same weights, name Maximum Sharpe alone and say the others came close. A true tie (same weights) keeps today's wording. Every affected form goes to the owner before it is built; the pinned sentences in the tests are updated. Model: `With hindsight, Maximum Sharpe earned the most above cash for the risk it took. Risk parity and Inverse volatility came within 0.01 of its Sharpe.` Check: with MSFT, KO, BTC-USD and SPY over 10 years (cap 40%), no "tied" for portfolios whose weights differ.
+- [x] **N23** Returns: `In-sample: each portfolio is measured on the same prices its weights came from. It is brought back to those weights every day, not bought once and left alone.`
+- [x] **N24** Main table: Effective N highlighted like the other rows, highest is best; the methodology no longer says it is not highlighted. Check: on the example one highlighted cell (or several when equal at the displayed precision).
+- [x] **N19** Last line of "New to this? Start here": `The page address keeps your selection, so you can share it.`
+
+### 10.3 Tablet and phone
+- [x] **N08, N14** The panel's state on load depends on the window width only: closed below 1024 px (tablet included, which reverses the H01 choice for 768 px), open from 1024 px. "Choose your assets" opens it and "See the results" closes it. Check: at 768 px the first load shows the full results column; a desktop window at 390 px without touch opens with the panel closed.
+- [x] **N09** Below 1024 px the "<<" that closes the panel is always visible, not only on hover. Check: with touch emulation at 768 px the arrow shows and a real tap closes the panel.
+- [x] **N10** At phone width every "i" in "Methods to compare" sits at the end of its cell, one line or two. Check: at 390 px the five line up.
+- [x] **N22** The method "i" and the panel "?" get at least 24 px of touch area at 390 px (they measured 22 high). The owner confirms on a real phone.
+- [x] **N11** Only if Streamlit allows it cleanly: the asset list closes after Enter so it does not cover the note. If it needs a fragile workaround, leave it and say so. Check: at 390 px, after a ticker and Enter, the note is visible.
+
+### 10.4 Data, methodology and details
+- [x] **N18** Weights tab: `Download the weights (CSV)`, one row per asset, one column per ticked method, dates and settings in the file name like the other CSV files. Check: weights add up to 100% per method; the page does not reload.
+- [x] **N17** Methodology: the date of its last review near the top (wording to the owner first) and a `Back to the top` link at the end of each section. No "Sources" section in v1. Check: every section ends with a working link to the top, also at 390 px.
+- [x] **N07** Weights tab: the company or fund name in small type under the ticker where the app has it (the ready-made example). Not in the Assets "?". Check: on the example each name shows under its ticker at every width.
+- [x] **N16** `Too many assets. This app compares up to 30 assets at a time, so only the first 30 are used. Left out: IBM.` (the real tickers, comma-separated). Check: a 31st and a 32nd asset are both named.
+- [x] **N12** "To" can go no later than the last date with prices; no Streamlit "Date set outside allowed range" error. No help line.
+- [x] **N15** Returns, "Over the whole period": a wider first column. Check: at 1280 px "Ending value of 1 USD" and "Maximum drawdown" take one line.
+
+### 10.5 Not doing (owner, 3 Dec)
+- N17 "Sources" section (next version, from public material and well-known papers); N13 reset buttons ("Back to the example" already resets); N20 folding the chart notes (each note sits by what it explains); N12's help line about when dates apply; the ten names in the Assets "?" (N07); N21 (decided 2 Dec). Ideas for later versions stay in the owner's plan.
+
+Success: every item above checked as written; lint and tests green; a full review and one browser pass on the final version with real clicks and taps; the owner approves before `main`.
+
 ## Definition of done (v1)
 
 - [x] Public URL works from a clean browser, including when Yahoo is down (snapshot)

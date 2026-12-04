@@ -98,7 +98,7 @@ METRICS = {
         "How many equal-sized holdings the mix is worth; higher means more spread out.",
         False,
         1,
-        None,
+        "higher",
         "effective-n",
     ),
     "max_weight": Metric(
@@ -568,15 +568,33 @@ def link_dropped(params: list[str]) -> str:
     return template.format(names=name_list(controls))
 
 
-# More assets than the limit, typed or in a link; `assets_limit` fills in the number.
+# More assets than the limit. Typed in the asset box, the notice names the ones left out
+# (`assets_limit`). From a link it only counts them (`link_assets_limit`): a link's words past
+# the limit are never looked up, so they are someone else's words and are never put on the page.
 ASSETS_LIMIT_TITLE = "Too many assets"
 ASSETS_LIMIT = (
-    "This app compares up to {limit} assets at a time, so only the first {limit} are used."
+    "This app compares up to {limit} assets at a time, so only the first {limit} are used. "
+    "Left out: {left_out}."
+)
+LINK_ONE_ASSET_CUT = (
+    "This app compares up to {limit} assets at a time, so only the first {limit} are used. "
+    "1 asset in this link was left out."
+)
+LINK_SEVERAL_ASSETS_CUT = (
+    "This app compares up to {limit} assets at a time, so only the first {limit} are used. "
+    "{count} assets in this link were left out."
 )
 
 
-def assets_limit(limit: int) -> str:
-    return ASSETS_LIMIT.format(limit=limit)
+def assets_limit(limit: int, left_out: list[str]) -> str:
+    """left_out: the tickers cut, in the order they were given."""
+    return ASSETS_LIMIT.format(limit=limit, left_out=", ".join(left_out))
+
+
+def link_assets_limit(limit: int, count: int) -> str:
+    """count: how many of a link's assets were cut; they are not named."""
+    template = LINK_ONE_ASSET_CUT if count == 1 else LINK_SEVERAL_ASSETS_CUT
+    return template.format(limit=limit, count=count)
 
 
 # Entries, typed or in a link, that do not look like a ticker (sidebar.looks_like_ticker). They
@@ -630,6 +648,7 @@ START_HOW = (
     "all five side by side. The tabs further down show the detail: the weights, the risk, the "
     "data behind them and the methodology."
 )
+START_SHARE = "The page address keeps your selection, so you can share it."  # the last line (N19)
 
 # The button inside the empty state (no asset selected) that brings the example back (H25).
 EXAMPLE_BUTTON = "Use the ready-made example"
@@ -655,6 +674,8 @@ FOOTER_MADE_BY = f"Made by {FOOTER_AUTHOR}, CFA. Source code and tests on {FOOTE
 # when the tab is drawn; only the tab's own words are here, and the headings it looks up.
 METHODOLOGY_FORMULA = "Formula"  # the collapsed block under each method
 METHODOLOGY_CONTENTS = "On this page"  # the list of jump links at the top
+METHODOLOGY_TOP = "Back to the top"  # the link at the end of each section (N17), to that list
+METHODOLOGY_TOP_ANCHOR = "po-methodology-top"  # the list's id; not the anchor of any heading
 METHODOLOGY_GITHUB = "Read this page on GitHub"
 METHODOLOGY_UNAVAILABLE = "The methodology could not be loaded just now."
 METHODOLOGY_SECTION_MISSING = "This part of the methodology could not be found just now."
@@ -760,7 +781,9 @@ DATE_COLUMN = "Date"
 DOWNLOAD_STATS = "Download the statistics (CSV)"
 DOWNLOAD_PRICES = "Download the prices (CSV)"
 DOWNLOAD_RETURNS = "Download the returns (CSV)"
+DOWNLOAD_WEIGHTS = "Download the weights (CSV)"  # in the Weights tab (N18)
 FILE_NAMES = {
+    "weights": "portfolio-weights-{start}-to-{end}.csv",
     "statistics": "asset-statistics-{start}-to-{end}.csv",
     "prices": "daily-prices-{start}-to-{end}.csv",
     "returns": "daily-returns-{start}-to-{end}.csv",
@@ -868,9 +891,9 @@ GROWTH_HELP = (
     "What 1 USD put into each portfolio on the first day would have been worth on each later day."
 )
 GROWTH_INTRO = (
-    "In-sample and rebalanced daily to the same weights: each portfolio is measured on the "
-    "same prices its weights came from, and it is brought back to those weights every day, "
-    "not bought once and left alone. Hover over or tap the chart to read a date."
+    "In-sample: each portfolio is measured on the same prices its weights came from. It is "
+    "brought back to those weights every day, not bought once and left alone. Hover over or "
+    "tap the chart to read a date."
 )
 GROWTH_AXIS = "Value of 1 USD"
 GROWTH_NONE = "No method you ticked has a result here."

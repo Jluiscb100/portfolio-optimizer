@@ -155,8 +155,10 @@ def test_the_chart_says_in_sample_and_rebalanced_daily():
     labels = sys.modules["labels"]
 
     text = unescape(returns_markup(at))
-    assert "rebalanced daily to the same weights" in text
-    assert "In-sample" in text
+    assert (
+        "In-sample: each portfolio is measured on the same prices its weights came from. "
+        "It is brought back to those weights every day, not bought once and left alone."
+    ) in text
     assert "In-sample: this shows how the weights" not in text  # said once, above the chart
     assert "rebalanced daily to the same weights" in labels.GROWTH_ALT
     # Never the name of the other figure (owner's decision of 2 Dec), in any tab's own words
@@ -487,3 +489,12 @@ def test_not_yet_recovered_is_one_narrow_span_in_every_column():
     assert tab.cell("117") == "<td>117</td>"
     css = (sys.modules["components.page"].STYLE).read_text(encoding="utf-8")
     assert ".po-table--returns td.po-table__words span {" in css
+
+
+def test_the_first_column_is_wide_enough_for_the_long_row_names():
+    # N15: "Ending value of 1 USD" and "Maximum drawdown" take one line at 1280 px (measured in
+    # the browser: 213 px wide, 46 px high); the pin is the stylesheet's minimum width.
+    run_app()
+    css = (sys.modules["components.page"].STYLE).read_text(encoding="utf-8")
+    desktop = css[css.index("@media (min-width: 641px) {\n  .po-table--returns tbody th {") :]
+    assert "min-width: 13rem;" in desktop[: desktop.index("}")]

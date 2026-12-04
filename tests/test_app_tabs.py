@@ -7,6 +7,7 @@ and compared with the package's own results, computed here independently.
 import base64
 import dataclasses
 import inspect
+import io
 import itertools
 import json
 import math
@@ -14,6 +15,7 @@ import re
 import sys
 import tomllib
 from html import unescape
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -241,7 +243,11 @@ def weights_table(markup: str) -> tuple[list[str], dict[str, list[tuple[str, str
     table, in page order."""
     names = [unescape(name) for _, name in re.findall(METHOD_HEADER, markup)]
     rows = {}
-    for asset, cells in re.findall(r'<tr><th scope="row">([^<]*)</th>(<td.*?)</tr>', markup):
+    for asset, cells in re.findall(
+        r'<tr><th scope="row">([^<]*)(?:<span class="po-asset-name">[^<]*</span>)?</th>'
+        r"(<td.*?)</tr>",
+        markup,
+    ):
         tds = re.findall(r"<td([^>]*)>([^<]*)</td>", cells)
         assert len(tds) == len(names)
         rows[unescape(asset)] = [(text, attrs) for attrs, text in tds]
@@ -809,6 +815,50 @@ def test_asset_names_are_escaped_in_the_weights_table():
     # Every tag in the table is one the app wrote: nothing else opens an element.
     tags = {"div", "table", "caption", "thead", "tbody", "tr", "th", "td", "span", "p"}
     assert set(re.findall(r"<(\w+)", markup)) == tags
+
+
+def test_a_name_sits_under_its_ticker_in_the_weights_table_and_a_ticker_without_one_shows_nothing():
+    at = run_app()
+    tab_weights = sys.modules["components.tab_weights"]
+    assets = ["AAA", "BBB", "C&C"]
+    run = fake_run({"equal_weight": pd.Series([0.5, 0.3, 0.2], index=assets)})
+
+    given = {"AAA": "Alpha <Inc>", "C&C": "C and C"}
+    markup = tab_weights.table(assets, run, ["equal_weight"], 0.5, given)
+    assert '<th scope="row">AAA<span class="po-asset-name">Alpha &lt;Inc&gt;</span></th>' in markup
+    assert '<th scope="row">BBB</th>' in markup  # no name: nothing extra
+    assert '<th scope="row">C&amp;C<span class="po-asset-name">C and C</span></th>' in markup
+    # On the example every ticker the data layer has a name for carries it, at every width.
+    shown = weights_markup(at)
+    assert shown.count('<span class="po-asset-name">') == 10
+    css = Path(sys.modules["components.page"].__file__).parent.parent / "assets" / "style.css"
+    rule = r"\.po-table--data \.po-asset-name \{\s*display: none;"
+    assert re.search(rule, css.read_text(encoding="utf-8"))  # the Data tab's own rule
+
+
+def test_the_weights_file_holds_the_packages_weights_one_column_per_ticked_method():
+    at = run_app()
+    tab_weights = sys.modules["components.tab_weights"]
+    labels = sys.modules["labels"]
+    _, run = package_run(at)
+    assets = list(example_prices().columns)
+
+    text = tab_weights.weights_csv(assets, run, ["equal_weight", "max_sharpe"])
+    saved = pd.read_csv(io.StringIO(text), index_col="asset")
+    assert list(saved.columns) == ["equal_weight", "max_sharpe"] and list(saved.index) == assets
+    weights = {r.key: r.weights for r in run.results}
+    for key in saved.columns:
+        pd.testing.assert_series_equal(
+            saved[key], weights[key].reindex(assets), check_names=False, check_exact=True
+        )
+        assert saved[key].sum() == pytest.approx(1.0)  # fractions at full precision
+    buttons = [b for b in at.get("download_button") if b.proto.label == labels.DOWNLOAD_WEIGHTS]
+    assert len(buttons) == 1 and labels.DOWNLOAD_WEIGHTS == "Download the weights (CSV)"
+    assert buttons[0].proto.ignore_rerun and buttons[0].proto.deferred_file_id
+    start, end = (f"{example_prices().index[i]:%Y-%m-%d}" for i in (0, -1))
+    assert labels.file_name("weights", example_prices().index[0], example_prices().index[-1]) == (
+        f"portfolio-weights-{start}-to-{end}.csv"
+    )
 
 
 # Wording.
@@ -2203,7 +2253,7 @@ def test_the_copy_document_quotes_the_labels_exactly():
     quoted = [text for text in quoted if text not in ("Text", "---")]
     # 45 of the tabs, 25 of the "Page address" table, 1 of the empty state, 2 of the footer, 10 of
     # "Start here" under the answer, 2 of the Inputs and Data tabs
-    assert len(quoted) == 85
+    assert len(quoted) == 87
     assert len(set(quoted)) == len(quoted)
     assert [text for text in quoted if text not in on_screen] == []
     for name in ["LINE_NOTE", "TARGET_MODEL", "LAYER_TARGET_HELP", "METHODOLOGY_UNAVAILABLE"]:
@@ -2215,7 +2265,13 @@ def test_the_copy_document_quotes_the_labels_exactly():
         assert getattr(labels, name) in quoted, name
     for name in ["LINK_ONE_ASSET_UNCHECKED", "LINK_SEVERAL_ASSETS_UNCHECKED", "FOOTER_DISCLAIMER"]:
         assert getattr(labels, name) in quoted, name
-    for name in ["LINK_ONE_DROPPED", "LINK_SEVERAL_DROPPED", "ASSETS_LIMIT"]:
+    for name in [
+        "LINK_ONE_DROPPED",
+        "LINK_SEVERAL_DROPPED",
+        "ASSETS_LIMIT",
+        "LINK_ONE_ASSET_CUT",
+        "LINK_SEVERAL_ASSETS_CUT",
+    ]:
         assert getattr(labels, name) in quoted, name
     for name in ["ASSETS_REFUSED_TITLE", "ASSETS_ONE_REFUSED", "ASSETS_SEVERAL_REFUSED"]:
         assert getattr(labels, name) in quoted, name

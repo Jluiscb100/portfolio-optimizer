@@ -506,6 +506,7 @@ def test_a_closed_block_under_the_answer_says_where_to_start_and_what_each_metho
     )
     assert paragraphs[3].startswith("How to read this page. Each of the five methods follows")
     assert paragraphs[3].endswith("the data behind them and the methodology.")
+    assert paragraphs[4] == "The page address keeps your selection, so you can share it."
     heading_and_list = paragraphs[1]
     assert '<div class="po-start__heading" role="heading" aria-level="3">' in heading_and_list
     assert "What each method takes from the history</div>" in heading_and_list
@@ -597,7 +598,7 @@ FORMATS = {
     "Average return": ("expected_return", format_percent, "higher"),
     "Volatility": ("volatility", format_percent, "lower"),
     "Sharpe": ("sharpe", two_decimals, "higher"),
-    "Effective N": ("effective_n", "{:.1f}".format, None),
+    "Effective N": ("effective_n", "{:.1f}".format, "higher"),
     "Largest weight": ("max_weight", format_percent, "lower"),
     "1-day VaR (95%)": ("var", two_decimal_percent, "lower"),
     "1-day CVaR (95%)": ("cvar", two_decimal_percent, "lower"),
@@ -645,7 +646,7 @@ def test_every_cell_and_highlight_matches_the_package():
 
     values = package_values(at, 0.30)
     check_table(at, values)
-    assert not any(c["cells"]["Effective N"][1] for c in method_columns(at))
+    assert any(c["cells"]["Effective N"][1] for c in method_columns(at))  # highest is best (N24)
     # Directions on this data: a highlight in every directional row, and not all in one column.
     marked = {
         label: {c["name"] for c in method_columns(at) if c["cells"][label][1]} for label in FORMATS
@@ -1027,7 +1028,12 @@ def test_the_bubble_shows_on_hover_or_while_its_popover_is_open_and_never_on_foc
             r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S)
         )
     }
-    shows = {s for s, body in rules.items() if "visibility: visible" in body}
+    # (The panel's collapse button, shown below 1024 px by merge G's N09, is not a bubble.)
+    shows = {
+        s
+        for s, body in rules.items()
+        if "visibility: visible" in body and "stSidebarCollapseButton" not in s
+    }
     assert shows == {
         ".po-info:hover .po-info__tip",
         ".po-info:has(.po-info__open:popover-open):focus-within .po-info__tip,\n"
@@ -1698,6 +1704,11 @@ def test_the_sentence_is_built_from_inputs_that_carry_the_asset_types(monkeypatc
 # The panel, merge F (H04, H06, H28, H32, H34, H36, H39, O1).
 
 
+def css_rule(css: str, selector: str) -> str:
+    """The body of the stylesheet's first rule for exactly this selector."""
+    return re.search(rf"(?:^|\}}\s*){re.escape(selector)} \{{(.*?)\}}", css, re.S).group(1)
+
+
 def css_text() -> str:
     return re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
 
@@ -1707,7 +1718,12 @@ def test_the_period_is_three_options_and_an_exact_dates_checkbox_below():
 
     assert at.button_group[0].options == ["3 years", "5 years", "10 years"]
     box = at.checkbox(key="exact_dates")
-    assert box.label == "Exact dates" and box.value is False and box.help
+    assert box.label == "Exact dates" and box.value is False
+    # N01: the help is a control beside the box, not in its label, so pressing the "?" never
+    # ticks it (checked with a real click and taps in the browser).
+    assert not box.help
+    helps = [m.help for m in at.sidebar.markdown if m.help and "first and last day" in m.help]
+    assert helps == ["Choose the first and last day yourself, for example to compare two periods."]
     assert not at.date_input  # the date pickers appear only when it is ticked
 
     at = box.check().run()
@@ -1733,6 +1749,73 @@ def test_the_asset_box_asks_for_a_ticker_and_has_no_select_all():
 
     assert box.placeholder == "Type a ticker, press Enter"
     assert box.select_all == 0  # False: the menu does not offer "Select all"
+
+
+def test_the_table_and_start_rules_of_merge_g():
+    css = css_text()
+
+    # N04: no right margin on the tables at phone width; the desktop margin stays.
+    assert "margin: 0.25rem 2.5rem 0.75rem 0;" in css_rule(css, ".po-table-wrap")
+    phone = css[css.rindex("@media (max-width: 640px)") :]
+    assert re.search(r"\.po-table-wrap \{\s*margin-right: 0;", phone)
+    # N05: the "Start here" box spans the column; only what is inside it keeps 50rem.
+    assert ".st-key-po-start {" not in css  # the box itself has no width of its own
+    inner = css_rule(css, ".st-key-po-start details > :not(summary)")
+    assert "max-width: 50rem" in inner and "container-type: inline-size" in inner
+
+
+def test_the_date_boxes_stop_at_the_last_day_that_can_have_prices():
+    # N12 (merge G): no later day than today, or the Friday before on a weekend, so the box's
+    # own "Date set outside allowed range" never comes from a day that could not have prices.
+    run_app()  # loads the app's modules
+    last_price_day = sys.modules["components.sidebar"].last_price_day
+    assert last_price_day(date(2026, 12, 4)) == date(2026, 12, 4)  # a Friday
+    assert last_price_day(date(2026, 12, 5)) == date(2026, 12, 4)  # a Saturday
+    assert last_price_day(date(2026, 12, 6)) == date(2026, 12, 4)  # a Sunday
+    assert last_price_day(date(2026, 12, 7)) == date(2026, 12, 7)  # a Monday
+
+    at = run_app().checkbox(key="exact_dates").check().run()
+    last = last_price_day(date.today())
+    for key in ("start", "end"):
+        assert at.date_input(key=key).proto.max == last.isoformat()
+    assert at.date_input(key="end").value == last
+
+
+def test_the_tablet_and_phone_rules_of_merge_g():
+    css = css_text()
+    raw = STYLE_FILE.read_text(encoding="utf-8")
+
+    # N09: below 1024 px the panel's "<<" is visible without hover, and the header band that
+    # takes real clicks keeps its position and z-index (3 Dec regression).
+    tail = css[css.rindex("@media (max-width: 1023px)") :]
+    assert (
+        '[data-testid="stSidebarCollapseButton"] button' in tail and "visibility: visible" in tail
+    )
+    header = css_rule(css, '[data-testid="stSidebarHeader"]')
+    assert "position: relative" in header and re.search(r"z-index: [1-9]", header)
+    # N10: at phone width each method's cell fills its grid column and the box inside grows,
+    # so the "i" sits at the cell's end.
+    phone = raw[raw.index("The panel, merge F") :]
+    phone = phone[phone.index("@media (max-width: 640px)") :]
+    assert re.search(
+        r'stLayoutWrapper"\]:has\(\[class\*="st-key-po-pick-"\]\) \{\s*width: 100%', phone
+    )
+    assert re.search(r'\[class\*="st-key-po-pick-"\] \{[^}]*width: 100%', phone)
+    assert re.search(r'has\(\[data-testid="stCheckbox"\]\) \{\s*flex: 1 1 auto', phone)
+    # N22: the "?" of the panel has more padding below than above (the header band covers the
+    # top of it), so it reaches 24 px both ways; the "i" keeps its even padding.
+    assert re.search(
+        r'\[data-testid="stTooltipHoverTarget"\] button::after \{[^}]*inset: -5px -5px -8px;', phone
+    )
+    assert re.search(r"\.po-info__button::after \{[^}]*inset: -5px;", phone)
+    # N05: from 641 px the answer card and the "Start here" box end where the tables end (2.5rem
+    # in from the column's edge); phone width is left alone.
+    wide = css[css.rindex("@media (min-width: 641px)") :]
+    assert re.search(r"\.po-answer \{\s*margin-right: 2\.5rem;", wide)
+    assert re.search(
+        r'\.st-key-po-start \[data-testid="stExpander"\] \{\s*width: calc\(100% - 2\.5rem\);', wide
+    )
+    assert "margin: 0.25rem 2.5rem 0.75rem 0;" in css_rule(css, ".po-table-wrap")
 
 
 def test_the_panel_stylesheet_rules_of_merge_f():
