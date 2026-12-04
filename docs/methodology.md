@@ -1,5 +1,7 @@
 # Methodology
 
+Last reviewed on 4 Dec 2026.
+
 This page explains how every number in the app is built. It starts with the five methods, one section each, and then covers the data, each metric, the charts, the limits and the disclosures. Each part begins in plain words; the formulas come after, for readers who want them.
 
 You pick a set of assets and a period. The app gets their daily prices from Yahoo Finance (the ready-made example opens on a saved copy of them, see Data), measures how each asset behaved over that period (its average return, how much it moved, and how the assets moved together) and builds five portfolios from those measurements, each with a different rule. It does not forecast, it does not simulate possible futures, and it does not tell you what to buy. Everything on the screen describes the period you chose.
@@ -355,7 +357,7 @@ The answer above the results is two to four short sentences built from fixed wor
 
 - "Earned the most above cash for the risk it took" means the highest Sharpe ratio among those methods. "Cash" means the risk-free rate, which by default is the US Treasury bill rate described under Data.
 - "The steadiest mix" is the one with the lowest volatility, and "swings" is volatility (the answer says so the first time it uses the word).
-- Methods whose Sharpe ratio shows the same at two decimals, as in the comparison table, are named together as tied for the most above cash, and a method that did not beat cash is never among them. In the same way, methods whose volatility shows the same at one decimal are named together as the steadiest mixes.
+- Methods whose Sharpe ratio shows the same at two decimals, as in the comparison table, are named together as tied for the most above cash, and a method that did not beat cash is never among them. In the same way, methods whose volatility shows the same at one decimal are named together as the steadiest mixes. One exception: Maximum Sharpe has the highest Sharpe ratio by construction, so when it is among the tied it is named alone, and the others are said to have come close, within 0.01 in Sharpe ratio (the smallest step the table shows). Methods that land on its weights are one portfolio with it, named with it, never as close.
 - A comparison says once that it is made looking back: "With hindsight" when all five methods are compared, "Looking back at the 3 methods you selected" (with your own count) when you have ticked only some of them, and, when a method has no result, how many could be computed. The short form "Looking back at the 4 methods you selected, ..." (or "Looking back, ..." with the count in the opening words) is used whenever the sentence stays within 25 words; only when it would pass 25 words does the count become a sentence of its own, as in "Of the 5 methods, 4 could be computed. Looking back, ...". Each is a reminder that the portfolios are built and measured on the same period.
 - When none of the methods compared averaged more than cash, the answer says so and names only the steadiest mix.
 - Methods whose weights all agree to within 0.0001 percentage points are treated as one portfolio. The answer says the cap is the reason only when those methods, computed again without the cap, would differ.

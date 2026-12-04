@@ -55,6 +55,16 @@ def limit_note(left_out: list[str]) -> str:
     return f"{LIMIT_SENTENCE} Left out: {', '.join(left_out)}."
 
 
+def link_limit_note(count: int) -> str:
+    """The sentence of the "Too many assets" note for a link: the number only, no names."""
+    tail = (
+        "1 asset in this link was left out."
+        if count == 1
+        else (f"{count} assets in this link were left out.")
+    )
+    return f"{LIMIT_SENTENCE} {tail}"
+
+
 REFUSED_TITLE = "Check the tickers"
 ONE_REFUSED = (
     "1 entry was left out because it does not look like a ticker symbol such as AAPL or BTC-USD."
@@ -1408,7 +1418,7 @@ def test_two_hundred_assets_in_an_address_become_the_first_thirty(monkeypatch):
     assert not at.exception
     assert at.multiselect(key="assets").value == MANY[:30]
     shown = notices(at, LIMIT_TITLE)
-    assert len(shown) == 1 and f"<p>{limit_note(MANY[30:])}</p>" in shown[0]
+    assert len(shown) == 1 and f"<p>{link_limit_note(170)}</p>" in shown[0]
     assert notices(at, LINK_TITLE) == []
     assert at.query_params["assets"] == " ".join(MANY[:30])
 
@@ -1424,7 +1434,7 @@ def test_thirty_assets_are_within_the_limit(monkeypatch):
     assert notices(at, LIMIT_TITLE) == []
 
 
-def test_two_hundred_unknown_words_in_a_link_cost_thirty_lookups_and_only_the_cut_ones_are_named():
+def test_two_hundred_unknown_link_words_cost_thirty_lookups_and_cut_ones_are_counted():
     at = open_at({"assets": " ".join(MANY)})  # the tests' Yahoo answers for none of them
 
     assert not at.exception
@@ -1433,13 +1443,10 @@ def test_two_hundred_unknown_words_in_a_link_cost_thirty_lookups_and_only_the_cu
     assert len(NETWORK_CALLS) == 30 + 1  # the limit bounds the lookups: thirty and one request
     assert dict(at.query_params) == {"assets": " ".join(MANY[:30])}  # the first thirty, kept
     shown = notices(at, LIMIT_TITLE)
-    assert len(shown) == 1 and f"<p>{limit_note(MANY[30:])}</p>" in shown[0]
+    assert len(shown) == 1 and f"<p>{link_limit_note(170)}</p>" in shown[0]
     everything = page_and_box(at)
-    for word in MANY[:30]:  # the thirty looked up are named nowhere
+    for word in MANY:  # the thirty looked up and the 170 cut are named nowhere
         assert word not in everything
-    for word in MANY[30:]:  # each cut word appears once: in the limit note
-        assert everything.count(word) == 1
-    assert everything.count(", ".join(MANY[30:])) == 1  # and in order, as one list
 
 
 def test_typed_assets_over_the_limit_become_the_first_thirty():
@@ -1463,6 +1470,43 @@ def test_a_thirty_first_and_a_thirty_second_asset_are_both_named():
     assert len(shown) == 1 and f"<p>{limit_note([MANY[30], MANY[31]])}</p>" in shown[0]
 
 
+def test_a_link_past_the_limit_never_puts_its_words_on_the_page(monkeypatch):
+    fake_yahoo(monkeypatch)  # a Yahoo that knows every ticker it is asked for
+    real = ["AAPL", "MSFT", "KO", "JNJ", "XOM", "JPM", "PG", "WMT", "HD", "CVX"]
+    first = real + [f"Q{i:02d}" for i in range(20)]
+    words = ["BUYNOW", "SCAM", "CALLME", "WWW.X.CO"]
+    at = open_at({"assets": " ".join(first + words)})
+
+    assert not at.exception
+    assert at.multiselect(key="assets").value == first
+    shown = notices(at, LIMIT_TITLE)
+    assert len(shown) == 1 and f"<p>{link_limit_note(4)}</p>" in shown[0]
+    everything = page_and_box(at)
+    for word in words:
+        assert word not in everything and word.lower() not in everything.lower()
+    assert "Left out:" not in everything
+
+    one = open_at({"assets": " ".join(first + ["BUYNOW"])})
+    assert f"<p>{link_limit_note(1)}</p>" in notices(one, LIMIT_TITLE)[0]
+    assert "BUYNOW" not in page_and_box(one)
+
+
+def test_typing_after_a_link_past_the_limit_names_only_what_was_typed(monkeypatch):
+    fake_yahoo(monkeypatch)
+    at = open_at({"assets": " ".join([*MANY[:30], "BUYNOW", "SCAM"])})
+    assert f"<p>{link_limit_note(2)}</p>" in notices(at, LIMIT_TITLE)[0]
+
+    at.multiselect(key="assets").set_value([*MANY[:30], "IBM"]).run()
+    shown = notices(at, LIMIT_TITLE)
+    assert len(shown) == 1 and f"<p>{limit_note(['IBM'])}</p>" in shown[0]
+    everything = page_and_box(at)
+    assert "BUYNOW" not in everything and "SCAM" not in everything
+
+    at.multiselect(key="assets").set_value([*MANY[:30], "IBM", "INTC"]).run()
+    assert f"<p>{limit_note(['IBM', 'INTC'])}</p>" in notices(at, LIMIT_TITLE)[0]
+    assert "BUYNOW" not in page_and_box(at)
+
+
 def test_the_limit_is_one_number_in_one_place():
     run_app()
     sidebar = sys.modules["components.sidebar"]
@@ -1473,6 +1517,8 @@ def test_the_limit_is_one_number_in_one_place():
     )
     # Nowhere else: the sentence takes the number, and the address module and Home ask for it.
     assert "30" not in sys.modules["labels"].ASSETS_LIMIT
+    assert sys.modules["labels"].link_assets_limit(sidebar.MAX_ASSETS, 2) == link_limit_note(2)
+    assert sys.modules["labels"].link_assets_limit(sidebar.MAX_ASSETS, 1) == link_limit_note(1)
     for name in ["Home.py", "components/address.py"]:
         assert "30" not in (HOME.parent / name).read_text(encoding="utf-8"), name
 
@@ -2290,6 +2336,7 @@ def test_the_notice_sentences_are_plain_single_sentences():
         assert one_sentence(sentence)
         assert "\u2014" not in sentence
     assert "—" not in labels.assets_limit(30, ["IBM", "KO"])  # two sentences by design
+    assert "—" not in labels.link_assets_limit(30, 2)
     assert labels.ASSETS_REFUSED_TITLE == REFUSED_TITLE
     assert labels.assets_refused(1) == ONE_REFUSED
     assert labels.assets_refused(7) == several_refused(7)

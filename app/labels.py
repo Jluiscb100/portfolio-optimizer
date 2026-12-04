@@ -568,17 +568,33 @@ def link_dropped(params: list[str]) -> str:
     return template.format(names=name_list(controls))
 
 
-# More assets than the limit, typed or in a link; `assets_limit` fills in the number.
+# More assets than the limit. Typed in the asset box, the notice names the ones left out
+# (`assets_limit`). From a link it only counts them (`link_assets_limit`): a link's words past
+# the limit are never looked up, so they are someone else's words and are never put on the page.
 ASSETS_LIMIT_TITLE = "Too many assets"
 ASSETS_LIMIT = (
     "This app compares up to {limit} assets at a time, so only the first {limit} are used. "
     "Left out: {left_out}."
+)
+LINK_ONE_ASSET_CUT = (
+    "This app compares up to {limit} assets at a time, so only the first {limit} are used. "
+    "1 asset in this link was left out."
+)
+LINK_SEVERAL_ASSETS_CUT = (
+    "This app compares up to {limit} assets at a time, so only the first {limit} are used. "
+    "{count} assets in this link were left out."
 )
 
 
 def assets_limit(limit: int, left_out: list[str]) -> str:
     """left_out: the tickers cut, in the order they were given."""
     return ASSETS_LIMIT.format(limit=limit, left_out=", ".join(left_out))
+
+
+def link_assets_limit(limit: int, count: int) -> str:
+    """count: how many of a link's assets were cut; they are not named."""
+    template = LINK_ONE_ASSET_CUT if count == 1 else LINK_SEVERAL_ASSETS_CUT
+    return template.format(limit=limit, count=count)
 
 
 # Entries, typed or in a link, that do not look like a ticker (sidebar.looks_like_ticker). They

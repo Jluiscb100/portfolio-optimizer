@@ -304,8 +304,9 @@ def test_the_temporary_sentence_is_gone_and_the_page_opens_on_what_it_explains()
     at = tab()
     assert TEMPORARY not in text_of(at)
     assert "next version" not in text_of(at)
+    # The date of the last review comes first (merge G, N17), then the page's opening.
     assert at.markdown[0].value.startswith(
-        "This page explains how every number in the app is built."
+        "Last reviewed on 4 Dec 2026.\n\nThis page explains how every number in the app is built."
     )
     assert not hasattr(sys.modules["labels"], "METHODOLOGY_NOT_SHOWN")
 

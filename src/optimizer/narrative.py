@@ -17,7 +17,10 @@ in scope is missing. Methods that end at the same weights are one portfolio: the
 set against each other. And a tie is decided on what the comparison table shows: portfolios
 whose Sharpe ratio prints the same at SHARPE_DECIMALS as the highest are named together, and
 so are those whose volatility prints the same as the lowest, so the answer and the table's
-highlights cannot disagree.
+highlights cannot disagree. Except Maximum Sharpe: it has the highest ratio by construction,
+so when it is among the tied it is named alone (its portfolio, shared or not) and the other
+tied portfolios came close, within the table's smallest step. Methods on its weights are one
+portfolio with it, never "close"; when every tied method is on its weights, nothing is tied.
 """
 
 from collections.abc import Sequence
@@ -60,6 +63,9 @@ TWO_TIED_FIGURES = (
     "they averaged {mix_return} and {second_return} a year, with swings (volatility) of about "
     "{mix_volatility} and {second_volatility}."
 )
+# Maximum Sharpe among the tied: the other tied portfolios came close. {margin} is the smallest
+# step the table prints, so two ratios that print the same are always within it.
+CAME_CLOSE = "{close} came close, within {margin} in Sharpe ratio."
 # Three methods or more, or a shared portfolio among them: no figures, the table has them.
 SEVERAL_TIED = "{opener}{best} {gloss_tied}."
 AVERAGED = "it averaged {mix_return} a year, with swings (volatility) of about {mix_volatility}."
@@ -141,6 +147,7 @@ THOSE_SELECTED_AND_COMPUTED = SELECTED_AND_COMPUTED + "they"
 
 SHARED_BY = "the portfolio shared by {methods}"
 THEY = "they"
+IT = "it"
 WAS, MIX = "was", "mix"
 WERE, MIXES = "were", "mixes"
 SWINGS, SWINGS_DEFINED = "swings", "swings (volatility)"
@@ -400,6 +407,29 @@ def one_sentence_answer(
         return together(
             say(values, [SHARED_PORTFOLIO, SHARED_PORTFOLIO_BEST, ITSELF_ALSO_STEADIEST])
         )
+
+    leader = next((g for g in tied if any(r.key == "max_sharpe" for r in g)), None)
+    if leader is not None and len(tied) > 1:
+        # Maximum Sharpe has the highest ratio by construction: it is named alone, with its
+        # figures where the sentence fits, and the other tied portfolios came close.
+        close = [group for group in tied if group is not leader]
+        values |= {
+            "best": label(leader),
+            "mix_return": format_percent(leader[0].expected_return),
+            "mix_volatility": format_percent(leader[0].volatility),
+            "close": named(close),
+            "margin": format_sharpe(10**-SHARPE_DECIMALS),
+        }
+        end = STEADIEST
+        if all(any(group is other for other in tied) for group in steadiest):
+            end = ALSO_STEADIEST  # every steadiest portfolio is already named
+            if len(steadiest) == len(close) and all(
+                any(group is other for other in close) for group in steadiest
+            ):
+                values["steadiest"] = IT if len(steadiest) == 1 else THEY
+        # Without the best's figures, the steadiest sentence is where swings is first used.
+        defined = end.replace("{swings}", SWINGS_DEFINED)
+        return together(say(values, [BEST, CAME_CLOSE, end], [BEST_CLAIM, CAME_CLOSE, defined]))
 
     whole, claim, figures = BEST, BEST_CLAIM, AVERAGED
     if len(tied) > 1:

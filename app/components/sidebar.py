@@ -33,7 +33,8 @@ CAP_MIN, CAP_MAX, CAP_STEP = 5, 100, 1  # the cap slider, in whole percent
 # The most assets one selection can hold, typed or from the page address: the first ones are
 # kept and a notice says so. The one place this number lives.
 MAX_ASSETS = 30
-ASSETS_CUT = "assets_cut"  # session key: the assets just given that were over the limit
+ASSETS_CUT = "assets_cut"  # session key: the assets just typed that were over the limit
+ASSETS_CUT_BY_LINK = "assets_cut_by_link"  # session key: how many of a link's were over it
 ASSETS_TYPED = "assets_typed"  # session key: this run follows a change in the asset box
 ASSETS_ADDED = "assets_added"  # session key: the tickers just typed into the box on this run
 ASSETS_SEEN = "assets_seen"  # session key: the box as the last run left it
@@ -175,6 +176,11 @@ def assets_cut() -> list[str]:
     return st.session_state.pop(ASSETS_CUT, [])
 
 
+def assets_cut_by_link() -> int:
+    """How many of a link's assets were over the limit; asked once, then forgotten."""
+    return st.session_state.pop(ASSETS_CUT_BY_LINK, 0)
+
+
 def assets_refused() -> int:
     """How many entries just given were not tickers; asked once, then forgotten."""
     return st.session_state.pop(ASSETS_REFUSED, 0)
@@ -182,8 +188,11 @@ def assets_refused() -> int:
 
 def assets_arrived_by_link(arrived: bool) -> None:
     """Said by the address when it has just been read: whether it held the assets. Words in
-    a link are someone else's, so what the data layer cannot use of them is never named."""
+    a link are someone else's, so what the data layer cannot use of them is never named, and
+    neither are the ones past the limit: only their number is kept, the names are dropped."""
     st.session_state[ASSETS_BY_LINK] = arrived
+    cut = st.session_state.pop(ASSETS_CUT, []) if arrived else []
+    st.session_state[ASSETS_CUT_BY_LINK] = len(cut)
 
 
 def assets_by_link() -> bool:
@@ -314,8 +323,10 @@ def data_controls(risk_free) -> DataChoice:
             select_all=False,  # no "Select all": the menu would add every ready-made ticker
             placeholder="Type a ticker, press Enter",
             help=(
-                "Stocks, ETFs and US-dollar crypto from Yahoo Finance. Type one ticker or "
-                "several, separated by spaces or commas, and press Enter; remove one with its x."
+                "Stocks, ETFs and US-dollar crypto from Yahoo Finance. Each one goes by its "
+                "ticker, a short code such as TSLA for Tesla, which you can look up there. Type "
+                "one ticker or several, separated by spaces or commas, and press Enter; remove "
+                "one with its x."
             ),
         )
         # Filled after the results are drawn. The stylesheet shows it at phone widths only,

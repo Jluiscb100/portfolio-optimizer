@@ -50,6 +50,11 @@ def input_notices(box_notes, typed: bool) -> None:
         if typed:
             with box_notes:
                 page.notice(labels.ASSETS_REFUSED_TITLE, labels.assets_refused(refused))
+    cut_by_link = sidebar.assets_cut_by_link()
+    if cut_by_link:  # only the number: a link's words past the limit are never put on the page
+        page.notice(
+            labels.ASSETS_LIMIT_TITLE, labels.link_assets_limit(sidebar.MAX_ASSETS, cut_by_link)
+        )
     cut = sidebar.assets_cut()
     if cut:
         limit = labels.assets_limit(sidebar.MAX_ASSETS, cut)

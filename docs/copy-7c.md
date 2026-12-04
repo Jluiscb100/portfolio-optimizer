@@ -109,7 +109,9 @@ When Yahoo Finance gives nothing for the selection as a whole (it did not answer
 | Yahoo Finance returned no usable prices for 1 asset in this link, so it is not shown. Check the link or try again later. | In the same notice, when Yahoo Finance gave nothing for the link's selection as a whole and one asset could not be confirmed; the address keeps it |
 | Yahoo Finance returned no usable prices for {count} assets in this link, so they are not shown. Check the link or try again later. | The same for two or more assets |
 | Too many assets | Title of the notice when more assets are given than the limit, typed or in a link |
-| This app compares up to {limit} assets at a time, so only the first {limit} are used. Left out: {left_out}. | Body of that notice |
+| This app compares up to {limit} assets at a time, so only the first {limit} are used. Left out: {left_out}. | Body of that notice when the assets were typed (they are named) |
+| This app compares up to {limit} assets at a time, so only the first {limit} are used. 1 asset in this link was left out. | Body of that notice for one asset of a link (a link's assets are only counted, never named) |
+| This app compares up to {limit} assets at a time, so only the first {limit} are used. {count} assets in this link were left out. | The same for two or more assets of a link |
 | Check the tickers | Title of the notice when entries that do not look like a ticker symbol were left out, typed or in a link |
 | 1 entry was left out because it does not look like a ticker symbol such as AAPL or BTC-USD. | Body of that notice for one entry |
 | {count} entries were left out because they do not look like ticker symbols such as AAPL or BTC-USD. | Body of that notice for two or more entries |

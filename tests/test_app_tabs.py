@@ -2253,7 +2253,7 @@ def test_the_copy_document_quotes_the_labels_exactly():
     quoted = [text for text in quoted if text not in ("Text", "---")]
     # 45 of the tabs, 25 of the "Page address" table, 1 of the empty state, 2 of the footer, 10 of
     # "Start here" under the answer, 2 of the Inputs and Data tabs
-    assert len(quoted) == 85
+    assert len(quoted) == 87
     assert len(set(quoted)) == len(quoted)
     assert [text for text in quoted if text not in on_screen] == []
     for name in ["LINE_NOTE", "TARGET_MODEL", "LAYER_TARGET_HELP", "METHODOLOGY_UNAVAILABLE"]:
@@ -2265,7 +2265,13 @@ def test_the_copy_document_quotes_the_labels_exactly():
         assert getattr(labels, name) in quoted, name
     for name in ["LINK_ONE_ASSET_UNCHECKED", "LINK_SEVERAL_ASSETS_UNCHECKED", "FOOTER_DISCLAIMER"]:
         assert getattr(labels, name) in quoted, name
-    for name in ["LINK_ONE_DROPPED", "LINK_SEVERAL_DROPPED", "ASSETS_LIMIT"]:
+    for name in [
+        "LINK_ONE_DROPPED",
+        "LINK_SEVERAL_DROPPED",
+        "ASSETS_LIMIT",
+        "LINK_ONE_ASSET_CUT",
+        "LINK_SEVERAL_ASSETS_CUT",
+    ]:
         assert getattr(labels, name) in quoted, name
     for name in ["ASSETS_REFUSED_TITLE", "ASSETS_ONE_REFUSED", "ASSETS_SEVERAL_REFUSED"]:
         assert getattr(labels, name) in quoted, name
