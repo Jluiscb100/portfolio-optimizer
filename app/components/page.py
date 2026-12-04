@@ -14,10 +14,12 @@ from labels import (
     FOOTER_DISCLAIMER,
     FOOTER_MADE_BY,
     GITHUB_URL,
+    LAST_PRICE_TODAY,
     METHODOLOGY_GITHUB_URL,
     PANEL_CLOSE,
     PANEL_OPEN,
 )
+from optimizer.data import INFO, Note
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 STYLE = ASSETS / "style.css"
@@ -172,6 +174,12 @@ def notice(title: str, body: str | list[str] = "", kind: str = "alert", detail: 
         f'<div class="po-notice po-notice--{kind}">'
         f'<span class="po-notice__title">{escape(title)}</span>{text}</div>'
     )
+
+
+def last_price_notes(last: date, today: date) -> list[Note]:
+    """The note for a last price dated today (T07): the day's price may be a live quote, not
+    yet the close. The decision is the page's, from the dates alone; no figure changes."""
+    return [Note(INFO, LAST_PRICE_TODAY)] if last == today else []
 
 
 def data_notes(notes) -> None:

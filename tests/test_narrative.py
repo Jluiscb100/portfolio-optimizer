@@ -1,4 +1,4 @@
-"""The answer above the results (two to four short sentences, built on 3 Dec from the texts of
+"""The answer above the results (two to five short sentences, built on 3 Dec from the texts of
 docs/answer-forms.md): fixed words, and only numbers that were computed."""
 
 import re
@@ -14,7 +14,7 @@ from optimizer import narrative
 from optimizer.data import SNAPSHOT_PATH
 from optimizer.estimators import Inputs, build_inputs
 from optimizer.methods import METHODS, MaxSharpe, OptimizationError, solver
-from optimizer.metrics import RunResult, run_all
+from optimizer.metrics import RunResult, growth_of_cash, growth_of_one, run_all
 from optimizer.narrative import format_percent, format_sharpe, one_sentence_answer
 
 NAMES = {method.key: method.name for method in METHODS}
@@ -141,6 +141,11 @@ def close_named(text):
     """The methods the answer says came close to Maximum Sharpe, or None if it names none."""
     sentence = next((s for s in sentences_of(text) if CLOSE in s), None)
     return None if sentence is None else keys_named_in(sentence[: sentence.index(CLOSE)])
+
+
+def steady(text):
+    """Where the answer speaks of the steadiest: the words it uses, or "" if it does not."""
+    return next((w for w in ("steadiest", "equally steady") if w in text), "")
 
 
 def steadiest_named(text):
@@ -353,14 +358,14 @@ def test_three_or_more_tied_are_named_without_figures():
         f"the steadiest mix, with swings (volatility) of about {calm.volatility:.1%}."
     )
     assert_reads_well(sentence)
-    # All five tied but for Maximum Sharpe, and all five as steady as each other.
+    # All five tied but for Maximum Sharpe, and all five as steady as each other (T06).
     level = dict.fromkeys(KEYS, 1.23) | {"max_sharpe": 1.1}
     swings = {key: 0.1221 + 0.00005 * i for i, key in enumerate(KEYS)}
     sentence = one_sentence_answer(with_fields(full, sharpe=level, volatility=swings), inputs)
     assert sentence == (
         "With hindsight, Equal weight, Minimum variance, Risk parity and Inverse volatility "
-        f"{GLOSS_TIED}. Equal weight, Minimum variance, Maximum Sharpe, Risk parity and Inverse "
-        "volatility were the steadiest mixes, with swings (volatility) of about 12.2%."
+        f"{GLOSS_TIED}. All 5 methods were about equally steady, with swings (volatility) near "
+        "12.2%."
     )
     assert_reads_well(sentence)
     # Every tied method the steadiest too: "they".
@@ -386,15 +391,15 @@ def test_two_tied_when_the_steadiest_is_one_of_them_or_both():
         "mix, with swings of about 12.8%."
     )
     assert_reads_well(sentence)
-    # Both print the same volatility too: their swings were just given, so they are not repeated.
+    # Both print the same volatility too: the two compared are about equally steady (T06).
     swings = {"risk_parity": 0.1284, "inverse_volatility": 0.1281}
     run = with_fields(full, sharpe=TIED_OTHERS, volatility=swings)
     sentence = one_sentence_answer(run, inputs, selected=kept)
     assert sentence == (
         "Looking back at the 2 methods you selected, Risk parity and Inverse volatility tied "
         "for the most above cash for the risk they took. They averaged 15.1% and 14.9% a year, "
-        "with swings (volatility) of about 12.8% and 12.8%. They were also the steadiest "
-        "mixes."
+        "with swings (volatility) of about 12.8% and 12.8%. Both methods were about equally "
+        "steady, with swings near 12.8%."
     )
     assert_reads_well(sentence)
 
@@ -637,9 +642,9 @@ TIE_FORMS = {
         [],
         "Looking back at the 3 methods you selected, the portfolio shared by Minimum variance and "
         "Maximum Sharpe earned the most above cash for the risk it took. Risk parity came close, "
-        "within 0.01 in Sharpe ratio. Minimum variance, Maximum Sharpe and Risk parity were "
-        "also the steadiest mixes, with swings (volatility) of about 13.9%.",
-        [27, 9, 18],
+        "within 0.01 in Sharpe ratio. All 3 methods were about equally steady, with swings "
+        "(volatility) near 13.9%.",  # T06 since 4 Dec: every compared portfolio is as steady
+        [27, 9, 12],
     ),
     # Unchanged: Maximum Sharpe not ticked (U1) or without a result (U2), and a true tie, where
     # the methods share its weights (U3, U4).
@@ -810,8 +815,8 @@ def test_the_steadiest_together_when_nothing_beats_cash():
     sentence = one_sentence_answer(run, inputs, selected=[r.key for r in results])
     assert sentence == (
         "Looking back at the 2 methods you selected, none of them averaged more than cash "
-        f"(12.00% a year). {NAMES[results[0].key]} and {NAMES[results[1].key]} were the "
-        f"steadiest mixes, with swings (volatility) of about {low:.1%} a year."
+        f"(12.00% a year). Both methods were about equally steady, with swings (volatility) "
+        f"near {low:.1%} a year."
     )
     assert_reads_well(sentence)
 
@@ -1431,8 +1436,8 @@ def test_every_selection_and_every_failure_gives_a_true_sentence(case):
                 assert sentence.startswith(("Looking back at the", "Of the", "The "))
             # The best before the steadiest; swings is explained at its first use.
             for gloss in (GLOSS, GLOSS_TIED):
-                if gloss in sentence and "steadiest" in sentence:
-                    assert sentence.index(gloss) < sentence.index("steadiest")
+                if gloss in sentence and steady(sentence):
+                    assert sentence.index(gloss) < sentence.index(steady(sentence))
             solved = [r for r in kept if r.key in selected]
             # Only the selected methods are named, and a method without a result only to say so.
             for key in KEYS:
@@ -1451,11 +1456,11 @@ def test_every_selection_and_every_failure_gives_a_true_sentence(case):
             assert not re.search(r"\b1 (methods|assets|could|you)", sentence)
             # A comparison only among at least two computed methods.
             if len(solved) < 2 or n_assets == 1:
-                assert "steadiest" not in sentence
+                assert not steady(sentence)
             # A comparison says it is made with hindsight exactly once, nothing else does.
             lower = sentence.lower()
             said = lower.count("with hindsight") + lower.count("looking back")
-            assert said == (1 if "steadiest" in sentence else 0)
+            assert said == (1 if steady(sentence) else 0)
             if len(solved) < len(selected) and len(selected) > 1 and n_assets > 1:
                 assert "could be computed" in sentence or "No mix of these assets" in sentence
             if len(solved) == len(selected):
@@ -1465,7 +1470,7 @@ def test_every_selection_and_every_failure_gives_a_true_sentence(case):
             # methods that share their portfolios. More than one portfolio is said as a tie,
             # except that Maximum Sharpe's portfolio is named alone and the others came close.
             if n_assets == 1 or len(portfolios_of(solved)) < 2:
-                assert "tied" not in sentence and "steadiest" not in sentence
+                assert "tied" not in sentence and not steady(sentence)
                 assert CLOSE not in sentence
                 continue
             tops = with_mates(top_keys(solved), solved)
@@ -1482,21 +1487,28 @@ def test_every_selection_and_every_failure_gives_a_true_sentence(case):
             tied = [s for s in sentences_of(sentence) if GLOSS_TIED in s]
             assert not any(NAMES["max_sharpe"] in s for s in tied)
             calm = with_mates(calm_keys(solved), solved)
+            calm_portfolios = len(portfolios_of([r for r in solved if r.key in calm]))
+            if calm_portfolios == len(portfolios_of(solved)):
+                # T06: every portfolio is as steady, so one sentence counts them, no list.
+                assert "steadiest" not in sentence
+                count = "both" if len(solved) == 2 else f"all {len(solved)} methods"
+                assert re.search(rf"\b{count}\b[^.]* were about equally steady", lower)
+                continue
             assert steadiest_named(sentence) == calm
-            several = len(portfolios_of([r for r in solved if r.key in calm])) > 1
-            assert ("steadiest mixes" in sentence) is several
+            assert ("steadiest mixes" in sentence) is (calm_portfolios > 1)
 
 
 # The words ------------------------------------------------------------------------------------
 
 
 def test_templates_hold_no_digits_of_their_own():
-    # Hard line 2: the only literal number in any template is the "100%" of a single asset.
+    # Hard line 2: the only literal numbers in any template are the "100%" of a single asset
+    # and the "1 USD" invested, the amount the Returns tab follows.
     templates = [v for k, v in vars(narrative).items() if k.isupper() and isinstance(v, str)]
     assert len(templates) >= 12
     for template in templates:
-        assert re.sub(r"\{[a-z_]+\}", "", template).replace("100%", "").isascii()
-        assert not re.search(r"\d", re.sub(r"\{[a-z_]+\}", "", template).replace("100%", ""))
+        words = re.sub(r"\{[a-z_]+\}", "", template).replace("100%", "").replace("1 USD", "")
+        assert words.isascii() and not re.search(r"\d", words)
         assert "—" not in template
 
 
@@ -1534,3 +1546,326 @@ def test_the_percentage_format_is_public_and_unchanged():
         assert format_percent(value) == f"{round(value, 3) + 0.0:.1%}"
     assert format_percent(-0.0004) == "0.0%" and format_percent(-0.0126) == "-1.3%"
     assert format_percent(0.04153) == "4.2%"
+
+
+# The best below cash (T03) and every method as steady (T06) ---------------------------------
+# Approved on 4 Dec (docs/answer-forms-t03-t06.md). The cases are the document's, on frozen
+# prices that the monthly refresh never touches: a cut of the saved stock prices, and the
+# review's three cryptocurrencies, downloaded once from Yahoo Finance (not in the saved prices).
+CASH_STEADY = Path(__file__).parent / "resources" / "frozen_cash_steady.csv"
+CRYPTO = Path(__file__).parent / "resources" / "frozen_crypto.csv"
+CASH_WINDOWS = {
+    "crypto": (["BTC-USD", "ETH-USD", "SOL-USD"], None, None, 0.0415, 0.38),
+    "JNJ-JPM-KO-XOM": (["JNJ", "JPM", "KO", "XOM"], "2019-11-27", "2020-11-27", 0.0415, 0.30),
+    "HD-JNJ-KO-PG-UNH": (
+        ["HD", "JNJ", "KO", "PG", "UNH"],
+        "2022-11-27",
+        "2023-11-27",
+        0.0415,
+        0.30,
+    ),
+    "JNJ-WMT-XOM": (["JNJ", "WMT", "XOM"], "2018-11-26", "2021-11-26", 0.10, 0.38),
+    "MSFT-PG-WMT": (["MSFT", "PG", "WMT"], "2021-11-27", "2023-11-27", 0.10, 1.0),
+    "AAPL-MSFT": (["AAPL", "MSFT"], "2021-11-29", "2026-11-27", 0.0415, 0.55),
+    "JPM-KO-MSFT": (["JPM", "KO", "MSFT"], "2020-11-27", "2022-11-25", 0.10, 0.60),
+    "PG-UNH-XOM": (["PG", "UNH", "XOM"], "2023-11-27", "2024-11-27", 0.0415, 0.45),
+    "WMT-XOM": (["WMT", "XOM"], "2023-11-27", "2026-11-27", 0.10, 1.0),
+    "HD-JPM-PG": (["HD", "JPM", "PG"], "2021-11-29", "2022-11-25", 0.10, 0.35),
+    "JNJ-JPM-PG-WMT": (["JNJ", "JPM", "PG", "WMT"], "2022-11-28", "2023-11-27", 0.10, 0.35),
+}
+EVEN_SO = "Even so, 1 USD in"
+EQUALLY = "were about equally steady"
+
+
+def cash_case(window, failed=(), cap=None):
+    """The prices, the inputs and the run of a window, with `failed` left without a result."""
+    tickers, start, end, rf, window_cap = CASH_WINDOWS[window]
+    if window == "crypto":
+        prices = pd.read_csv(CRYPTO, index_col=0, parse_dates=True, comment="#")
+        types = dict.fromkeys(tickers, "cryptocurrency")
+    else:
+        prices = pd.read_csv(CASH_STEADY, index_col=0, parse_dates=True, comment="#")
+        prices, types = prices.loc[start:end, tickers], None
+    inputs = build_inputs(prices, rf, window_cap if cap is None else cap, asset_types=types)
+    full = run_all(inputs)
+    run = RunResult(
+        [r for r in full.results if r.key not in failed],
+        dict(full.failures) | dict.fromkeys(failed, "x"),
+    )
+    return prices, inputs, run
+
+
+# Form: (window, selected, methods without a result, answer, words per sentence).
+CASH_FORMS = {
+    # T03, below 1 USD: the owner's sentence word for word. R1 is the review's case.
+    "R1": (
+        "crypto",
+        None,
+        [],
+        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 13.6% a "
+        "year on average, with swings (volatility) of about 65.3%. Even so, 1 USD in it ended the "
+        "period at 0.68 USD: with swings this large, the money grows less than the average "
+        "suggests. Minimum variance was the steadiest mix, with swings of about 62.2%.",
+        [25, 24, 11],
+    ),
+    "R2": (
+        "crypto",
+        ["min_variance", "max_sharpe"],
+        [],
+        "Looking back at the 2 methods you selected, Maximum Sharpe earned the most above cash "
+        "for the risk it took. It averaged 13.6% a year, with swings (volatility) of about 65.3%. "
+        "Even so, 1 USD in it ended the period at 0.68 USD: with swings this large, the money "
+        "grows less than the average suggests. Minimum variance was the steadiest mix, with "
+        "swings of about 62.2%.",
+        [20, 11, 24, 11],
+    ),
+    "R3": (
+        "crypto",
+        None,
+        ["equal_weight"],
+        "Of the 5 methods, 4 could be computed. Looking back, Maximum Sharpe earned the most "
+        "above cash for the risk it took: 13.6% a year on average, with swings (volatility) of "
+        "about 65.3%. Even so, 1 USD in it ended the period at 0.68 USD: with swings this large, "
+        "the money grows less than the average suggests. Minimum variance was the steadiest "
+        "mix, with swings of about 62.2%.",
+        [8, 25, 24, 11],
+    ),
+    "R5": (
+        "crypto",
+        NOT_MAX_SHARPE,
+        [],
+        "Looking back at the 4 methods you selected, Equal weight earned the most above cash for "
+        "the risk it took. It averaged 12.3% a year, with swings (volatility) of about 64.9%. "
+        "Even so, 1 USD in it ended the period at 0.64 USD: with swings this large, the money "
+        "grows less than the average suggests. Minimum variance was the steadiest mix, with "
+        "swings of about 62.2%.",
+        [20, 11, 24, 11],
+    ),
+    "R6": (
+        "crypto",
+        ["risk_parity", "inverse_volatility"],
+        [],
+        "Looking back at the 2 methods you selected, Risk parity and Inverse volatility tied for "
+        "the most above cash for the risk they took. They averaged 11.7% and 11.6% a year, with "
+        "swings (volatility) of about 62.8% and 62.7%. Even so, 1 USD in each ended the period "
+        "at 0.67 USD or less: with swings this large, money grows less than the average "
+        "suggests. Inverse volatility was also the steadiest mix, with swings of about 62.7%.",
+        [24, 15, 25, 12],
+    ),
+    "S1": (
+        "JNJ-JPM-KO-XOM",
+        None,
+        [],
+        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 5.2% a "
+        "year on average, with swings (volatility) of about 35.8%. Even so, 1 USD in it ended the "
+        "period at 0.99 USD: with swings this large, the money grows less than the average "
+        "suggests. Minimum variance was the steadiest mix, with swings of about 35.0%.",
+        [25, 24, 11],
+    ),
+    # T03, the money grew but less than cash: cash's figure in brackets.
+    "S2": (
+        "HD-JNJ-KO-PG-UNH",
+        None,
+        [],
+        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 4.2% a "
+        "year on average, with swings (volatility) of about 12.9%. Even so, 1 USD in it ended the "
+        "period at 1.03 USD (1.04 USD in cash): with swings, money grows less than the average "
+        "suggests. Minimum variance was the steadiest mix, with swings of about 11.3%.",
+        [25, 25, 11],
+    ),
+    "S3": (
+        "JNJ-WMT-XOM",
+        None,
+        [],
+        "With hindsight, Minimum variance, Maximum Sharpe and Inverse volatility land on the same "
+        "portfolio here, because the cap sets the weights. It earned the most above cash for the "
+        "risk it took: 11.7% a year on average, with swings (volatility) of about 19.7%. Even "
+        "so, 1 USD in it ended the period at 1.34 USD (1.35 USD in cash): with swings, money "
+        "grows less than the average suggests. It was also the steadiest mix.",
+        [21, 22, 25, 6],
+    ),
+    "S4": (
+        "MSFT-PG-WMT",
+        None,
+        [],
+        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 11.6% a "
+        "year on average, with swings (volatility) of about 31.1%. Even so, 1 USD in it ended the "
+        "period at 1.15 USD (1.22 USD in cash): with swings, money grows less than the average "
+        "suggests. Minimum variance was the steadiest mix, with swings of about 16.6%.",
+        [25, 25, 11],
+    ),
+    # Five sentences: only on top of a four-sentence form with a method without a result.
+    "R4": (
+        "JNJ-WMT-XOM",
+        ["equal_weight", "min_variance", "max_sharpe", "risk_parity"],
+        ["equal_weight"],
+        "Of the 4 methods you selected, 3 could be computed. Looking back, Minimum variance and "
+        "Maximum Sharpe land on the same portfolio here, because the cap sets the weights. It "
+        "earned the most above cash for the risk it took: 11.7% a year on average, with swings "
+        "(volatility) of about 19.7%. Even so, 1 USD in it ended the period at 1.34 USD (1.35 USD "
+        "in cash): with swings, money grows less than the average suggests. It was also the "
+        "steadiest mix.",
+        [10, 19, 22, 25, 6],
+    ),
+    # T06. Q1 is the review's case: ?assets=AAPL+MSFT with the defaults, on the saved prices.
+    "Q1": (
+        "AAPL-MSFT",
+        None,
+        [],
+        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 17.0% a "
+        "year on average, with swings (volatility) of about 24.7%. All 5 methods were about "
+        "equally steady, with swings near 24.7%.",
+        [25, 11],
+    ),
+    "Q2": (
+        "AAPL-MSFT",
+        ["equal_weight", "max_sharpe"],
+        [],
+        "Looking back at the 2 methods you selected, Maximum Sharpe earned the most above cash "
+        "for the risk it took. It averaged 17.0% a year, with swings (volatility) of about 24.7%. "
+        "Both methods were about equally steady, with swings near 24.7%.",
+        [20, 11, 10],
+    ),
+    "Q3": (
+        "AAPL-MSFT",
+        None,
+        ["equal_weight"],
+        "Of the 5 methods, 4 could be computed. Looking back, Maximum Sharpe earned the most "
+        "above cash for the risk it took: 17.0% a year on average, with swings (volatility) of "
+        "about 24.7%. All 4 methods were about equally steady, with swings near 24.7%.",
+        [8, 25, 11],
+    ),
+    "Q4": (
+        "JPM-KO-MSFT",
+        ["risk_parity", "inverse_volatility"],
+        [],
+        "Looking back at the 2 methods you selected, Risk parity and Inverse volatility tied for "
+        "the most above cash for the risk they took. They averaged 12.6% and 12.6% a year, with "
+        "swings (volatility) of about 17.5% and 17.5%. Both methods were about equally steady, "
+        "with swings near 17.5%.",
+        [24, 15, 10],
+    ),
+    "Q5": (
+        "PG-UNH-XOM",
+        ["equal_weight", "min_variance", "max_sharpe"],
+        ["equal_weight"],
+        "Of the 3 methods you selected, 2 could be computed. Looking back, Maximum Sharpe earned "
+        "the most above cash for the risk it took: 18.7% a year on average, with swings "
+        "(volatility) of about 11.6%. Minimum variance came close, within 0.01 in Sharpe ratio. "
+        "Both methods were about equally steady, with swings near 11.6%.",
+        [10, 25, 9, 10],
+    ),
+    "Q6": (
+        "WMT-XOM",
+        ["equal_weight", "risk_parity", "inverse_volatility"],
+        [],
+        "Looking back at the 3 methods you selected, the portfolio shared by Risk parity and "
+        "Inverse volatility earned the most above cash for the risk it took. It averaged 27.8% a "
+        "year, with swings (volatility) of about 17.0%. All 3 methods were about equally steady, "
+        "with swings near 17.0%.",
+        [27, 11, 11],
+    ),
+    "Q7": (
+        "HD-JPM-PG",
+        ["min_variance", "risk_parity"],
+        [],
+        "No mix of these assets within the limits averaged more than cash (10.00% a year), so "
+        "there is no best trade-off to show. Looking back at the 2 methods you selected, both "
+        "were about equally steady, with swings (volatility) near 22.0% a year.",
+        [23, 20],
+    ),
+    "Q8": (
+        "JNJ-JPM-PG-WMT",
+        ["min_variance", "inverse_volatility"],
+        [],
+        "Looking back at the 2 methods you selected, none of them averaged more than cash "
+        "(10.00% a year). Both methods were about equally steady, with swings (volatility) near "
+        "11.0% a year.",
+        [18, 13],
+    ),
+}
+
+
+@pytest.mark.parametrize("form", CASH_FORMS)
+def test_the_best_below_cash_and_every_method_as_steady(form):
+    window, selected, failed, answer, words = CASH_FORMS[form]
+    prices, inputs, run = cash_case(window, failed)
+    sentence = one_sentence_answer(run, inputs, selected, prices=prices)
+    assert sentence == answer
+    assert word_counts(sentence) == words
+    assert_reads_well(sentence, most=27, sentences=5)
+    # Without the prices the answer is the one of before T03; T06 needs no prices.
+    before = one_sentence_answer(run, inputs, selected)
+    assert EVEN_SO not in before
+    assert [s for s in sentences_of(sentence) if not s.startswith(EVEN_SO)] == sentences_of(before)
+
+
+def test_the_ending_value_is_the_returns_tabs_and_cash_compounds_the_rate():
+    prices, inputs, run = cash_case("crypto")
+    best = by_key(run)["max_sharpe"]
+    ending = growth_of_one(prices, best.weights).iloc[-1]
+    sentence = one_sentence_answer(run, inputs, prices=prices)
+    assert f"ended the period at {ending:.2f} USD:" in sentence
+    # Cash: the rate split over the periods of a year, on every daily return of the period.
+    cash = growth_of_cash(prices, inputs.rf, inputs.periods_per_year)
+    assert inputs.periods_per_year == 365 and len(prices) == 1826
+    assert cash.iloc[0] == 1.0
+    assert cash.iloc[-1] == pytest.approx((1 + 0.0415 / 365) ** 1825, rel=1e-12)
+    assert ending < 1 < cash.iloc[-1]
+
+
+def test_no_sentence_when_the_best_and_cash_print_the_same():
+    # At a 39% cap the best ends at 1.3481 USD and cash at 1.3498 USD: both print 1.35 USD.
+    prices, inputs, run = cash_case("JNJ-WMT-XOM", cap=0.39)
+    best = by_key(run)["max_sharpe"]
+    ending = growth_of_one(prices, best.weights).iloc[-1]
+    cash = growth_of_cash(prices, inputs.rf, inputs.periods_per_year).iloc[-1]
+    assert ending < cash and f"{ending:.2f}" == f"{cash:.2f}" == "1.35"
+    assert EVEN_SO not in one_sentence_answer(run, inputs, prices=prices)
+
+
+@pytest.mark.parametrize("window", ["crypto", "JNJ-WMT-XOM", "MSFT-PG-WMT", "AAPL-MSFT"])
+def test_below_cash_and_equally_steady_over_every_selection(window):
+    """Every selection, with no method or one method without a result: the T03 sentence comes
+    right after the best's figures, says only computed figures, and adds no sentence over
+    MAX_WORDS; answers have two to five sentences; T06 names no method and adds no number."""
+    prices, inputs, full = cash_case(window)
+    for failed in [(), *[(r.key,) for r in full.results]]:
+        kept = [r for r in full.results if r.key not in failed]
+        run = RunResult(kept, dict(full.failures) | dict.fromkeys(failed, "x"))
+        for selected in subsets(KEYS, smallest=1):
+            sentence = one_sentence_answer(run, inputs, list(selected), prices=prices)
+            before = one_sentence_answer(run, inputs, list(selected))
+            parts = sentences_of(sentence)
+            assert len(parts) <= 5
+            long_now = [s for s in parts if len(s.split()) > narrative.MAX_WORDS]
+            assert set(long_now) <= set(sentences_of(before))
+            said = [i for i, s in enumerate(parts) if s.startswith(EVEN_SO)]
+            if not said:
+                assert sentence == before
+                continue
+            assert len(said) == 1 and len(parts) >= 3
+            words = parts[said[0]]
+            assert len(words.split()) <= narrative.MAX_WORDS
+            # It follows the best's figures, or the claim when the figures are not given.
+            previous = parts[said[0] - 1]
+            assert "(volatility) of about" in previous or previous.endswith("took.")
+            solved = [r for r in kept if r.key in selected]
+            endings = {f"{growth_of_one(prices, r.weights).iloc[-1]:.2f} USD" for r in solved}
+            cash = growth_of_cash(prices, inputs.rf, inputs.periods_per_year).iloc[-1]
+            usd = re.findall(r"[\d.]+ USD", words.replace("1 USD in", ""))
+            assert usd[0] in endings and float(usd[0].split()[0]) < round(cash, 2)
+            assert usd[1:] in ([], [f"{cash:.2f} USD"])
+            if EQUALLY in sentence:
+                assert not re.search(r"\d", re.sub(r"near [\d.]+%", "", words))
+
+
+def test_equally_steady_counts_the_methods_compared():
+    # Everything compared is as steady: the count is of the methods with a result.
+    prices, inputs, run = cash_case("AAPL-MSFT")
+    for failed in [(), ("equal_weight",), ("equal_weight", "max_sharpe")]:
+        kept = RunResult([r for r in run.results if r.key not in failed], run.failures)
+        sentence = one_sentence_answer(kept, inputs)
+        n = 5 - len(failed)
+        assert f"All {n} methods {EQUALLY}" in sentence
+        assert "steadiest" not in sentence

@@ -202,7 +202,7 @@
   display: none;
 }
 
-/* The answer (two to four sentences): the most important line on the page, in the text face, left-aligned
+/* The answer (two to five sentences): the most important line on the page, in the text face, left-aligned
    at every width (merge F, H31): justified, its two figures left gaps between words. */
 .po-answer {
   background: #FFFFFF;
@@ -713,7 +713,7 @@
   -webkit-hyphens: manual;
 }
 
-/* The swipe hint under a table with a column for each method (merge F, H08). Below 1024px only,
+/* The swipe hint under a table with a column for each method (merge F, H08). At any width,
    and only while the frame can scroll sideways: the frame's scroll timeline (the one that
    draws the shadow on the metric column) is shared with the hint, and an animation on an
    inactive timeline has no effect, so the hint stays collapsed until the table overflows. The
@@ -727,6 +727,21 @@
   color: #6B6878;
   font-size: 0.85rem;
   margin: -0.35rem 0 0.6rem;
+}
+
+/* Two wordings in one line (T04): "Swipe" up to 640px, the app's phone width, "Scroll" above. */
+.po-swipe__narrow {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .po-swipe__wide {
+    display: none;
+  }
+
+  .po-swipe__narrow {
+    display: inline;
+  }
 }
 
 /* Collapsed, not display: none: an element with no box runs no animation. */
@@ -1326,7 +1341,7 @@
 
 /* "Back to the top" at the end of each section of the document (merge G, N17). */
 .po-back-top {
-  margin: 0.4rem 0 0;
+  margin: 0.4rem 0 0.5rem; /* T16: the link does not touch the card's edge */
   font-size: 0.86rem;
   text-align: right;
 }
@@ -1575,7 +1590,7 @@
 
 /* The Name column (merge F, H11): text, so left-aligned like its cells, and narrow enough to
    wrap a long name onto a second line, so the figures keep their room. */
-.po-table--data thead th:nth-child(2) {
+.po-table--data thead th.po-table__name-head {
   text-align: left;
   min-width: 8rem;
   padding-left: 0.7rem; /* where the names below it start, not the room a dot would need */
@@ -1607,7 +1622,7 @@
 /* On a phone the Name column goes and the name sits in small type under the ticker, so the
    Asset column is the only one that stays in place and the figures show beside it. */
 @media (max-width: 640px) {
-  .po-table--data thead th:nth-child(2),
+  .po-table--data thead th.po-table__name-head,
   .po-table--data td.po-table__text {
     display: none;
   }
@@ -1676,7 +1691,9 @@
   .po-table--returns tbody th {
     padding-left: 2.2rem; /* 0.7rem, the cells' own, plus the hanging 1.5rem */
     text-indent: -1.5rem;
-    min-width: 13rem; /* "Ending value of 1 USD" and "Maximum drawdown" on one line */
+    /* "Growth per year (compound)", the longest row name, and the others on one line */
+    min-width: 16rem;
+    max-width: 16rem;
   }
 
   .po-table--returns tbody th .po-info {
@@ -1834,27 +1851,26 @@
   }
 }
 
-/* H08: the swipe hint (see .po-swipe) collapses to nothing and opens only while its table's
-   frame can scroll. Below 1024px, not only on phones: from 640 to 1023px the control panel
-   opens over a narrower page and the comparison table scrolls too. */
-@media (max-width: 1023px) {
-  @supports (animation-timeline: scroll()) {
-    [data-testid="stMarkdownContainer"]:has(.po-swipe) {
-      timeline-scope: --po-table;
-    }
-
-    .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-swipe {
-      display: block;
-      max-height: 0;
-      opacity: 0;
-      overflow: hidden;
-      margin: 0;
-      animation: po-swipe-show linear both;
-      animation-timeline: --po-table;
-    }
+/* H08, T04 (merge H): the swipe hint (see .po-swipe) collapses to nothing and opens only while
+   its table's frame can scroll, at any width: a table can overflow beside the open panel
+   (640 to 1100px) and on phones. Two wordings share the line: "Swipe" up to 640px, the app's
+   phone width, "Scroll" above it. Without scroll timelines the hint stays hidden: the table's
+   width depends on its content (tickers, names), so a count of methods cannot say reliably
+   whether it overflows. */
+@supports (animation-timeline: scroll()) {
+  [data-testid="stMarkdownContainer"]:has(.po-swipe) {
+    timeline-scope: --po-table;
   }
-  /* Without scroll timelines the hint stays hidden: the table's width depends on its content
-     (tickers, names), so a count of methods cannot say reliably whether it overflows. */
+
+  .stMainBlockContainer [data-testid="stMarkdownContainer"] p.po-swipe {
+    display: block;
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    margin: 0;
+    animation: po-swipe-show linear both;
+    animation-timeline: --po-table;
+  }
 }
 
 /* The single assets' tickers on the frontier chart (G3): their room is judged for a plot at

@@ -3,12 +3,16 @@
 Every number in the answer is formatted from a field of the results or the inputs, or is a
 count of methods or assets; the words are fixed. The answer describes what the methods did
 on this history ("with hindsight": they are built and measured on the same period). It is not
-advice. "Cash" is the risk-free rate. It is two to four short sentences: the method that
+advice. "Cash" is the risk-free rate. It is two to five short sentences: the method that
 earned the most above cash for its risk (or the statement that none did), then the steadiest
 mix; where the first would pass MAX_WORDS, the count of methods that could be computed, and if
 that is not enough the best's figures, get a sentence of their own. Two is usual, three when
-the best is shared or tied or the first sentence is split, four only when a method in scope
-has no result as well and the count no longer fits inside the opener.
+the best is shared or tied or the first sentence is split, four when a method in scope has no
+result as well and the count no longer fits inside the opener. When the best ended the period
+below what cash would have given (`growth_of_cash`, judged on the values as printed), one
+sentence after its figures says so and why; five sentences only when that comes on top of a
+four-sentence form. When every compared portfolio shows the lowest volatility, one sentence
+says they were about equally steady instead of naming them all.
 
 Four rules keep it true. It compares only the methods in scope: the ones the visitor ticked
 (`selected`), all five by default. It only speaks for the methods that have a result: one
@@ -27,11 +31,12 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 import numpy as np
+import pandas as pd
 
 from optimizer.estimators import Inputs
 from optimizer.methods import METHODS, OptimizationError
 from optimizer.methods.max_sharpe import max_return_weights
-from optimizer.metrics import PortfolioResult, RunResult
+from optimizer.metrics import PortfolioResult, RunResult, growth_of_cash, growth_of_one
 
 SAME_WEIGHTS_TOLERANCE = 1e-6  # every weight within 0.0001 points: the same portfolio
 SHARPE_DECIMALS = 2  # the precision at which a Sharpe ratio is shown, and at which it ties
@@ -123,6 +128,50 @@ NO_RESULT_SELECTED = (
 )
 NOTHING_SELECTED = "no method is selected."
 
+# The best ended the period below cash (T03): one sentence after its figures. {ending} is its
+# ending value of 1 USD; for tied portfolios the highest of theirs, "or less". At or above 1 USD
+# the money grew, so cash's own ending value is said too. Each is at most MAX_WORDS.
+EVEN_SO = (
+    "even so, 1 USD in it ended the period at {ending}: with swings this large, the money grows "
+    "less than the average suggests."
+)
+EVEN_SO_GREW = (
+    "even so, 1 USD in it ended the period at {ending} ({cash_ending} in cash): with swings, "
+    "money grows less than the average suggests."
+)
+EVEN_SO_EACH = (
+    "even so, 1 USD in each ended the period at {ending} or less: with swings this large, money "
+    "grows less than the average suggests."
+)
+EVEN_SO_EACH_GREW = (
+    "even so, 1 USD in each ended the period at {ending} or less, below cash: with swings, money "
+    "grows less than the average suggests."
+)
+# Every compared portfolio shows the same lowest volatility (T06): one sentence instead of the
+# list. {equally} is "all 4 methods", "both methods", or "both" after an opener that already
+# names the methods you selected.
+EQUALLY_STEADY = "{equally} were about equally steady, with {swings} near {steadiest_volatility}."
+EQUALLY_STEADY_AFTER_CASH = (
+    "{equally} were about equally steady, with swings (volatility) near {steadiest_volatility} "
+    "a year."
+)
+EQUALLY_STEADY_BELOW_CASH = (
+    "{opener}{equally} were about equally steady, with swings (volatility) near "
+    "{steadiest_volatility} a year."
+)
+ALL_METHODS = "all {solved} methods"
+BOTH_METHODS = "both methods"
+BOTH = "both"
+# The templates that carry the best's figures: the T03 sentence follows the first of them.
+FIGURES = (
+    BEST,
+    TWO_TIED,
+    AVERAGED,
+    TWO_TIED_FIGURES,
+    SHARED_PORTFOLIO_BEST,
+    AVERAGED_AND_STEADIEST,
+)
+
 # Which methods a comparison is among: `count` in scope, `solved` of them with a result. Both
 # are at least 2 wherever they are printed. The one place these phrases live. Where the first
 # sentence would be too long, the count of methods that could be computed is a sentence of its
@@ -168,6 +217,11 @@ def format_rate(value: float) -> str:
     """The risk-free rate as the answer prints it: RATE_DECIMALS in percent, like the slider,
     never "-0.00%"."""
     return f"{round(value * 100, RATE_DECIMALS) + 0.0:.{RATE_DECIMALS}f}%"
+
+
+def format_usd(value: float) -> str:
+    """A value of 1 USD invested as the Returns tab prints it: "0.68 USD"."""
+    return f"{round(value, 2) + 0.0:.2f} USD"
 
 
 def format_sharpe(value: float) -> str:
@@ -246,14 +300,19 @@ def say(values: dict, *plans: list[str]) -> list[str]:
 
 
 def one_sentence_answer(
-    run: RunResult, inputs: Inputs, selected: Sequence[str] | None = None
+    run: RunResult,
+    inputs: Inputs,
+    selected: Sequence[str] | None = None,
+    prices: pd.DataFrame | None = None,
 ) -> str:
     """The answer shown above the results, for the results of `run_all(inputs)`.
 
     `selected` holds the keys of the methods to speak for, in any order; None means all five.
     Only those methods are compared and named. An empty selection gives "No method is
-    selected."; a key that is not a method raises ValueError. (The name is from the version
-    that was one sentence; the answer is now two to four sentences.)
+    selected."; a key that is not a method raises ValueError. `prices` are the prices the
+    inputs were built from; with them the answer says when the best ended the period below
+    cash, without them it never does. (The name is from the version that was one sentence; the
+    answer is now two to five sentences.)
     """
     names = {method.key: method.name for method in METHODS}
     if selected is None:
@@ -366,17 +425,62 @@ def one_sentence_answer(
         "mix": MIX if len(steadiest) == 1 else MIXES,
         "swings": SWINGS,
     }
+    # Every compared portfolio shows the lowest volatility: one sentence for all of them.
+    if len(steadiest) == len(portfolios):
+        values["equally"] = (ALL_METHODS if solved > 2 else BOTH_METHODS).format(**values)
+        # "Looking back at the 2 methods you selected, both were ..."
+        values["equally_after_opener"] = (
+            BOTH if solved == 2 and complete and not everything else values["equally"]
+        )
+
+    def steady(template):
+        """The steadiest sentence, or the one for all of them when every portfolio is as steady."""
+        if "equally" not in values:
+            return template
+        if template == STEADIEST_AFTER_CASH:
+            return EQUALLY_STEADY_AFTER_CASH
+        if template == STEADIEST_BELOW_CASH:
+            return EQUALLY_STEADY_BELOW_CASH.replace("{equally}", "{equally_after_opener}")
+        return EQUALLY_STEADY
+
+    def even_so(groups):
+        """The sentence that says the best ended the period below cash, or None. Judged on the
+        values as printed, so it never sets two equal figures against each other."""
+        if prices is None:
+            return None
+        cash = growth_of_cash(prices, inputs.rf, inputs.periods_per_year).iloc[-1]
+        cash = round(float(cash), 2)
+        ending = max(round(float(growth_of_one(prices, g[0].weights).iloc[-1]), 2) for g in groups)
+        if ending >= cash:
+            return None
+        values.update(ending=format_usd(ending), cash_ending=format_usd(cash))
+        if len(groups) == 1:
+            return EVEN_SO if ending < 1 else EVEN_SO_GREW
+        return EVEN_SO_EACH if ending < 1 else EVEN_SO_EACH_GREW
+
+    def told(sentence, *plans):
+        """The plans with the sentence after the one that gives the best's figures, or after
+        the first when none does."""
+        if sentence is None:
+            return plans
+        placed = []
+        for plan in plans:
+            at = next((i for i, template in enumerate(plan) if template in FIGURES), 0)
+            placed.append([*plan[: at + 1], sentence, *plan[at + 1 :]])
+        return placed
+
     highest = max(sharpe(group) for group in portfolios)
     if highest <= 0:
         # Is it true of every allowed portfolio, or only of the methods in scope?
         excess = inputs.mu.to_numpy() - inputs.rf
         best_possible = max_return_weights(excess, min(inputs.max_weight, 1.0)) @ excess
         if best_possible > 0:
-            return together(say(values, [NONE_ABOVE_CASH, STEADIEST_AFTER_CASH]))
+            return together(say(values, [NONE_ABOVE_CASH, steady(STEADIEST_AFTER_CASH)]))
         # Maximum Sharpe has no result here by definition, and the first clause says why.
         if everything and missing == [names["max_sharpe"]]:
             values |= {"opener": WITH_HINDSIGHT, "counted": ""}
-        return together([NOTHING_BEATS_CASH.format(**values), *say(values, [STEADIEST_BELOW_CASH])])
+        below = steady(STEADIEST_BELOW_CASH)
+        return together([NOTHING_BEATS_CASH.format(**values), *say(values, [below])])
 
     # Above cash is judged on the true value: a portfolio that did not beat cash is never
     # among the best, even if its ratio prints the same. One set of figures per portfolio
@@ -395,8 +499,11 @@ def one_sentence_answer(
             return together(
                 say(
                     values,
-                    [BEST, ITSELF_ALSO_STEADIEST],
-                    [BEST_CLAIM, AVERAGED_AND_STEADIEST],
+                    *told(
+                        even_so([best]),
+                        [BEST, ITSELF_ALSO_STEADIEST],
+                        [BEST_CLAIM, AVERAGED_AND_STEADIEST],
+                    ),
                 )
             )
         shared_keys = [result.key for result in best]
@@ -405,7 +512,13 @@ def one_sentence_answer(
             "cause": BECAUSE_OF_THE_CAP if cap_sets_the_weights(shared_keys, inputs) else "",
         }
         return together(
-            say(values, [SHARED_PORTFOLIO, SHARED_PORTFOLIO_BEST, ITSELF_ALSO_STEADIEST])
+            say(
+                values,
+                *told(
+                    even_so([best]),
+                    [SHARED_PORTFOLIO, SHARED_PORTFOLIO_BEST, ITSELF_ALSO_STEADIEST],
+                ),
+            )
         )
 
     leader = next((g for g in tied if any(r.key == "max_sharpe" for r in g)), None)
@@ -427,9 +540,11 @@ def one_sentence_answer(
                 any(group is other for other in close) for group in steadiest
             ):
                 values["steadiest"] = IT if len(steadiest) == 1 else THEY
+        end = steady(end)
         # Without the best's figures, the steadiest sentence is where swings is first used.
         defined = end.replace("{swings}", SWINGS_DEFINED)
-        return together(say(values, [BEST, CAME_CLOSE, end], [BEST_CLAIM, CAME_CLOSE, defined]))
+        plans = told(even_so([leader]), [BEST, CAME_CLOSE, end], [BEST_CLAIM, CAME_CLOSE, defined])
+        return together(say(values, *plans))
 
     whole, claim, figures = BEST, BEST_CLAIM, AVERAGED
     if len(tied) > 1:
@@ -449,6 +564,8 @@ def one_sentence_answer(
             values["steadiest"] = THEY
             if whole == TWO_TIED:
                 end = BOTH_ALSO_STEADIEST
+    end = steady(end)
+    sentence = even_so(tied)
     if whole == claim:
-        return together(say(values, [whole, end]))
-    return together(say(values, [whole, end], [claim, figures, end]))
+        return together(say(values, *told(sentence, [whole, end])))
+    return together(say(values, *told(sentence, [whole, end], [claim, figures, end])))

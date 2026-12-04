@@ -10,14 +10,22 @@ import json
 import re
 import sys
 from html import escape, unescape
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from optimizer.data import get_prices
-from optimizer.estimators import build_inputs
+from optimizer.estimators import annualization_factor, build_inputs
 from optimizer.methods import METHODS
-from optimizer.metrics import NO_DRAWDOWN, Drawdown, growth_of_one, max_drawdown, run_all
+from optimizer.metrics import (
+    NO_DRAWDOWN,
+    Drawdown,
+    growth_of_one,
+    growth_per_year,
+    max_drawdown,
+    run_all,
+)
 from test_app_inputs import TABS
 from test_app_links import heading_ids
 from test_app_risk import fail_max_sharpe
@@ -31,14 +39,22 @@ from test_app_smoke import (
 from test_app_tabs import CONTRACT_COLORS, METHOD_HEADER, NO_RESULT, PALETTE, chart, numbers
 
 KEYS = [m.key for m in METHODS]
+GROWTH_ROW = "Growth per year (compound)"
+GROWTH_HELP = (
+    "How fast the money actually grew each year, known as the compound annual growth rate "
+    "(CAGR). It is not the same as the average return: large swings pull it lower, even below "
+    "zero, and small ones can leave it slightly higher."
+)
 ROWS = [
     "Ending value of 1 USD",
+    GROWTH_ROW,
     "Maximum drawdown",
     "Recovery time of the deepest fall in trading days",
 ]
 CRYPTO_RECOVERY = "Recovery time of the deepest fall in days with a price"
 RETURNS_LINKS = {
     "growth-of-1-usd",
+    "growth-per-year-compound",
     "returns-over-the-period",
     "maximum-drawdown",
     "recovery-time-of-the-deepest-fall",
@@ -99,6 +115,10 @@ def usd(value: float) -> str:
     return f"{round(value, 2) + 0.0:.2f} USD"
 
 
+def rate(value: float) -> str:  # one decimal, like the other percent rows
+    return f"{round(value * 100, 1) + 0.0:.1f}%"
+
+
 def fall(depth: float) -> str:
     return f"{round(-depth * 100, 1) + 0.0:.1f}%"
 
@@ -145,7 +165,7 @@ def test_the_tab_draws_no_heading_with_an_id_and_links_each_part():
     assert [i for m in returns_text(at) for i in heading_ids(m)] == []
     found = re.findall(r'href="\?tab=methodology#([^"]+)"', markup)
     assert set(found) == RETURNS_LINKS
-    assert len(found) == 5  # two headings and three rows
+    assert len(found) == 6  # two headings and four rows
     ids = re.findall(r' id="([^"]+)"', "\n".join(m.value for m in at.main.markdown))
     assert len(ids) == len(set(ids))
 
@@ -200,11 +220,41 @@ def test_the_summary_is_the_packages_ending_value_and_deepest_fall():
     for column, key in enumerate(KEYS):
         drawdown = max_drawdown(growth[key])
         assert rows[ROWS[0]][column] == usd(growth[key].iloc[-1])
-        assert rows[ROWS[1]][column] == fall(drawdown.depth)
-        assert rows[ROWS[1]][column].startswith("-")  # a fall
-        assert rows[ROWS[2]][column] == recovery(drawdown)
+        assert rows[ROWS[1]][column] == rate(growth_per_year(growth[key], 252))
+        assert rows[ROWS[2]][column] == fall(drawdown.depth)
+        assert rows[ROWS[2]][column].startswith("-")  # a fall
+        assert rows[ROWS[3]][column] == recovery(drawdown)
     labels = sys.modules["labels"]
     assert labels.RECOVERY_NOTE["trading"] in unescape(returns_markup(at))
+
+
+def test_the_growth_per_year_row_sits_under_the_ending_value_with_its_help_and_link():
+    at = run_app()
+    labels = sys.modules["labels"]
+    markup = returns_markup(at)
+
+    _, rows = summary(at)
+    assert list(rows)[:2] == ["Ending value of 1 USD", GROWTH_ROW]
+    assert labels.SUMMARY_ROWS["growth_per_year"].definition == GROWTH_HELP
+    assert unescape(markup).count(GROWTH_HELP) >= 1
+    row = markup[markup.index("About Growth per year") :]
+    assert 'href="?tab=methodology#growth-per-year-compound"' in row.split("</tr>")[0]
+    # The anchor is a heading of the methodology the tab draws.
+    anchor = labels.methodology_anchor(labels.METHODOLOGY_SECTIONS["growth-per-year-compound"])
+    assert anchor == "growth-per-year-compound"
+    assert "### Growth per year (compound)" in (
+        Path(__file__).resolve().parent.parent / "docs" / "methodology.md"
+    ).read_text(encoding="utf-8")
+
+
+def test_the_tab_annualizes_like_the_inputs_of_the_selection():
+    # The growth per year uses the tab's own factor; it must be the one the package built the
+    # inputs with, for stocks and for a crypto-only selection.
+    prices = example_prices()
+    for kind, periods in (("equity", 252), ("cryptocurrency", 365)):
+        types = dict.fromkeys(prices.columns, kind)
+        assert annualization_factor(types) == periods
+        assert build_inputs(prices, 0.04, 0.5, asset_types=types).periods_per_year == periods
 
 
 def test_the_recovery_time_always_carries_its_unit():
@@ -280,7 +330,7 @@ def test_a_crypto_only_selection_counts_days_with_a_price(monkeypatch):
     assert not at.exception
     labels = sys.modules["labels"]
     _, rows = summary(at)
-    assert list(rows) == ROWS[:2] + [CRYPTO_RECOVERY]
+    assert list(rows) == ROWS[:3] + [CRYPTO_RECOVERY]
     assert all(c.isdigit() or c in ("Not yet recovered", "No fall") for c in rows[CRYPTO_RECOVERY])
     text = unescape(returns_markup(at))
     assert labels.RECOVERY_NOTE["crypto"] in text and "trading day" not in text
@@ -492,9 +542,10 @@ def test_not_yet_recovered_is_one_narrow_span_in_every_column():
 
 
 def test_the_first_column_is_wide_enough_for_the_long_row_names():
-    # N15: "Ending value of 1 USD" and "Maximum drawdown" take one line at 1280 px (measured in
-    # the browser: 213 px wide, 46 px high); the pin is the stylesheet's minimum width.
+    # N15, T13: "Ending value of 1 USD", "Growth per year (compound)" and "Maximum drawdown"
+    # take one line at 1280 px (measured in the browser: 16rem leaves the longest, the growth
+    # row, 45 px high); the pin is the stylesheet's minimum width.
     run_app()
     css = (sys.modules["components.page"].STYLE).read_text(encoding="utf-8")
     desktop = css[css.index("@media (min-width: 641px) {\n  .po-table--returns tbody th {") :]
-    assert "min-width: 13rem;" in desktop[: desktop.index("}")]
+    assert "min-width: 16rem;" in desktop[: desktop.index("}")]

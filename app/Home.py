@@ -1,4 +1,5 @@
 import sys
+from datetime import date
 from pathlib import Path
 
 import streamlit as st
@@ -172,9 +173,9 @@ def show_results(data_line_slot, box_slot: dict, typed: bool, added: list[str]) 
     choice = sidebar.data_controls(cache.risk_free())
     box_slot["notes"] = choice.box_notes
 
-    def data_notes(notes) -> None:
+    def data_notes(notes, page_only=()) -> None:
         notes = taken_out + notes
-        page.data_notes(notes)
+        page.data_notes(notes + list(page_only))
         if typed:  # the notes about what was just typed are also drawn under the box
             with choice.box_notes:
                 page.data_notes(notes)
@@ -213,7 +214,7 @@ def show_results(data_line_slot, box_slot: dict, typed: bool, added: list[str]) 
         page.nothing_usable(data.notes, data_notes)
         return False
 
-    data_notes(data.notes)
+    data_notes(data.notes, page.last_price_notes(data.end, date.today()))
 
     if not model.cap.feasible:
         page.notice(

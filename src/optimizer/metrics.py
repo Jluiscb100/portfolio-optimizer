@@ -162,6 +162,27 @@ def growth_of_one(prices: pd.DataFrame, weights: pd.Series) -> pd.Series:
     return pd.concat([pd.Series([1.0], index=prices.index[:1]), growth])
 
 
+def growth_of_cash(prices: pd.DataFrame, rf: float, periods_per_year: int) -> pd.Series:
+    """What 1 USD held as cash is worth on each price date: it earns rf / periods_per_year on
+    every daily return of the prices, so 1.0 on the first date and (1 + rf / P) ** t after t
+    daily returns. The basis of the average return and the Sharpe ratio: pass
+    `Inputs.periods_per_year`, and cash averages exactly rf a year. The rate is the one given,
+    held over the whole period (not what cash actually paid then).
+    """
+    steps = np.arange(len(prices))
+    return pd.Series((1 + rf / periods_per_year) ** steps, index=prices.index)
+
+
+def growth_per_year(growth: pd.Series, periods_per_year: int) -> float:
+    """The compound growth per year (CAGR) of a value series such as growth_of_one:
+    (W_T / W_0) ** (periods_per_year / T) - 1, with T the number of daily returns (one fewer
+    than the values). On the same basis as the average return: pass `Inputs.periods_per_year`
+    (252, or 365 when every asset is crypto), so a year is that many daily returns.
+    """
+    periods = len(growth) - 1
+    return float(growth.iloc[-1] / growth.iloc[0]) ** (periods_per_year / periods) - 1
+
+
 @dataclass
 class Drawdown:
     depth: float  # the largest fall from a peak, as a positive fraction (0.25 is 25%); 0.0 if none

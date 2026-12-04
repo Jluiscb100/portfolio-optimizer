@@ -125,12 +125,12 @@ def answer(
     types: TypesKey,
     selected: tuple[str, ...],
 ) -> str:
-    """The answer (two to four sentences), the one place it is built; the selection is part of
+    """The answer (two to five sentences), the one place it is built; the selection is part of
     the key."""
     run = results(price_frame, rf, max_weight, covariance, types)[0]
     inputs = inputs_for(price_frame, rf, max_weight, covariance, types)
     if ANSWER_FOLLOWS_SELECTION:
-        return one_sentence_answer(run, inputs, selected=list(selected))
+        return one_sentence_answer(run, inputs, selected=list(selected), prices=price_frame)
     return one_sentence_answer(run, inputs)
 
 

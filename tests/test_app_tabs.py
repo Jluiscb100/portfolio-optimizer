@@ -41,6 +41,7 @@ from optimizer.frontier import (
 from optimizer.methods import METHODS, MaxSharpe, MinVariance, OptimizationError
 from optimizer.metrics import run_all
 from optimizer.narrative import format_percent
+from test_app_phone_tables import rules as css_rules
 from test_app_smoke import (
     METHOD_NAMES,
     STYLE_FILE,
@@ -649,7 +650,11 @@ def test_the_weights_table_is_the_packages_weights():
     assert markup.count('<th scope="row">') == 10 and "<script" not in markup
     assert tab_text(at, 1)[0] == WEIGHTS_INTRO
     caption = "Shade: darker means closer to the max weight per asset (30%)."
-    hint = '<p class="po-swipe">Swipe the table to see the other methods.</p>'
+    hint = (
+        '<p class="po-swipe"><span class="po-swipe__wide">Scroll the table sideways to see the '
+        'other methods.</span><span class="po-swipe__narrow">Swipe the table to see the other '
+        "methods.</span></p>"
+    )
     assert markup.endswith(f'</table></div>{hint}<p class="po-table-note">{caption}</p>')
     assert one_sentence(WEIGHTS_INTRO)
 
@@ -1055,7 +1060,8 @@ def test_the_empty_state_message_is_centered_at_every_width():
     assert len(re.findall(r"\.[\w-]+|\[[^\]]+\]", message)) > len(
         re.findall(r"\.[\w-]+|\[[^\]]+\]", phone)
     )
-    assert "po-empty p" not in re.search(r"@media \(max-width: 640px\) \{(.*)\n\}\n", css, re.S)[1]
+    narrow = [sel for sel, _, inside in css_rules(css) if inside]  # every max-width block alone
+    assert narrow and not [s for s in narrow if ".po-empty p" in s]
 
 
 def test_the_table_fits_its_frame_by_wrapping_method_names_only():
@@ -1420,10 +1426,8 @@ def test_the_tickers_drawn_beside_the_dots_never_cover_each_other():
     # hides them all; hover says each one.
     css = STYLE_FILE.read_text(encoding="utf-8")
     sheet = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-    narrow = [part.split("\n}")[0] for part in sheet.split("@media (max-width: 1023px)")[1:]]
-    assert any(".st-key-po-chart-frontier g.textpoint" in block for block in narrow)
-    phone = sheet.split("@media (max-width: 640px)")[1].split("\n}")[0]
-    assert ".st-key-po-chart-frontier g.textpoint" not in phone
+    hidden = [s for s, body, inside in css_rules(sheet) if inside and "display: none" in body]
+    assert ".st-key-po-chart-frontier g.textpoint" in hidden
 
 
 def test_the_example_draws_every_ticker_that_has_room_and_the_legend_mark_is_styled():
@@ -1965,7 +1969,10 @@ def test_the_lines_points_are_also_a_table_that_needs_no_pointer():
     line = traces(chart(at, "frontier"), "frontier")["line"]
     for i, (volatility, average, sharpe, held) in enumerate(rows):
         point = frontier.points.loc[i]
-        assert [average, volatility, sharpe] == shown(point) == line["customdata"][i][:3]
+        # The hover box keeps the metric's own decimals; the table's volatility has two (T12).
+        hover = line["customdata"][i][:3]
+        assert [average, sharpe] == [shown(point)[0], shown(point)[2]] == [hover[0], hover[2]]
+        assert volatility == f"{point['volatility'] * 100:.2f}%"
         top = frontier.weights.loc[i].nlargest(3)
         assert held == ", ".join(
             f"{a} {format_percent(w)}" for a, w in top.items() if format_percent(w) != "0.0%"

@@ -165,8 +165,12 @@ HIGHLIGHT_NOTE = "Highlighted: the strongest value in each row among the methods
 HIGHLIGHT_SECTION = "comparison-table"
 # Under the comparison table, above the tab bar, for everyone: where the rest of the page is.
 MORE_BELOW = "More below: weights, risk, inputs, data, returns and the methodology."
-# Under each table with a column for each method, at phone width, while it scrolls sideways.
+# Under each table with a column for each method, while it scrolls sideways: the phone wording
+# (below 641 px, where the app's phone rules start) and the one for wider screens.
 SWIPE_HINT = "Swipe the table to see the other methods."
+# With the data notes (info) when the last price is of the day the page is opened (T07).
+LAST_PRICE_TODAY = "The last price is today's and may not be a closing price yet."
+SCROLL_HINT = "Scroll the table sideways to see the other methods."
 
 
 def label(key: str) -> str:
@@ -863,8 +867,9 @@ COVARIANCE_SOURCE = {
 # Returns tab, merge D (components/tab_returns.py, charts/returns.py). Two blocks: the growth of
 # 1 USD for each ticked method, and a summary per method with its ending value, its maximum
 # drawdown and the recovery time of that deepest fall (owner's decisions of 2 Dec: constant
-# weights, labelled "rebalanced daily to the same weights"; the ending value, not a compound
-# rate; the depth as a fall; never "maximum drawdown duration").
+# weights, labelled "rebalanced daily to the same weights"; the depth as a fall; never "maximum
+# drawdown duration"). The ending value is the plain figure; the compound growth per year (CAGR,
+# merge H, T13) is its own row under it, the package's `metrics.growth_per_year`.
 TAB_RETURNS = "Returns"
 RETURNS_INTRO = (
     "What 1 USD in each portfolio would have become over the period you chose, and how deep "
@@ -874,6 +879,7 @@ RETURNS_SECTIONS = {
     "growth": "growth-of-1-usd",
     "summary": "returns-over-the-period",
     "ending": "growth-of-1-usd",
+    "growth_per_year": "growth-per-year-compound",
     "drawdown": "maximum-drawdown",
     "recovery": "recovery-time-of-the-deepest-fall",
 }
@@ -881,6 +887,7 @@ METHODOLOGY_SECTIONS.update(
     {
         "returns-over-the-period": "Returns over the period",
         "growth-of-1-usd": "Growth of 1 USD",
+        "growth-per-year-compound": "Growth per year (compound)",
         "maximum-drawdown": "Maximum drawdown",
         "recovery-time-of-the-deepest-fall": "Recovery time of the deepest fall",
     }
@@ -930,6 +937,12 @@ SUMMARY_ROWS = {
         "Ending value of 1 USD",
         "What 1 USD invested on the first day was worth on the last day, rebalanced daily to "
         "the same weights.",
+    ),
+    "growth_per_year": SummaryRow(
+        "Growth per year (compound)",
+        "How fast the money actually grew each year, known as the compound annual growth rate "
+        "(CAGR). It is not the same as the average return: large swings pull it lower, even "
+        "below zero, and small ones can leave it slightly higher.",
     ),
     "drawdown": SummaryRow(
         "Maximum drawdown",
