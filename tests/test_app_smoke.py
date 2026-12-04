@@ -1698,6 +1698,11 @@ def test_the_sentence_is_built_from_inputs_that_carry_the_asset_types(monkeypatc
 # The panel, merge F (H04, H06, H28, H32, H34, H36, H39, O1).
 
 
+def css_rule(css: str, selector: str) -> str:
+    """The body of the stylesheet's first rule for exactly this selector."""
+    return re.search(rf"(?:^|\}}\s*){re.escape(selector)} \{{(.*?)\}}", css, re.S).group(1)
+
+
 def css_text() -> str:
     return re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
 
@@ -1707,7 +1712,12 @@ def test_the_period_is_three_options_and_an_exact_dates_checkbox_below():
 
     assert at.button_group[0].options == ["3 years", "5 years", "10 years"]
     box = at.checkbox(key="exact_dates")
-    assert box.label == "Exact dates" and box.value is False and box.help
+    assert box.label == "Exact dates" and box.value is False
+    # N01: the help is a control beside the box, not in its label, so pressing the "?" never
+    # ticks it (checked with a real click and taps in the browser).
+    assert not box.help
+    helps = [m.help for m in at.sidebar.markdown if m.help and "first and last day" in m.help]
+    assert helps == ["Choose the first and last day yourself, for example to compare two periods."]
     assert not at.date_input  # the date pickers appear only when it is ticked
 
     at = box.check().run()
@@ -1733,6 +1743,19 @@ def test_the_asset_box_asks_for_a_ticker_and_has_no_select_all():
 
     assert box.placeholder == "Type a ticker, press Enter"
     assert box.select_all == 0  # False: the menu does not offer "Select all"
+
+
+def test_the_table_and_start_rules_of_merge_g():
+    css = css_text()
+
+    # N04: no right margin on the tables at phone width; the desktop margin stays.
+    assert "margin: 0.25rem 2.5rem 0.75rem 0;" in css_rule(css, ".po-table-wrap")
+    phone = css[css.rindex("@media (max-width: 640px)") :]
+    assert re.search(r"\.po-table-wrap \{\s*margin-right: 0;", phone)
+    # N05: the "Start here" box spans the column; only what is inside it keeps 50rem.
+    assert ".st-key-po-start {" not in css  # the box itself has no width of its own
+    inner = css_rule(css, ".st-key-po-start details > :not(summary)")
+    assert "max-width: 50rem" in inner and "container-type: inline-size" in inner
 
 
 def test_the_panel_stylesheet_rules_of_merge_f():

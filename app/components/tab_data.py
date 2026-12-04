@@ -85,16 +85,23 @@ def keys(links: dict[str, str]) -> str:
     )
 
 
+def asset_name(name: str) -> str:
+    """The name again, in small type under the ticker: shown on phones only, where the Name
+    column is hidden so that only the Asset column stays frozen (style.css)."""
+    return f'<span class="po-asset-name">{escape(name)}</span>' if name else ""
+
+
 def stats_table(stats: pd.DataFrame, names: dict[str, str]) -> str:
     """names: PriceData.names. The Name column follows the ticker; a ticker the data layer has
-    no name for gets an empty cell, never a guess."""
+    no name for gets an empty cell, never a guess. The name also sits under the ticker, for
+    phones."""
     head = (
         f'<th scope="col">{escape(STATS_FIRST_COLUMN)}</th>'
         f'<th scope="col">{escape(STATS_NAME_COLUMN)}</th>'
         + "".join(f'<th scope="col">{escape(c.label)}</th>' for c in STATS_COLUMNS.values())
     )
     body = "".join(
-        f'<tr><th scope="row">{escape(str(asset))}</th>'
+        f'<tr><th scope="row">{escape(str(asset))}{asset_name(names.get(asset, ""))}</th>'
         f'<td class="po-table__text">{escape(names.get(asset, ""))}</td>'
         + "".join(cell(key, row[key]) for key in STATS_COLUMNS)
         + "</tr>"

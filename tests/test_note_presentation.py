@@ -222,7 +222,7 @@ def scenarios() -> list[Scenario]:
             },
             (
                 "REMOVED",
-                "REASON_NO_PRICES",
+                "REASON_NO_PRICES_UNKNOWN",
                 "TEXT_NO_ANSWER",
                 "TEXT_LEFT_OUT_NO_HISTORY",
                 "TEXT_LEFT_OUT_MISSING",
@@ -286,7 +286,7 @@ def scenarios() -> list[Scenario]:
             end,
             failing_download,
             {"ALSONOT": (None, None)},  # NOTSAVED is a symbol Yahoo knows; ALSONOT a typo
-            ("TEXT_YAHOO_NONE", "TEXT_NO_ANSWER", "REMOVED", "REASON_NO_PRICES"),
+            ("TEXT_YAHOO_NONE", "TEXT_NO_ANSWER", "REMOVED", "REASON_NO_PRICES_UNKNOWN"),
         ),
         Scenario(
             "every ticker rejected, for its currency or its type",

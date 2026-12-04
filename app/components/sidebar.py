@@ -339,11 +339,16 @@ def data_controls(risk_free) -> DataChoice:
                 "two different periods."
             ),
         )
-        exact = st.checkbox(
-            EXACT_DATES,
-            key=EXACT_KEY,
-            help="Choose the first and last day yourself, for example to compare two periods.",
-        )
+        # The "?" sits beside the checkbox, not in its label, so pressing it never ticks the box.
+        with st.container(
+            horizontal=True, gap="small", vertical_alignment="center", key="po-exact"
+        ):
+            exact = st.checkbox(EXACT_DATES, key=EXACT_KEY)
+            st.markdown(
+                "​",
+                width="content",
+                help="Choose the first and last day yourself, for example to compare two periods.",
+            )
         years = None if exact else QUICK_PERIODS[st.session_state["period"]]
         if years is None:
             st.session_state.setdefault("start", default_start(today))

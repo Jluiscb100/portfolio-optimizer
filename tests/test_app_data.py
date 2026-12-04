@@ -64,7 +64,9 @@ def stats_table(at) -> tuple[list[str], dict[str, list[str]]]:
     markup = found[0]
     heads = [unescape(h) for h in re.findall(r'<th scope="col">([^<]*)</th>', markup)]
     rows = {}
-    for asset, cells in re.findall(r'<tr><th scope="row">([^<]*)</th>(<td.*?)</tr>', markup):
+    name = r'(?:<span class="po-asset-name">[^<]*</span>)?'
+    row = rf'<tr><th scope="row">([^<]*){name}</th>(<td.*?)</tr>'
+    for asset, cells in re.findall(row, markup):
         rows[unescape(asset)] = [unescape(c) for c in re.findall(r"<td[^>]*>([^<]*)</td>", cells)]
     return heads, rows
 
@@ -182,6 +184,22 @@ def test_the_name_column_follows_the_ticker_and_holds_the_data_layers_names(monk
     assert not at.exception
     _, rows = stats_table(at)
     assert {asset: cells[0] for asset, cells in rows.items()} == {"AAPL": saved["AAPL"], "NVDA": ""}
+
+
+def test_the_name_is_also_under_the_ticker_for_phones():
+    # N03: one markup. Above 640 px the Name column shows and the small name is hidden; below
+    # it the column goes and the name sits under the ticker, so only Asset stays frozen.
+    at = run_app()
+    markup = unescape(data_markup(at))
+    assert '<th scope="row">AAPL<span class="po-asset-name">Apple Inc.</span></th>' in markup
+    css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
+    assert "display: none" in css_rule(css, ".po-asset-name")
+    start = "@media (max-width: 640px) {\n  .po-table--data thead th:nth-child(2)"
+    phone = css[css.index(start) :]
+    phone = phone[: phone.index("\n}\n")]
+    assert "td.po-table__text" in phone and "display: none;" in phone
+    assert ".po-table--data tbody th .po-asset-name" in phone and "display: block;" in phone
+    assert "min-width: 4.5rem" in css_rule(css, ".po-table--data thead th")
 
 
 def test_a_mean_of_zero_or_below_shows_n_a(monkeypatch):
