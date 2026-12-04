@@ -7,14 +7,13 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-04: merge H (Part 11 of `docs/PLAN.md`, the corrections from the third user and design review) is complete on `wip/corrections-3` (`024bc58`, pushed): every item built as the owner decided, change reviews and the browser pass on the final version PASS, the full suite twice alone (1792 passed each). `main` is unchanged (`d375ad8`).
+Updated 2026-12-04: merge H (Part 11 of `docs/PLAN.md`) is on `main` (`7a09c9b`, a merge of `wip/corrections-3`), CI green (run 47410826125). Before it: change reviews and the browser pass on the final version PASS, the full suite twice alone (1792 passed each).
 
-**Whose turn.** The owner: his go for `main`.
+**Whose turn.** The owner reboots the app on Streamlit Community Cloud; then the orchestrator's deployed check.
 
 **Next steps, in order.**
-1. On his go: recheck `context/` and `.playwright-mcp/` untracked and no private paths in the diff from `d375ad8`; merge `wip/corrections-3` into `main`; push; CI.
-2. The owner reboots the app; the deployed check of merge H (the browser pass items on the public URL).
-3. Then, as before: his real-phone checks, the GitHub rename, the handover.
+1. Deployed check of merge H on the public URL, real clicks and taps: T01 at phone width (Inputs covariance and average-return headers, the correlation heatmap's labels in Risk, Data's statistics table), T02 quick Period clicks and arrow keys on both sliders, the T03 sentence on the crypto case against the Returns tab's ending value, the T13 row and its "i", the T04 hint on desktop, T06 with two methods.
+2. Then, as before: his real-phone checks, the GitHub rename, the handover.
 
 **Known items.** Memory is short: one pytest at a time; the full suite runs alone. `.playwright-mcp/` is ignored and untracked; recheck before every push. Back in the browser leaves the app: by the owner's decision, option A of 2 Dec (the app's `anchor.js` replaces the address instead of adding a history entry; a link still shares the selection, and after a "Learn more" Back returns to where the visitor was). Not a finding in any review. Low findings still open from v1: L1 heatmap contrast; M3; R4; B1; two-voter L1; merge D code L1 and L2. "Back to the top" renders left-aligned although its CSS says right (pre-existing).
 
