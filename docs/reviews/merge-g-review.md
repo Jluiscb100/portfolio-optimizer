@@ -107,3 +107,55 @@ A fresh copy, `uv run streamlit run app/Home.py --server.port 8620 --server.head
 | Footer | justified | justified | justified | justified, no gaps | left, no gaps | |
 
 Look and feel, from screenshots at 1280 and 390 px: the violet-to-blue header band; Space Grotesk headings; the method dots in their fixed colours (grey, amber, green, blue, violet); the comparison table's highlight (`#F0EEF5` background, bold ink); the notices in the alert style. Nothing out of place. At 390 px the Weights names wrap in small grey type under each ticker, and the Data tab shows the name under the ticker in the frozen column.
+
+## Change review of the approved builds (7d92d5d)
+
+Bounded change review of `git diff 874c067..7d92d5d` (13 files), against the owner's decisions of 4 Dec in `docs/STATUS.md`. Reviewer on Opus 5.5. The full suite alone at `7d92d5d` (1745 passed) and `ruff` (clean) were run by the orchestrator; here only targeted scripts, one process at a time. Git read-only; `git status` clean at the end (scratch files outside the repo).
+
+**Verdict: PASS.** No findings at Critical, High, Medium or Low. One informational note (G-5).
+
+### 1. N06: Maximum Sharpe named alone when it ties
+
+- **Forms word for word.** A script built every case of `TIE_FORMS` (N1 to N10, the two "3 selected" variants, U1 to U4) from the saved snapshot `data/snapshots/preset_prices.csv` and from `tests/resources/frozen_ties.csv`, with the methods removed as stated, and compared `one_sentence_answer` with the pinned text: identical from both files, all 16. Each pinned text appears verbatim, as a quoted form, in `docs/answer-forms-n06.md`, except "N7, 3 selected", which the document describes in words ("the text is the same with 3 methods"); see G-5.
+- **Owner's pattern.** `CAME_CLOSE = "{close} came close, within {margin} in Sharpe ratio."`, `margin` from `format_sharpe(10**-SHARPE_DECIMALS)` = "0.01". No form uses "its Sharpe".
+- **Figures from code.** Recomputed independently for four windows (own daily returns x 252, own SLSQP for Maximum Sharpe and Minimum variance, own equal and inverse-volatility weights): Sharpe ratios agree with the package to 4 decimals (AAPL-JNJ-KO: Maximum Sharpe 1.4115, Inverse volatility 1.4088, both print 1.41; Maximum Sharpe 23.6% a year, 13.8% volatility, as in N1; JPM-KO-MSFT 0.1718 / 0.1715; AAPL-KO 0.5229 for Maximum Sharpe and the Risk parity / Inverse volatility portfolio; AAPL-HD-JNJ-KO-UNH 0.8793 shared, Risk parity 0.8769, both print 0.88).
+- **Never "close" above Maximum Sharpe.** Random sweep, 543 valid cases on the snapshot (2 to 6 tickers, random windows, rf 0 to 10%, several caps): the rule applied 29 times; the largest Sharpe of any tied method over Maximum Sharpe's was 2.2e-16 (float noise of a method on its weights); no sentence put "tied" with Maximum Sharpe.
+- **Frozen file.** All 11,818 filled cells equal the snapshot's (difference 0), its dates are a subset of the snapshot's, each of the eight windows is complete (no empty cell inside). Header says it is cut from the saved file and never refreshed; nothing in `scripts/` writes it.
+- **Methodology.** The tie sentence in "The answer above the results" matches the code: Maximum Sharpe named alone when among the tied, the others "came close, within 0.01 in Sharpe ratio", methods on its weights named with it, never as close. The module docstring says the same.
+
+### 2. Methodology date line
+
+`docs/methodology.md` opens with `Last reviewed on 4 Dec 2026.` under the title. In the browser, the Methodology tab's first three text lines at 1280 and 390: "Last reviewed on 4 Dec 2026.", then the two opening paragraphs.
+
+### 3. Assets "?"
+
+Code string equals the approved text. Browser, fresh copy on port 8621: real pointer click at 1280 (element at the point: the icon's SVG inside `stTooltipHoverTarget`) and real touch tap at 390 (`elementFromPoint`: the help button inside `stTooltipHoverTarget`); tooltip text at both widths, exact: "Stocks, ETFs and US-dollar crypto from Yahoo Finance. Each one goes by its ticker, a short code such as TSLA for Tesla, which you can look up there. Type one ticker or several, separated by spaces or commas, and press Enter; remove one with its x." At 390 it fits the panel and wraps cleanly (screenshot looked at).
+
+### 4. Security: a link's words past the limit are never named
+
+Code reading: `address.read()` sends the link through `take_assets` (`hold_assets` keeps the first 30 and puts the rest in `ASSETS_CUT`), then `assets_arrived_by_link(True)` pops `ASSETS_CUT` in the same step and keeps only `len(cut)`. `put_assets` (earlier in the same loop) also fills `ASSETS_CUT`, and is overwritten and popped the same way. No other caller of `hold_assets` takes link text. The names never survive the read, so no later run can show them; `Home.input_notices` draws the link count in the main area only, the typed list (named) in the main area and under the box. The address is rewritten from the box, so the cut words leave the address.
+
+Attacks, AppTest (scratch file, fake Yahoo that knows every ticker unless stated), all held:
+
+| Attack | Result |
+|---|---|
+| 30 real + `buynow SCAM CALLME CALL.ME SCAM-NOW ^SCAMIDX PAYME=X VISITMYSITEDOTCOMNOW WWW.X.CO SCAM`, comma-separated | "9 assets in this link were left out." (duplicate counted once); none of the words in page, box value or options, or address; gone after a rerun |
+| 30 real + a 29-character word, `<b>SCAM</b>`, `SCAM!`, `CALLME` | refused ones counted under "Check the tickers"; "1 asset in this link was left out."; nothing named |
+| Exactly 31 | "1 asset in this link was left out." |
+| `rf=SCAM&cap=999&tab=CALLME&methods=BUYNOW` plus 32 assets | link note names only the controls; "2 assets ... were left out."; no word leaked |
+| Link past the limit, then typing 2 more, then Back to the example, then typing 1 more | typed ones named ("Left out: NFLX, ADBE.", then "Left out: NFLX."); link words never |
+| Paste of 32 typed in the box | named, main area and under the box (the owner's rule) |
+| A second link in the same session | count only, nothing leaked |
+| Yahoo down, `BUYNOW` first of 31 | box shows the 10 confirmed; "1 asset in this link was left out."; `BUYNOW` not on the page; the address keeps the link's first 30 (merge A's held-back rule, by design) and drops the cut one |
+
+Browser, fresh copy on port 8621, at 1280 (mouse) and 390 (touch), searching `page.content()`, the title and every attribute for the words: space/`+`-separated mixed list (9 cut), URL-encoded commas, space and tab (`%2C`, `%20`, `%09`; 3 cut), three repeated `assets=` parameters (the last one is used; 1 cut), assets plus invalid `rf`, `cap`, `tab`, `methods`, `period` and a foreign `foo=BUYNOW` (2 cut), exactly 31, a long word. Every time the note gave the count only and no cut word was anywhere in the page's HTML or title; the address afterwards held the first 30 only. The one hit, `foo=BUYNOW`, is a foreign parameter the app leaves in the address by design (merge A) and is not on the page. Typing after a link, by real click or tap and keyboard: "Left out: NFLX, ADBE." in the main area and, at 390, under the box (x 20, y 303, 259 x 138 px, readable, screenshot looked at); at 1280 the copy under the box is hidden (0 x 0), as specified. The merge A link notices ("A note on this link", "Check the tickers", the no-prices note) still give names of controls or counts only.
+
+### Answer on screen
+
+The example's answer at 1280 and 390: "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 21.8% a year on average, with swings (volatility) of about 14.1%. Minimum variance was the steadiest mix, with swings of about 12.2%." No tie on the example, so unchanged, as the document says.
+
+### Findings
+
+- **G-5 (Info). Owner: quant.** `docs/answer-forms-n06.md` gives "N7, 3 selected" in words rather than as a quoted text. The package's text is exactly as described; nothing to fix unless the owner wants every pinned text quoted.
+
+App copy started on port 8621 by the reviewer and stopped at the end; no other process touched.
