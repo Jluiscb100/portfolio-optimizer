@@ -42,8 +42,8 @@ KEYS = [m.key for m in METHODS]
 GROWTH_ROW = "Growth per year (compound)"
 GROWTH_HELP = (
     "How fast the money actually grew each year, known as the compound annual growth rate "
-    "(CAGR). It can be lower than the average return, and even negative, when the swings are "
-    "large."
+    "(CAGR). It is not the same as the average return: large swings pull it lower, even below "
+    "zero, and small ones can leave it slightly higher."
 )
 ROWS = [
     "Ending value of 1 USD",

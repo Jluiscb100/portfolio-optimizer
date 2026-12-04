@@ -2342,3 +2342,83 @@ def test_the_notice_sentences_are_plain_single_sentences():
     assert labels.assets_refused(7) == several_refused(7)
     # Every parameter that can be unusable has a name for the notice (assets never are).
     assert set(labels.LINK_CONTROLS) == {p.name for p in address().PARAMS} - {"assets"}
+
+
+# T02 (merge H): a click made while the previous run was still drawing travels with the
+# browser's old address. A control that changed since the last run wins over that address.
+
+
+def with_stale_address(at: AppTest, params: dict) -> None:
+    """The next run starts with this address, the one the browser still had when the visitor
+    clicked, and not the one the last run wrote."""
+    for name in list(at.query_params):
+        del at.query_params[name]
+    for name, value in params.items():
+        at.query_params[name] = value
+
+
+def test_a_quick_second_click_on_the_period_wins_over_the_address_it_carried():
+    at = run_app()
+    buttons = lambda: next(w for w in at.button_group if w.key == "period_buttons")  # noqa: E731
+    buttons().set_value("10 years").run()
+    assert dict(at.query_params) == {"period": "10y"}
+
+    with_stale_address(at, {})  # the browser had not yet received ?period=10y
+    buttons().set_value("3 years").run()
+
+    assert not at.exception
+    assert buttons().value == "3 years"
+    assert dict(at.query_params) == {"period": "3y"}
+
+
+def test_a_quick_third_press_on_the_cap_slider_wins_over_the_address_it_carried():
+    at = run_app()
+    at.slider(key="max_weight").set_value(31).run()
+    older = dict(at.query_params)
+    at.slider(key="max_weight").set_value(32).run()
+    assert older == {"cap": "31"} and dict(at.query_params) == {"cap": "32"}
+
+    with_stale_address(at, older)
+    at.slider(key="max_weight").set_value(33).run()
+
+    assert not at.exception
+    assert at.slider(key="max_weight").value == 33
+    assert dict(at.query_params) == {"cap": "33"}
+
+
+def test_any_control_counts_not_only_those_the_address_owns():
+    at = run_app()
+    at.slider(key="rf").set_value(2.0).run()
+    with_stale_address(at, {})
+    at.checkbox(key="exact_dates").check().run()  # a control with an address parameter of its own
+
+    assert at.checkbox(key="exact_dates").value is True
+    assert at.slider(key="rf").value == 2.0  # the stale address would have put it back to 4.15
+    assert dict(at.query_params)["rf"] == "2"
+
+
+def test_back_and_forward_still_apply_the_address_when_no_control_changed():
+    at = run_app()
+    at.slider(key="max_weight").set_value(45).run()
+    at.slider(key="rf").set_value(2.0).run()
+    now = dict(at.query_params)
+    assert now == {"cap": "45", "rf": "2"}
+
+    with_stale_address(at, {"cap": "45"})  # Back: another address, no widget touched
+    at.run()
+    assert at.slider(key="rf").value == DEFAULT_RF and at.slider(key="max_weight").value == 45
+    assert dict(at.query_params) == {"cap": "45"}
+
+    with_stale_address(at, now)  # Forward
+    at.run()
+    assert at.slider(key="rf").value == 2.0
+    assert dict(at.query_params) == now
+
+
+def test_a_first_load_by_link_applies_the_address():
+    at = open_at({"period": "3y", "cap": "45"})
+
+    assert not at.exception
+    assert next(w for w in at.button_group if w.key == "period_buttons").value == "3 years"
+    assert at.slider(key="max_weight").value == 45
+    assert dict(at.query_params) == {"period": "3y", "cap": "45"}

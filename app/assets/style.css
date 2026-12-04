@@ -202,7 +202,7 @@
   display: none;
 }
 
-/* The answer (two to four sentences): the most important line on the page, in the text face, left-aligned
+/* The answer (two to five sentences): the most important line on the page, in the text face, left-aligned
    at every width (merge F, H31): justified, its two figures left gaps between words. */
 .po-answer {
   background: #FFFFFF;

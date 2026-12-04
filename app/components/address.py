@@ -7,7 +7,10 @@ invalid value in silence and a number off the slider's steps as it comes). Each 
 1. `read()`, before any widget: when the address is not the one this session last wrote (a
    first load with parameters, Back or Forward), every value is parsed and checked and the
    controls' session keys are set from it. An absent parameter means the default; so does one
-   that cannot be used, and its name is kept for a notice (`dropped()`).
+   that cannot be used, and its name is kept for a notice (`dropped()`). Unless a control
+   changed since the last run ended (T02): a click made while the previous run was still
+   drawing carries the browser's old address, which is not navigation, so the control wins
+   and `write()` then writes its address.
 2. The widgets are drawn as always, from those keys.
 3. `write()`, after the widgets: the query for the selection now on screen is written once, if
    it differs, keeping every parameter this app does not own.
@@ -42,6 +45,7 @@ prices for (`PriceData.unanswered`). The address keeps them; a link's are held b
 page, still unnamed, and the visitor's own stays in the box and is named in the data notes.
 """
 
+import copy
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -59,6 +63,9 @@ from optimizer.methods import METHODS
 WRITTEN = "po-address"  # session key: this app's parameters as the session last wrote them
 DROPPED = "po-address-dropped"  # session key: names of the parameters a read could not use
 TARGET_READ = "po-address-target"  # session key: the chosen volatility this run's read took
+ENDED = "po-address-ended"  # session key: every control's value as the last run ended with it
+BOOKKEEPING = {WRITTEN, DROPPED, TARGET_READ, ENDED}
+PLAIN = (str, int, float, bool, date, list, tuple, type(None))  # what a control's value is
 
 
 @dataclass(frozen=True)
@@ -354,10 +361,33 @@ def owned() -> dict[str, list[str]]:
     return {p.name: st.query_params.get_all(p.name) for p in PARAMS if p.name in st.query_params}
 
 
+def controls() -> dict[str, object]:
+    """Every control's value in the session now: any key with a plain value, the app's own
+    bookkeeping apart. Not only the controls the address owns: any change is the visitor's."""
+    return {
+        key: copy.deepcopy(value)
+        for key, value in st.session_state.items()
+        if key not in BOOKKEEPING and isinstance(value, PLAIN)
+    }
+
+
+def control_changed() -> bool:
+    """Whether a control holds a value other than the one the last run ended with: the visitor
+    changed it, and this run was started by that change. Compared with what the last run ended
+    with (`write()` keeps it), never with what `read()` sets. False on a session's first run."""
+    ended = st.session_state.get(ENDED)
+    if ended is None:
+        return False
+    now = controls()
+    return any(key in now and now[key] != value for key, value in ended.items())
+
+
 def read() -> None:
-    """Step 1, before any widget. A clean address on a first load needs no reading."""
+    """Step 1, before any widget. A clean address on a first load needs no reading, and a run
+    started by a control's change takes nothing from the address: Streamlit sends the address
+    the browser had when the control was clicked, which can be one run behind (T02)."""
     incoming = owned()
-    if incoming == st.session_state.get(WRITTEN, {}):
+    if incoming == st.session_state.get(WRITTEN, {}) or control_changed():
         return
     latest = {name: values[-1] for name, values in incoming.items()}
     found, unusable = parse(latest)
@@ -426,3 +456,4 @@ def write() -> None:
         foreign = {k: st.query_params.get_all(k) for k in st.query_params if k not in names}
         st.query_params.from_dict(foreign | mine)
     st.session_state[WRITTEN] = mine
+    st.session_state[ENDED] = controls()
