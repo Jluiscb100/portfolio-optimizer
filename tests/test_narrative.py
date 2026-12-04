@@ -715,8 +715,10 @@ def test_maximum_sharpe_is_named_alone_when_it_ties(form):
         assert best_named(sentence) == leader
         assert close_named(sentence) == [key for key in tops if key not in leader]
         assert GLOSS_TIED not in sentence
-        # Maximum Sharpe has the highest ratio, on the true values too.
-        assert max(r.sharpe for r in solved) == by_key(run)["max_sharpe"].sharpe
+        # Maximum Sharpe has the highest ratio, on the true values too. A method on its
+        # weights can differ in the last bits (2e-16 on CI's Linux), hence the tolerance.
+        best = max(r.sharpe for r in solved)
+        assert best == pytest.approx(by_key(run)["max_sharpe"].sharpe, rel=0, abs=1e-12)
     else:
         assert CLOSE not in sentence
 
