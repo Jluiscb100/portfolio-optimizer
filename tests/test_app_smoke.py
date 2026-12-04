@@ -828,6 +828,7 @@ RETURNS_CONTROLS = [
     "Log scale",  # the chart's checkbox, its info control beside it (merge E)
     "Over the whole period",
     "Ending value of 1 USD",
+    "Growth per year (compound)",
     "Maximum drawdown",
     "Recovery time of the deepest fall in trading days",
 ]

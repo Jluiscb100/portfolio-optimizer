@@ -729,6 +729,21 @@
   margin: -0.35rem 0 0.6rem;
 }
 
+/* Two wordings in one line (T04): "Swipe" up to 640px, the app's phone width, "Scroll" above. */
+.po-swipe__narrow {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .po-swipe__wide {
+    display: none;
+  }
+
+  .po-swipe__narrow {
+    display: inline;
+  }
+}
+
 /* Collapsed, not display: none: an element with no box runs no animation. */
 @keyframes po-swipe-show {
   from,
@@ -1676,7 +1691,9 @@
   .po-table--returns tbody th {
     padding-left: 2.2rem; /* 0.7rem, the cells' own, plus the hanging 1.5rem */
     text-indent: -1.5rem;
-    min-width: 13rem; /* "Ending value of 1 USD" and "Maximum drawdown" on one line */
+    /* "Growth per year (compound)", the longest row name, and the others on one line */
+    min-width: 16rem;
+    max-width: 16rem;
   }
 
   .po-table--returns tbody th .po-info {
@@ -1853,20 +1870,6 @@
     margin: 0;
     animation: po-swipe-show linear both;
     animation-timeline: --po-table;
-  }
-}
-
-.po-swipe__narrow {
-  display: none;
-}
-
-@media (max-width: 640px) {
-  .po-swipe__wide {
-    display: none;
-  }
-
-  .po-swipe__narrow {
-    display: inline;
   }
 }
 

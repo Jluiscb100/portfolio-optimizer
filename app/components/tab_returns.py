@@ -4,7 +4,8 @@ Everything is the package's: the growth is `metrics.growth_of_one` of the prices
 tab uses and each method's weights (constant weights, rebalanced daily, owner's decision of
 2 Dec), and the fall is `metrics.max_drawdown` of that growth. The summary is a table like the
 Risk tab's concentration block (metrics as rows, methods as columns, a method with no result
-keeps its column with dashes), with no highlight.
+keeps its column with dashes), with no highlight (so the growth per year, the compound rate,
+is not highlighted either).
 
 The recovery time counts dates with a price: trading days, or days with a price when every
 asset is crypto (the package's crypto-only rule, the one that annualizes over 365 days). The
@@ -42,7 +43,7 @@ from labels import (
 )
 from optimizer.estimators import CALENDAR_DAYS, annualization_factor
 from optimizer.methods import METHODS
-from optimizer.metrics import growth_of_one, max_drawdown
+from optimizer.metrics import growth_of_one, growth_per_year, max_drawdown
 
 LOG_STORE = "po-growth-log"  # the visitor's choice; only this module and the address write it
 LOG_WIDGET = "growth-log"
@@ -103,12 +104,13 @@ def cell(text: str, words: bool = False) -> str:
     return f"<td>{escape(text)}</td>"
 
 
-def summary_table(methods, growth: dict, unit: str, links: dict[str, str]) -> str:
+def summary_table(methods, growth: dict, unit: str, periods: int, links: dict[str, str]) -> str:
     """methods the ticked ones, in the fixed order; growth the series of those with a result,
     by method key."""
     falls = {key: max_drawdown(series) for key, series in growth.items()}
     shown = {
         "ending": lambda key: usd(growth[key].iloc[-1]),
+        "growth_per_year": lambda key: percent(growth_per_year(growth[key], periods)),
         "drawdown": lambda key: percent(-falls[key].depth),
         "recovery": lambda key: recovery(falls[key]),
     }
@@ -151,7 +153,8 @@ def render(view) -> None:
     growth = {
         m.key: growth_of_one(view.prices, by_key[m.key].weights) for m in methods if m.key in by_key
     }
-    unit = "crypto" if annualization_factor(dict(view.types)) == CALENDAR_DAYS else "trading"
+    periods = annualization_factor(dict(view.types))  # the one the inputs were built with
+    unit = "crypto" if periods == CALENDAR_DAYS else "trading"
 
     st.markdown(RETURNS_INTRO)
 
@@ -176,6 +179,6 @@ def render(view) -> None:
 
     page.html(
         heading(SUMMARY_TITLE, SUMMARY_HELP, "summary", view.links)
-        + summary_table(methods, growth, unit, view.links)
+        + summary_table(methods, growth, unit, periods, view.links)
         + f'<p class="po-table-note">{escape(RECOVERY_NOTE[unit])}</p>'
     )

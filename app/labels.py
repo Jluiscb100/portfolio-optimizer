@@ -867,8 +867,9 @@ COVARIANCE_SOURCE = {
 # Returns tab, merge D (components/tab_returns.py, charts/returns.py). Two blocks: the growth of
 # 1 USD for each ticked method, and a summary per method with its ending value, its maximum
 # drawdown and the recovery time of that deepest fall (owner's decisions of 2 Dec: constant
-# weights, labelled "rebalanced daily to the same weights"; the ending value, not a compound
-# rate; the depth as a fall; never "maximum drawdown duration").
+# weights, labelled "rebalanced daily to the same weights"; the depth as a fall; never "maximum
+# drawdown duration"). The ending value is the plain figure; the compound growth per year (CAGR,
+# merge H, T13) is its own row under it, the package's `metrics.growth_per_year`.
 TAB_RETURNS = "Returns"
 RETURNS_INTRO = (
     "What 1 USD in each portfolio would have become over the period you chose, and how deep "
@@ -878,6 +879,7 @@ RETURNS_SECTIONS = {
     "growth": "growth-of-1-usd",
     "summary": "returns-over-the-period",
     "ending": "growth-of-1-usd",
+    "growth_per_year": "growth-per-year-compound",
     "drawdown": "maximum-drawdown",
     "recovery": "recovery-time-of-the-deepest-fall",
 }
@@ -885,6 +887,7 @@ METHODOLOGY_SECTIONS.update(
     {
         "returns-over-the-period": "Returns over the period",
         "growth-of-1-usd": "Growth of 1 USD",
+        "growth-per-year-compound": "Growth per year (compound)",
         "maximum-drawdown": "Maximum drawdown",
         "recovery-time-of-the-deepest-fall": "Recovery time of the deepest fall",
     }
@@ -934,6 +937,12 @@ SUMMARY_ROWS = {
         "Ending value of 1 USD",
         "What 1 USD invested on the first day was worth on the last day, rebalanced daily to "
         "the same weights.",
+    ),
+    "growth_per_year": SummaryRow(
+        "Growth per year (compound)",
+        "How fast the money actually grew each year, known as the compound annual growth rate "
+        "(CAGR). It can be lower than the average return, and even negative, when the swings "
+        "are large.",
     ),
     "drawdown": SummaryRow(
         "Maximum drawdown",
