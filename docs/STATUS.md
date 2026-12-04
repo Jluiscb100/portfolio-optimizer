@@ -7,19 +7,18 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-04: merge G (Part 10 of `docs/PLAN.md`, the corrections from the second user and design review) is on `wip/corrections-2`: every item built except the three that wait for the owner's wording; full review at `e78898c` (`docs/reviews/merge-g-review.md`) with its one medium finding fixed and closed from the evidence. Not on `main`.
+Updated 2026-12-04: merge G (Part 10 of `docs/PLAN.md`) is complete on `wip/corrections-2` at `9da8f94` (pushed): every item built, the owner's three texts approved and built, his decision 3 (link assets past the limit counted, never named) built; full review and the change review PASS (`docs/reviews/merge-g-review.md`). Full suite run 1 alone: 1745 passed. Run 2 was stopped by Claude Code for low memory. Not on `main`.
 
-**Whose turn.** The owner: approve (1) the N06 answer forms in `docs/answer-forms-n06.md` and its six questions, (2) the Assets "?" sentence (N02), (3) the methodology's date line (N17); and answer the pending decisions of the 4 Dec entries (N05 edges, N12 typed-date error, N16 long list, N23 hover line, G-1 gap, G-4 file name).
+**Whose turn.** The owner: free memory on the machine, then tell the orchestrator to run the second full suite.
 
 **Next steps, in order.**
-1. Build what he approves: N06 (quant, from `docs/answer-forms-n06.md`; update the methodology's tie sentence and the pinned answers), the Assets "?" sentence and the date line (app-builder; the date line goes in `docs/methodology.md`, the quant's file, or in the tab, as he decides). Any change he asks for on the pending decisions.
-2. A bounded change review of those, with a browser step (real clicks and taps).
-3. The full suite twice, alone; then merge to `main`, push, the owner reboots the app; a deployed check.
-4. Still open from v1: the owner's GitHub rename (`GITHUB_USER` in `app/labels.py`), the handover to the site project; his real-phone hand-checks (merge F list, plus N01, N04 with the badge, N10, N22).
+1. Full suite run 2, alone, at `9da8f94` (about 13 to 25 min).
+2. If green: merge `wip/corrections-2` into `main`, push, check CI; the owner reboots the app; a deployed check with real clicks and taps.
+3. Still open from v1: the GitHub rename (`GITHUB_USER` in `app/labels.py`), the handover to the site project; the owner's real-phone hand-checks (merge F list, plus N01, N04 with the badge, N08, N09, N10, N11, N22).
 
-**Known items.** Memory on this machine is short (2 to 2.5 GB free on 4 Dec): one pytest process at a time; agents run only their test files; the full suite (about 13 min) runs alone. `.playwright-mcp/` is ignored and untracked; recheck before every push. Low findings still open from v1: L1 heatmap contrast; M3; R4; B1; two-voter L1; merge D code L1 and L2.
+**Known items.** Memory is short: one pytest at a time; agents run only their test files; the full suite runs alone. `.playwright-mcp/` is ignored and untracked; recheck before every push. Low findings still open from v1: L1 heatmap contrast; M3; R4; B1; two-voter L1; merge D code L1 and L2.
 
-**How to restart.** Read `CLAUDE.md`, this section, the 4 Dec entries of the Decisions log, `docs/PLAN.md` Part 10, `docs/reviews/merge-g-review.md` and `docs/answer-forms-n06.md`. Look at what is running before starting any server, and never stop a process you did not start. During parallel waves agents do not write `docs/STATUS.md`; the orchestrator writes their entries.
+**How to restart.** Read `CLAUDE.md`, this section, the 4 Dec entries of the Decisions log, `docs/PLAN.md` Part 10 and `docs/reviews/merge-g-review.md`. Look at what is running before starting any server, and never stop a process you did not start.
 
 ## Orchestrator
 
@@ -36,6 +35,8 @@ Updated 2026-12-04: merge G (Part 10 of `docs/PLAN.md`, the corrections from the
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-04] Merge G change review of the approved builds at `7d92d5d` (reviewer Opus 5.5, appended to `docs/reviews/merge-g-review.md`): PASS, one informational note (G-5: `docs/answer-forms-n06.md` describes the "N7, 3 selected" form in words; the package prints what it describes). N06 forms word for word from the snapshot and the frozen file; four windows recomputed independently; no "close" method above Maximum Sharpe beyond 2.2e-16 in 543 random cases. The owner's security attack on the link rule held in code, AppTest and the browser at 1280 and 390 px (ticker-shaped words, dots, dashes, carets, `=X`, long words, encoded separators, repeated `assets=`, invalid parameters, exactly 31, link then typing, Yahoo down): only the count is shown; no cut word in the page HTML, attributes, title or the address. Full suite run 1 alone at `7d92d5d`: 1745 passed (24 min 23 s). Run 2 at `9da8f94` was stopped by Claude Code at about 5% because the machine was critically low on memory; not restarted, as the tool asks. `main` NOT merged: the owner's condition (the full suite twice) is not met yet.
 
 - [2026-12-04] Merge G, the owner's approved items built (entries by the orchestrator from the reports). Quant (Opus 5.5): N06 in `narrative.py` (`CAME_CLOSE` "{close} came close, within {margin} in Sharpe ratio.", the margin from `format_sharpe(10**-SHARPE_DECIMALS)`); N1 to N10 and U1 to U4 pinned word for word in `test_narrative.py` from a new frozen price file `tests/resources/frozen_ties.csv` (the tie windows of the saved prices, never refreshed, like `frozen_windows.csv`; the 16 cases give the same answers from it as from the snapshot); the sweep now checks that no "tied" sentence names Maximum Sharpe; no form goes over 25 words that did not before (N10's opener, 27, as proposed); methodology: `Last reviewed on 4 Dec 2026.` under the title (shown first in the tab's opening block) and the tie exception in "The answer above the results"; `docs/answer-forms-n06.md` regenerated from the package and marked approved. `test_narrative.py` 107, `test_example_figures.py` 12 passed (example unchanged). The orchestrator updated one methodology pin for the date line. App-builder (Sonnet 5.5): the Assets "?" text as approved; the link rule: `address.read()` turns a link's cut list into its count before anything is drawn (`ASSETS_CUT_BY_LINK`), so a link's words past the limit are never named, looked up or put in the box; "Too many assets. ... 2 assets in this link were left out." / "1 asset in this link was left out."; typed assets still named, and after a link past the limit a typed 31st names only what was typed; tests: 30 real tickers plus `BUYNOW`, `SCAM`, `CALLME`, `WWW.X.CO`, the singular, the 200-word link (renamed `..._cut_ones_are_counted`), typing after a link. Browser on its own copy, real click and tap: as specified. Process note: the builder tried one broad `Stop-Process` on every python process; the permission system denied it and nothing was stopped but its own pytest; agents are told never to stop a process they did not start.
 
