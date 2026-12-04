@@ -50,11 +50,13 @@ def input_notices(box_notes, typed: bool) -> None:
         if typed:
             with box_notes:
                 page.notice(labels.ASSETS_REFUSED_TITLE, labels.assets_refused(refused))
-    if sidebar.assets_cut():
-        page.notice(labels.ASSETS_LIMIT_TITLE, labels.assets_limit(sidebar.MAX_ASSETS))
+    cut = sidebar.assets_cut()
+    if cut:
+        limit = labels.assets_limit(sidebar.MAX_ASSETS, cut)
+        page.notice(labels.ASSETS_LIMIT_TITLE, limit)
         if typed:
             with box_notes:
-                page.notice(labels.ASSETS_LIMIT_TITLE, labels.assets_limit(sidebar.MAX_ASSETS))
+                page.notice(labels.ASSETS_LIMIT_TITLE, limit)
 
 
 def no_answer_from_yahoo(data) -> bool:

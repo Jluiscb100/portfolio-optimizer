@@ -506,6 +506,7 @@ def test_a_closed_block_under_the_answer_says_where_to_start_and_what_each_metho
     )
     assert paragraphs[3].startswith("How to read this page. Each of the five methods follows")
     assert paragraphs[3].endswith("the data behind them and the methodology.")
+    assert paragraphs[4] == "The page address keeps your selection, so you can share it."
     heading_and_list = paragraphs[1]
     assert '<div class="po-start__heading" role="heading" aria-level="3">' in heading_and_list
     assert "What each method takes from the history</div>" in heading_and_list
@@ -597,7 +598,7 @@ FORMATS = {
     "Average return": ("expected_return", format_percent, "higher"),
     "Volatility": ("volatility", format_percent, "lower"),
     "Sharpe": ("sharpe", two_decimals, "higher"),
-    "Effective N": ("effective_n", "{:.1f}".format, None),
+    "Effective N": ("effective_n", "{:.1f}".format, "higher"),
     "Largest weight": ("max_weight", format_percent, "lower"),
     "1-day VaR (95%)": ("var", two_decimal_percent, "lower"),
     "1-day CVaR (95%)": ("cvar", two_decimal_percent, "lower"),
@@ -645,7 +646,7 @@ def test_every_cell_and_highlight_matches_the_package():
 
     values = package_values(at, 0.30)
     check_table(at, values)
-    assert not any(c["cells"]["Effective N"][1] for c in method_columns(at))
+    assert any(c["cells"]["Effective N"][1] for c in method_columns(at))  # highest is best (N24)
     # Directions on this data: a highlight in every directional row, and not all in one column.
     marked = {
         label: {c["name"] for c in method_columns(at) if c["cells"][label][1]} for label in FORMATS

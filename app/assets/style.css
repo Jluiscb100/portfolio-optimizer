@@ -1324,6 +1324,13 @@
   font-size: 0.86rem;
 }
 
+/* "Back to the top" at the end of each section of the document (merge G, N17). */
+.po-back-top {
+  margin: 0.4rem 0 0;
+  font-size: 0.86rem;
+  text-align: right;
+}
+
 /* Phone width (about 390px; Streamlit collapses the sidebar). The table scrolls inside its
    own frame (see .po-table-wrap). */
 @media (max-width: 640px) {
@@ -1580,8 +1587,20 @@
   white-space: normal;
 }
 
-/* The name under the ticker is for phones only (merge G, N03). */
+/* The name under the ticker, in small type: in the Weights table at every width (merge G, N07),
+   in the statistics table on phones only, where its Name column goes (N03). */
 .po-asset-name {
+  display: block;
+  max-width: 7rem;
+  margin-top: 0.1rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.25;
+  color: #6B6878;
+  white-space: normal;
+}
+
+.po-table--data .po-asset-name {
   display: none;
 }
 
@@ -1599,13 +1618,6 @@
 
   .po-table--data tbody th .po-asset-name {
     display: block;
-    max-width: 7rem;
-    margin-top: 0.1rem;
-    font-size: 0.75rem;
-    font-weight: 400;
-    line-height: 1.25;
-    color: #6B6878;
-    white-space: normal;
   }
 }
 

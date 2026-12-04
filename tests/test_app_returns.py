@@ -155,8 +155,10 @@ def test_the_chart_says_in_sample_and_rebalanced_daily():
     labels = sys.modules["labels"]
 
     text = unescape(returns_markup(at))
-    assert "rebalanced daily to the same weights" in text
-    assert "In-sample" in text
+    assert (
+        "In-sample: each portfolio is measured on the same prices its weights came from. "
+        "It is brought back to those weights every day, not bought once and left alone."
+    ) in text
     assert "In-sample: this shows how the weights" not in text  # said once, above the chart
     assert "rebalanced daily to the same weights" in labels.GROWTH_ALT
     # Never the name of the other figure (owner's decision of 2 Dec), in any tab's own words

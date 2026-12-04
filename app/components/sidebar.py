@@ -33,7 +33,7 @@ CAP_MIN, CAP_MAX, CAP_STEP = 5, 100, 1  # the cap slider, in whole percent
 # The most assets one selection can hold, typed or from the page address: the first ones are
 # kept and a notice says so. The one place this number lives.
 MAX_ASSETS = 30
-ASSETS_CUT = "assets_cut"  # session key: the assets just given were over the limit
+ASSETS_CUT = "assets_cut"  # session key: the assets just given that were over the limit
 ASSETS_TYPED = "assets_typed"  # session key: this run follows a change in the asset box
 ASSETS_ADDED = "assets_added"  # session key: the tickers just typed into the box on this run
 ASSETS_SEEN = "assets_seen"  # session key: the box as the last run left it
@@ -134,7 +134,7 @@ def hold_assets(tickers: list[str], refused: int = 0) -> None:
     was known about the selection before it (held-back assets) goes with it."""
     st.session_state["assets"] = tickers[:MAX_ASSETS]
     forget_what_was_dropped()
-    st.session_state[ASSETS_CUT] = len(tickers) > MAX_ASSETS
+    st.session_state[ASSETS_CUT] = tickers[MAX_ASSETS:]
     st.session_state[ASSETS_REFUSED] = refused
 
 
@@ -169,9 +169,10 @@ def remember_assets() -> None:
     st.session_state[ASSETS_SEEN] = list(st.session_state.get("assets", []))
 
 
-def assets_cut() -> bool:
-    """Whether the assets just given were over the limit; asked once, then forgotten."""
-    return st.session_state.pop(ASSETS_CUT, False)
+def assets_cut() -> list[str]:
+    """The assets just given that were over the limit, in the order given (none when within
+    it); asked once, then forgotten."""
+    return st.session_state.pop(ASSETS_CUT, [])
 
 
 def assets_refused() -> int:

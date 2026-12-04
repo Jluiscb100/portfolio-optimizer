@@ -86,8 +86,9 @@ def keys(links: dict[str, str]) -> str:
 
 
 def asset_name(name: str) -> str:
-    """The name again, in small type under the ticker: shown on phones only, where the Name
-    column is hidden so that only the Asset column stays frozen (style.css)."""
+    """The name in small type under the ticker: in the statistics table on phones only, where
+    the Name column is hidden so that only the Asset column stays frozen (style.css); the Weights
+    table shows it at every width."""
     return f'<span class="po-asset-name">{escape(name)}</span>' if name else ""
 
 
