@@ -649,7 +649,11 @@ def test_the_weights_table_is_the_packages_weights():
     assert markup.count('<th scope="row">') == 10 and "<script" not in markup
     assert tab_text(at, 1)[0] == WEIGHTS_INTRO
     caption = "Shade: darker means closer to the max weight per asset (30%)."
-    hint = '<p class="po-swipe">Swipe the table to see the other methods.</p>'
+    hint = (
+        '<p class="po-swipe"><span class="po-swipe__wide">Scroll the table sideways to see the '
+        'other methods.</span><span class="po-swipe__narrow">Swipe the table to see the other '
+        "methods.</span></p>"
+    )
     assert markup.endswith(f'</table></div>{hint}<p class="po-table-note">{caption}</p>')
     assert one_sentence(WEIGHTS_INTRO)
 
@@ -1965,7 +1969,10 @@ def test_the_lines_points_are_also_a_table_that_needs_no_pointer():
     line = traces(chart(at, "frontier"), "frontier")["line"]
     for i, (volatility, average, sharpe, held) in enumerate(rows):
         point = frontier.points.loc[i]
-        assert [average, volatility, sharpe] == shown(point) == line["customdata"][i][:3]
+        # The hover box keeps the metric's own decimals; the table's volatility has two (T12).
+        hover = line["customdata"][i][:3]
+        assert [average, sharpe] == [shown(point)[0], shown(point)[2]] == [hover[0], hover[2]]
+        assert volatility == f"{point['volatility'] * 100:.2f}%"
         top = frontier.weights.loc[i].nlargest(3)
         assert held == ", ".join(
             f"{a} {format_percent(w)}" for a, w in top.items() if format_percent(w) != "0.0%"

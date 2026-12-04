@@ -952,19 +952,32 @@ def test_under_the_table_a_quiet_line_says_where_the_rest_of_the_page_is():
     assert "color: #6B6878;" in rule and "text-align: left;" in rule
 
 
-def test_a_table_with_a_column_for_each_method_has_a_swipe_hint_for_phones():
+def test_a_table_with_a_column_for_each_method_has_a_scroll_hint_at_any_width():
     at = run_app()
-    hint = "Swipe the table to see the other methods."
+    swipe = "Swipe the table to see the other methods."
+    scroll = "Scroll the table sideways to see the other methods."
 
-    assert sys.modules["labels"].SWIPE_HINT == hint
-    assert f'<p class="po-swipe">{hint}</p>' in table_markup(at)
-    # The stylesheet shows it on phones only, and only while the frame can scroll.
+    assert sys.modules["labels"].SWIPE_HINT == swipe
+    assert sys.modules["labels"].SCROLL_HINT == scroll
+    hint = (
+        f'<p class="po-swipe"><span class="po-swipe__wide">{scroll}</span>'
+        f'<span class="po-swipe__narrow">{swipe}</span></p>'
+    )
+    assert hint in table_markup(at)
+    # The stylesheet shows it only while the frame can scroll, at any width (T04): the
+    # animation sits in a support query, not a width query. "Swipe" up to 640 px, "Scroll" above.
     css = re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
     assert re.search(r"p\.po-swipe \{\s*display: none;", css)
-    assert "animation-timeline: --po-table;" in css and "timeline-scope: --po-table;" in css
-    # Below 1024 px: from 640 to 1023 px the open panel narrows the page and the table scrolls.
-    swipe = css.split("@media (max-width: 1023px)")[1].split("\n}")[0]
-    assert "p.po-swipe" in swipe and "animation-timeline: --po-table;" in swipe
+    assert "timeline-scope: --po-table;" in css
+    start = css.index("@supports (animation-timeline: scroll()) {" + chr(10) + "  [data-testid")
+    support = css[start:]
+    support = support[: support.index(chr(10) + "}" + chr(10))]
+    assert "p.po-swipe" in support and "animation-timeline: --po-table;" in support
+    assert "@media" not in support
+    phone = css[css.index(".po-swipe__narrow") :]
+    assert re.search(
+        r"@media \(max-width: 640px\) \{\s*\.po-swipe__wide \{\s*display: none;", phone
+    )
 
 
 def test_every_definition_and_the_note_link_to_the_methodology_tab():

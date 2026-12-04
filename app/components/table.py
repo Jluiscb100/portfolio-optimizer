@@ -12,6 +12,7 @@ from labels import (
     HIGHLIGHT_SECTION,
     METRICS,
     MORE_BELOW,
+    SCROLL_HINT,
     SWIPE_HINT,
     TABLE_ROWS,
 )
@@ -70,11 +71,16 @@ def head_row(first: str, methods) -> str:
 
 
 def swipe_hint() -> str:
-    """The line under a table with a column for each method, for narrow widths (below 1024 px). The
-    stylesheet shows it only while the table's frame can scroll sideways (a scroll timeline on
-    the frame); where the browser has none the hint stays hidden, since no count of methods
-    tells reliably whether a table overflows."""
-    return f'<p class="po-swipe">{SWIPE_HINT}</p>'
+    """The line under a table with a column for each method. The stylesheet shows it, at any
+    width, only while the table's frame can scroll sideways (a scroll timeline on the frame);
+    where the browser has none the hint stays hidden, since no count of methods tells reliably
+    whether a table overflows. Two wordings in one line: "Swipe" up to 640 px (the app's phone
+    width), "Scroll" above it, each shown by a media query."""
+    return (
+        '<p class="po-swipe">'
+        f'<span class="po-swipe__wide">{SCROLL_HINT}</span>'
+        f'<span class="po-swipe__narrow">{SWIPE_HINT}</span></p>'
+    )
 
 
 def no_value() -> str:

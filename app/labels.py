@@ -165,8 +165,12 @@ HIGHLIGHT_NOTE = "Highlighted: the strongest value in each row among the methods
 HIGHLIGHT_SECTION = "comparison-table"
 # Under the comparison table, above the tab bar, for everyone: where the rest of the page is.
 MORE_BELOW = "More below: weights, risk, inputs, data, returns and the methodology."
-# Under each table with a column for each method, at phone width, while it scrolls sideways.
+# Under each table with a column for each method, while it scrolls sideways: the phone wording
+# (below 641 px, where the app's phone rules start) and the one for wider screens.
 SWIPE_HINT = "Swipe the table to see the other methods."
+# With the data notes (info) when the last price is of the day the page is opened (T07).
+LAST_PRICE_TODAY = "The last price is today's and may not be a closing price yet."
+SCROLL_HINT = "Scroll the table sideways to see the other methods."
 
 
 def label(key: str) -> str:

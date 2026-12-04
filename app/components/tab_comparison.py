@@ -298,7 +298,8 @@ def points_table(frontier) -> str:
     )
     body = []
     for i in frontier.points.index:
-        first, *rest = (METRICS[key].show(frontier.points.loc[i, key]) for key in ROW_ORDER)
+        _, *rest = (METRICS[key].show(frontier.points.loc[i, key]) for key in ROW_ORDER)
+        first = percent(frontier.points.loc[i, "volatility"], VOLATILITY_DECIMALS)
         top = ", ".join(
             f"{escape(asset)} {weight}"
             for asset, weight in frontier_chart.top_holdings(frontier.weights.loc[i])
@@ -315,6 +316,9 @@ def points_table(frontier) -> str:
     )
 
 
+# Two decimals in this table (T12): neighbouring points on the line differ by less than a tenth
+# of a point near its low end, so one decimal repeated the same volatility on several rows.
+VOLATILITY_DECIMALS = 2
 ROW_ORDER = ("volatility", "expected_return", "sharpe")  # the points table: the x axis first
 
 
