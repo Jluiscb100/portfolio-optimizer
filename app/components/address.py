@@ -112,7 +112,9 @@ def parse_period(raw: str) -> str:
 
 def parse_date(raw: str) -> date:
     day = date.fromisoformat(raw)  # ValueError for anything that is not a date
-    if not sidebar.EARLIEST <= day <= date.today():  # the date boxes' own limits
+    if (
+        not sidebar.EARLIEST <= day <= sidebar.last_price_day(date.today())
+    ):  # the date boxes' own limits
         raise ValueError
     return day
 
@@ -335,7 +337,9 @@ def parse(params: Mapping[str, str]) -> tuple[dict[str, object], list[str]]:
             unusable.append(param.name)
     if exact():
         today = date.today()
-        if found.get("from", sidebar.default_start(today)) >= found.get("to", today):
+        if found.get("from", sidebar.default_start(today)) >= found.get(
+            "to", sidebar.last_price_day(today)
+        ):
             unusable += [name for name in DATES if found.pop(name, None)]
     return found, unusable
 

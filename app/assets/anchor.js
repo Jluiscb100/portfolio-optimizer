@@ -8,8 +8,9 @@
   // It also works the control panel's two buttons on screens narrower than 1024 px, where the
   // panel is closed at first: "Choose your assets" under the header opens it, "See the results"
   // at its end closes it and moves the keyboard focus back to "Choose your assets". Both only
-  // press Streamlit's own open and close controls. Between 768 and 1023 px it also opens the
-  // panel once on load, because Streamlit itself opens it only above 768. The names it depends
+  // press Streamlit's own open and close controls. On a phone, Enter in the asset box also closes
+  // its list of options (below). On load it also sets the panel by the window
+  // width alone, closed below 1024 px and open from 1024 px (see below). The names it depends
   // on are pinned in tests/test_app_links.py.
   // It sends nothing and keeps nothing: no network request, no browser storage, no reading of
   // anything the visitor typed.
@@ -75,18 +76,32 @@
       } else if (performance.now() - began > 2000) clearInterval(back);
     }, 50);
   });
-  if (innerWidth >= 768 && 1024 > innerWidth) {
-    const began = performance.now();
-    const once = setInterval(() => {
-      const bar = document.querySelector('[data-testid="stSidebar"]');
-      if (bar !== null && document.querySelector(".po-panel-open") !== null) {
-        if (bar.getAttribute("data-collapsed") === "true") {
-          press('[data-testid="stExpandSidebarButton"]');
-        }
-        clearInterval(once);
-      } else if (performance.now() - began > 5000) clearInterval(once);
-    }, 100);
-  }
+  // N11: on a phone, Enter in the asset box takes the keyboard focus out of it a moment later,
+  // so its list of options closes and does not cover the note under the box. It presses nothing
+  // and reads nothing the visitor typed (only the key); above phone width the focus stays, for
+  // typing the next ticker. If Streamlit renames the box, nothing happens.
+  addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || innerWidth > 640 || !(e.target instanceof Element)) return;
+    if (e.target.closest('[data-testid="stMultiSelect"]') === null) return;
+    setTimeout(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    }, 150);
+  }, true); // in the capture phase: the box's own handler may stop the key from bubbling
+  // The panel's state on load depends on the window width only (N08, N14): closed below 1024
+  // px, open from 1024 px, whatever the device. Streamlit decides by its own width (closed
+  // up to 767 px) but lets the visitor's last choice, which it keeps in the browser, win, and opens it between 768 and 1023 px. So once the panel is drawn, the script presses
+  // Streamlit's own control when the state is not the one the width calls for.
+  const closed = 1024 > innerWidth;
+  const began = performance.now();
+  const once = setInterval(() => {
+    const bar = document.querySelector('[data-testid="stSidebar"]');
+    if (bar !== null && document.querySelector(".po-panel-open") !== null) {
+      if ((bar.getAttribute("data-collapsed") === "true") !== closed) {
+        press(closed ? '[data-testid="stSidebarCollapseButton"] button' : '[data-testid="stExpandSidebarButton"]');
+      }
+      clearInterval(once);
+    } else if (performance.now() - began > 5000) clearInterval(once);
+  }, 100);
   const TICK = 100; // ms between checks
   // Checks in a row that must find the heading in place and the app idle before stopping (one
   // second). Counted in checks, not in time: while the page is busy drawing, no check runs, and

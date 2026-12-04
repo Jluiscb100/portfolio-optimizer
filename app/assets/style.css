@@ -1586,7 +1586,7 @@
 }
 
 /* On a phone the Name column goes and the name sits in small type under the ticker, so the
-   Asset column is the only one that stays frozen and the figures show beside it. */
+   Asset column is the only one that stays in place and the figures show beside it. */
 @media (max-width: 640px) {
   .po-table--data thead th:nth-child(2),
   .po-table--data td.po-table__text {
@@ -1743,9 +1743,17 @@
   }
 
   /* A method, its checkbox and its "i" stay on one line in a column; a long name wraps
-     inside its own label instead of pushing the "i" under it. */
+     inside its own label instead of pushing the "i" under it. The box's wrapper grows to
+     fill the cell (N10; the layout wrapper that is the grid cell takes the column's full width), so the "i" sits at the cell's end, whether the name takes one line
+     or two. */
+  .st-key-po-selector > [data-testid="stLayoutWrapper"]:has([class*="st-key-po-pick-"]) {
+    width: 100%;
+    min-width: 0;
+  }
+
   .st-key-po-selector [class*="st-key-po-pick-"] {
     flex-wrap: nowrap !important;
+    width: 100%;
     min-width: 0;
     gap: 0.25rem !important;
   }
@@ -1757,7 +1765,7 @@
   /* The box's wrapper may shrink (it is fit-content and does not shrink by default), so the
      label wraps and the "i" stays inside its column (review merge F, F7). */
   .st-key-po-selector [class*="st-key-po-pick-"] > [data-testid="stElementContainer"]:has([data-testid="stCheckbox"]) {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-width: 0;
   }
 
@@ -1777,11 +1785,18 @@
     position: relative;
   }
 
-  [data-testid="stTooltipHoverTarget"] button::after,
   .po-info__button::after {
     content: "";
     position: absolute;
     inset: -5px;
+  }
+
+  /* N22: the panel's "?" under the title sits just below the header band, which (z-index 1)
+     covers the top of its padding, so it gets more below to reach 24px both ways. */
+  [data-testid="stTooltipHoverTarget"] button::after {
+    content: "";
+    position: absolute;
+    inset: -5px -5px -8px;
   }
 
   [data-testid="stMultiSelectTagsContainer"] [data-tag] button::after {
@@ -1894,4 +1909,28 @@
 
 .stApp:has([data-testid="stSidebar"][data-collapsed="false"]) .po-panel-open {
   display: none;
+}
+
+/* Merge G, wave 2a. N09: below 1024 px the panel's double arrow is always visible, not only on hover
+   (Streamlit hides it until the pointer is over the panel, which a finger never is). The
+   panel header's position and z-index above stay, so the button takes real clicks. */
+@media (max-width: 1023px) {
+  [data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"],
+  [data-testid="stSidebar"] [data-testid="stSidebarCollapseButton"] button {
+    visibility: visible;
+  }
+}
+
+/* N05: above phone width the answer card and the "Start here" box end where the tables do,
+   one right edge for the three (the table's margin keeps its last column clear of the
+   Community Cloud badge; see .po-table-wrap). The expander's box has a width of its own
+   (100%), so it is narrowed by the same 2.5rem instead of given a margin. */
+@media (min-width: 641px) {
+  .po-answer {
+    margin-right: 2.5rem;
+  }
+
+  .st-key-po-start [data-testid="stExpander"] {
+    width: calc(100% - 2.5rem);
+  }
 }

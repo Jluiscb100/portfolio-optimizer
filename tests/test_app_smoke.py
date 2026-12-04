@@ -1027,7 +1027,12 @@ def test_the_bubble_shows_on_hover_or_while_its_popover_is_open_and_never_on_foc
             r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", css, flags=re.S)
         )
     }
-    shows = {s for s, body in rules.items() if "visibility: visible" in body}
+    # (The panel's collapse button, shown below 1024 px by merge G's N09, is not a bubble.)
+    shows = {
+        s
+        for s, body in rules.items()
+        if "visibility: visible" in body and "stSidebarCollapseButton" not in s
+    }
     assert shows == {
         ".po-info:hover .po-info__tip",
         ".po-info:has(.po-info__open:popover-open):focus-within .po-info__tip,\n"
@@ -1756,6 +1761,60 @@ def test_the_table_and_start_rules_of_merge_g():
     assert ".st-key-po-start {" not in css  # the box itself has no width of its own
     inner = css_rule(css, ".st-key-po-start details > :not(summary)")
     assert "max-width: 50rem" in inner and "container-type: inline-size" in inner
+
+
+def test_the_date_boxes_stop_at_the_last_day_that_can_have_prices():
+    # N12 (merge G): no later day than today, or the Friday before on a weekend, so the box's
+    # own "Date set outside allowed range" never comes from a day that could not have prices.
+    run_app()  # loads the app's modules
+    last_price_day = sys.modules["components.sidebar"].last_price_day
+    assert last_price_day(date(2026, 12, 4)) == date(2026, 12, 4)  # a Friday
+    assert last_price_day(date(2026, 12, 5)) == date(2026, 12, 4)  # a Saturday
+    assert last_price_day(date(2026, 12, 6)) == date(2026, 12, 4)  # a Sunday
+    assert last_price_day(date(2026, 12, 7)) == date(2026, 12, 7)  # a Monday
+
+    at = run_app().checkbox(key="exact_dates").check().run()
+    last = last_price_day(date.today())
+    for key in ("start", "end"):
+        assert at.date_input(key=key).proto.max == last.isoformat()
+    assert at.date_input(key="end").value == last
+
+
+def test_the_tablet_and_phone_rules_of_merge_g():
+    css = css_text()
+    raw = STYLE_FILE.read_text(encoding="utf-8")
+
+    # N09: below 1024 px the panel's "<<" is visible without hover, and the header band that
+    # takes real clicks keeps its position and z-index (3 Dec regression).
+    tail = css[css.rindex("@media (max-width: 1023px)") :]
+    assert (
+        '[data-testid="stSidebarCollapseButton"] button' in tail and "visibility: visible" in tail
+    )
+    header = css_rule(css, '[data-testid="stSidebarHeader"]')
+    assert "position: relative" in header and re.search(r"z-index: [1-9]", header)
+    # N10: at phone width each method's cell fills its grid column and the box inside grows,
+    # so the "i" sits at the cell's end.
+    phone = raw[raw.index("The panel, merge F") :]
+    phone = phone[phone.index("@media (max-width: 640px)") :]
+    assert re.search(
+        r'stLayoutWrapper"\]:has\(\[class\*="st-key-po-pick-"\]\) \{\s*width: 100%', phone
+    )
+    assert re.search(r'\[class\*="st-key-po-pick-"\] \{[^}]*width: 100%', phone)
+    assert re.search(r'has\(\[data-testid="stCheckbox"\]\) \{\s*flex: 1 1 auto', phone)
+    # N22: the "?" of the panel has more padding below than above (the header band covers the
+    # top of it), so it reaches 24 px both ways; the "i" keeps its even padding.
+    assert re.search(
+        r'\[data-testid="stTooltipHoverTarget"\] button::after \{[^}]*inset: -5px -5px -8px;', phone
+    )
+    assert re.search(r"\.po-info__button::after \{[^}]*inset: -5px;", phone)
+    # N05: from 641 px the answer card and the "Start here" box end where the tables end (2.5rem
+    # in from the column's edge); phone width is left alone.
+    wide = css[css.rindex("@media (min-width: 641px)") :]
+    assert re.search(r"\.po-answer \{\s*margin-right: 2\.5rem;", wide)
+    assert re.search(
+        r'\.st-key-po-start \[data-testid="stExpander"\] \{\s*width: calc\(100% - 2\.5rem\);', wide
+    )
+    assert "margin: 0.25rem 2.5rem 0.75rem 0;" in css_rule(css, ".po-table-wrap")
 
 
 def test_the_panel_stylesheet_rules_of_merge_f():

@@ -7,7 +7,7 @@ it for the number of assets that survived, and "More options".
 
 import math
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 import streamlit as st
@@ -76,6 +76,14 @@ class ModelChoice:
     max_weight: float  # decimal
     covariance: str  # "sample" or "ledoit_wolf"
     cap: CapCheck | None  # None when there are no assets to check against
+
+
+def last_price_day(today: date) -> date:
+    """The latest day the date boxes allow (N12): today, or the Friday before on a weekend.
+    The true last day with prices is known only after the download, which comes after the boxes
+    are drawn, so the bound is the latest day that can have them (no equity or fund quotes on
+    a weekend). A holiday still passes; the data layer's note then says where the data ends."""
+    return today - timedelta(days=max(0, today.weekday() - 4))
 
 
 def years_back(end: date, years: int) -> date:
@@ -238,7 +246,7 @@ def chosen() -> tuple[list[str], date, date, int | None]:
     years = None if st.session_state.setdefault(EXACT_KEY, False) else quick
     if years is None:
         start = st.session_state.setdefault("start", default_start(today))
-        return tickers, start, st.session_state.setdefault("end", today), None
+        return tickers, start, st.session_state.setdefault("end", last_price_day(today)), None
     return tickers, years_back(today, years), today, years
 
 
@@ -352,19 +360,19 @@ def data_controls(risk_free) -> DataChoice:
         years = None if exact else QUICK_PERIODS[st.session_state["period"]]
         if years is None:
             st.session_state.setdefault("start", default_start(today))
-            st.session_state.setdefault("end", today)
+            st.session_state.setdefault("end", last_price_day(today))
             # One under the other: side by side, the boxes cut the day off ("2021/12").
             start = st.date_input(
                 "From",
                 min_value=EARLIEST,
-                max_value=today,
+                max_value=last_price_day(today),
                 key="start",
                 help="First day of prices to use.",
             )
             end = st.date_input(
                 "To",
                 min_value=EARLIEST,
-                max_value=today,
+                max_value=last_price_day(today),
                 key="end",
                 help="Last day of prices to use.",
             )

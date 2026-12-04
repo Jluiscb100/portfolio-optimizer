@@ -311,9 +311,10 @@ def test_exact_dates_are_always_written_with_both_days():
 
     at.checkbox(key="exact_dates").check().run()
 
-    today = date.today()
+    # The "To" box opens on the last day it allows: today, or the Friday before on a weekend.
+    last = sys.modules["components.sidebar"].last_price_day(date.today())
     start = at.date_input(key="start").value
-    assert dict(at.query_params) == {"period": "dates", "from": str(start), "to": str(today)}
+    assert dict(at.query_params) == {"period": "dates", "from": str(start), "to": str(last)}
 
     at.date_input(key="start").set_value(SAVED - timedelta(days=400)).run()
     assert at.query_params["from"] == str(SAVED - timedelta(days=400))
@@ -423,7 +424,7 @@ def test_an_unusable_value_falls_back_to_the_default_with_a_notice(params, named
         assert dict(at.query_params) == {
             "period": "dates",
             "from": str(start),
-            "to": str(date.today()),
+            "to": str(sys.modules["components.sidebar"].last_price_day(date.today())),
         }
         assert start < date.today()
     else:
