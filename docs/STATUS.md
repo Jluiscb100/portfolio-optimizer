@@ -7,15 +7,15 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-04: merge G (Part 10 of `docs/PLAN.md`, the corrections from the second user and design review) is on `main`: every item built, the owner's approvals built, full review and change review PASS (`docs/reviews/merge-g-review.md`), two clean full runs alone (1745 passed each).
+Updated 2026-12-04: merge G (Part 10 of `docs/PLAN.md`, the corrections from the second user and design review) is live: on `main` (`52d01ba`, CI green), rebooted by the owner, deployed check PASS (Decisions log, 4 Dec).
 
-**Whose turn.** The owner: reboot the app on Streamlit Community Cloud. Then the orchestrator runs the deployed check with real clicks and taps.
+**Whose turn.** The owner: his real-phone hand-checks; then the GitHub rename and the handover to the site project.
 
 **Next steps, in order.**
-1. Owner reboots; deployed check on the public URL at 1440, 1280, 1024, 768 and 390 px (panel on load, "<<", "Exact dates" "?", Tesla note, a 32-entry link, weights download, Back to the top, the date line).
-2. Still open from v1: the GitHub rename (`GITHUB_USER` in `app/labels.py`), the handover to the site project; the owner's real-phone hand-checks (merge F list, plus N01, N04 with the badge, N08, N09, N10, N11, N22).
+1. Owner's real-phone hand-checks: the merge F list, plus N01 (the "Exact dates" "?" by a real tap), N04 (Streamlit's badge over the last column now that the phone margin is gone), N08 and N09 on a tablet (panel closed on load, "<<" visible and closes it), N10 and N22 (the "i" line up and are easy to tap), N11 (the list closes after Enter with the real keyboard).
+2. The GitHub rename (`GITHUB_USER` in `app/labels.py`, one line) and a deployed check; the handover to the site project.
 
-**Known items.** Memory is short: one pytest at a time; agents run only their test files; the full suite runs alone (Claude Code stops background jobs when memory is critically low; close other sessions, editors and tabs first). `.playwright-mcp/` is ignored and untracked; recheck before every push. Low findings still open from v1: L1 heatmap contrast; M3; R4; B1; two-voter L1; merge D code L1 and L2.
+**Known items.** Memory is short: one pytest at a time; agents run only their test files; the full suite runs alone (Claude Code stops background jobs when memory is critically low; close other sessions, editors and tabs first). Tests that compare floats computed by the optimizer need a tolerance (CI on Linux differs in the last bits). `.playwright-mcp/` is ignored and untracked; recheck before every push. Low findings still open from v1: L1 heatmap contrast; M3; R4; B1; two-voter L1; merge D code L1 and L2.
 
 **How to restart.** Read `CLAUDE.md`, this section, the 4 Dec entries of the Decisions log, `docs/PLAN.md` Part 10 and `docs/reviews/merge-g-review.md`. Look at what is running before starting any server, and never stop a process you did not start.
 
@@ -34,6 +34,8 @@ Updated 2026-12-04: merge G (Part 10 of `docs/PLAN.md`, the corrections from the
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-04] Deployed check of merge G (`52d01ba`, CI green) after the owner's reboot, orchestrator, headless Chromium on the public app, a fresh context per width, real pointer clicks and real touch taps (what lay under each press read with `elementFromPoint`): PASS. Panel on load: open at 1440, 1280, 1024 (mouse); closed at 768 (touch) and 390 (touch, and a plain mouse window). "<<" closes and ">>" opens by real press at every width; below 1024 px "<<" is visible without hover; "Choose your assets" opens and "See the results" closes at 768 and 390; history length 2; no page-level sideways scroll. The "Exact dates" "?" shows its help at every width, the box stays unticked and no date fields appear. Owner's link test: 30 real tickers plus `YOUR` and `CALL` at 1280 and 390: "Too many assets ... 2 assets in this link were left out."; neither word (case-sensitive, whole word) anywhere in the page HTML, its text or title, with the panel closed and open; the address keeps the 30. Typed: the example plus 22 typed (32) names "Left out: IBM, QCOM." at 1280 and 390 (at 390 also under the box, as designed). "Tesla" typed: the owner's exact note. Weights download `portfolio-weights-2021-11-29-to-2026-11-27.csv`: 10 rows, five method columns, each sums to 1; ten names under the tickers. Methodology: "Last reviewed on 4 Dec 2026." first; 20 "Back to the top" links, the 11th lands the contents list at the top, tab kept.
 
 - [2026-12-04] CI on `main` after merge G (run 47362616215): 2 failed, 1743 passed: `test_narrative.py::test_maximum_sharpe_is_named_alone_when_it_ties[N5]` and `[N9]`, `assert 0.5744835559394 == 0.5744835559393998`. Cause: the test compared floats exactly; on CI's Linux a method on Maximum Sharpe's weights (one portfolio with it in N5 and N9) computes a Sharpe 2e-16 higher; the reviewer had measured the same noise (2.2e-16). The app is unaffected: methods on the same weights are grouped as one portfolio before any comparison. Fix, test only, by the orchestrator: the check now allows 1e-12. `test_narrative.py` 107 passed; no other exact Sharpe comparison in the file. The deployed app was not rebooted in between.
 
