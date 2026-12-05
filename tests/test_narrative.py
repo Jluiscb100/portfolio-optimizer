@@ -1,4 +1,4 @@
-"""The answer above the results (two to five short sentences, built on 3 Dec from the texts of
+"""The answer above the results (two to six short sentences, built on 3 Dec from the texts of
 docs/answer-forms.md): fixed words, and only numbers that were computed."""
 
 import re
@@ -1574,6 +1574,7 @@ CASH_WINDOWS = {
     "JNJ-JPM-PG-WMT": (["JNJ", "JPM", "PG", "WMT"], "2022-11-28", "2023-11-27", 0.10, 0.35),
 }
 EVEN_SO = "Even so, 1 USD in"
+EVERYTHING = "It put everything in"
 EQUALLY = "were about equally steady"
 
 
@@ -1689,10 +1690,11 @@ CASH_FORMS = {
         None,
         [],
         "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 11.6% a "
-        "year on average, with swings (volatility) of about 31.1%. Even so, 1 USD in it ended the "
-        "period at 1.15 USD (1.22 USD in cash): with swings, money grows less than the average "
-        "suggests. Minimum variance was the steadiest mix, with swings of about 16.6%.",
-        [25, 25, 11],
+        "year on average, with swings (volatility) of about 31.1%. It put everything in MSFT, the "
+        "asset that did best for its risk. Even so, 1 USD in it ended the period at 1.15 USD "
+        "(1.22 USD in cash): with swings, money grows less than the average suggests. Minimum "
+        "variance was the steadiest mix, with swings of about 16.6%.",
+        [25, 13, 25, 11],
     ),
     # Five sentences: only on top of a four-sentence form with a method without a result.
     "R4": (
@@ -1828,7 +1830,7 @@ def test_no_sentence_when_the_best_and_cash_print_the_same():
 def test_below_cash_and_equally_steady_over_every_selection(window):
     """Every selection, with no method or one method without a result: the T03 sentence comes
     right after the best's figures, says only computed figures, and adds no sentence over
-    MAX_WORDS; answers have two to five sentences; T06 names no method and adds no number."""
+    MAX_WORDS; answers have two to six sentences; T06 names no method and adds no number."""
     prices, inputs, full = cash_case(window)
     for failed in [(), *[(r.key,) for r in full.results]]:
         kept = [r for r in full.results if r.key not in failed]
@@ -1837,7 +1839,7 @@ def test_below_cash_and_equally_steady_over_every_selection(window):
             sentence = one_sentence_answer(run, inputs, list(selected), prices=prices)
             before = one_sentence_answer(run, inputs, list(selected))
             parts = sentences_of(sentence)
-            assert len(parts) <= 5
+            assert len(parts) <= 6  # five, and the one asset the best holds
             long_now = [s for s in parts if len(s.split()) > narrative.MAX_WORDS]
             assert set(long_now) <= set(sentences_of(before))
             said = [i for i, s in enumerate(parts) if s.startswith(EVEN_SO)]
@@ -1848,7 +1850,10 @@ def test_below_cash_and_equally_steady_over_every_selection(window):
             words = parts[said[0]]
             assert len(words.split()) <= narrative.MAX_WORDS
             # It follows the best's figures, or the claim when the figures are not given.
+            # The one asset the best holds, when said, sits between the two.
             previous = parts[said[0] - 1]
+            if previous.startswith(EVERYTHING):
+                previous = parts[said[0] - 2]
             assert "(volatility) of about" in previous or previous.endswith("took.")
             solved = [r for r in kept if r.key in selected]
             endings = {f"{growth_of_one(prices, r.weights).iloc[-1]:.2f} USD" for r in solved}
@@ -1869,3 +1874,96 @@ def test_equally_steady_counts_the_methods_compared():
         n = 5 - len(failed)
         assert f"All {n} methods {EQUALLY}" in sentence
         assert "steadiest" not in sentence
+
+
+# The best holds one asset alone (owner, 5 Dec 2026) ----------------------------------------------
+
+
+def one_asset_inputs(top="A2"):
+    """Three assets with no cap; `top` has by far the highest return, so Maximum Sharpe holds it
+    alone. A0 is the calmest and far from the others, so minimum variance leans on it."""
+    names = ["A0", "A1", "A2"]
+    mu = pd.Series([0.03, 0.05, 0.06], index=names)
+    mu[top] = 0.60
+    vol = np.array([0.05, 0.30, 0.30])
+    cov = pd.DataFrame(np.diag(vol**2) + 0.9 * (np.outer(vol, vol) - np.diag(vol**2)), names, names)
+    return Inputs(mu=mu, cov=cov, rf=0.02, max_weight=1.0)
+
+
+def test_the_best_put_everything_in_one_asset():
+    inputs = one_asset_inputs()
+    run = run_all(inputs)
+    best = next(r for r in run.results if r.key == "max_sharpe")
+    assert format_percent(best.weights["A2"]) == "100.0%"
+    sentence = one_sentence_answer(run, inputs)
+    parts = sentences_of(sentence)
+    assert parts[1] == "It put everything in A2, the asset that did best for its risk."
+    assert parts[0].startswith("With hindsight, Maximum Sharpe earned the most above cash")
+    assert "(volatility) of about" in parts[0] and len(parts) == 3
+    assert_reads_well(sentence)
+    # The sentence is the package's template, with a ticker of the inputs and nothing else.
+    assert narrative.EVERYTHING_IN_ONE == (
+        "it put everything in {only_asset}, the asset that did best for its risk."
+    )
+    # With a cap no method can hold one asset alone, so it is not said.
+    capped = replace(inputs, max_weight=0.6)
+    assert EVERYTHING not in one_sentence_answer(run_all(capped), capped)
+    # One method ticked: nothing is compared, so no best is named and nothing is added.
+    assert EVERYTHING not in one_sentence_answer(run, inputs, ["max_sharpe"])
+
+
+def test_everything_in_one_asset_is_said_only_when_it_is_true():
+    """Over many inputs and every selection: the sentence appears exactly when one portfolio is
+    named as the best, its largest weight prints as 100.0% and that asset has the highest Sharpe
+    ratio of the assets; it names that asset and comes right after the best's figures."""
+    seen = 0
+    for inputs in [
+        one_asset_inputs("A2"),
+        one_asset_inputs("A1"),
+        *[make_inputs(3, s) for s in range(12)],
+    ]:
+        run = run_all(inputs)
+        ratios = (inputs.mu - inputs.rf) / np.sqrt(np.diag(inputs.cov))
+        for selected in subsets(KEYS, smallest=1):
+            sentence = one_sentence_answer(run, inputs, list(selected))
+            parts = sentences_of(sentence)
+            said = [i for i, part in enumerate(parts) if part.startswith(EVERYTHING)]
+            holders = [
+                r
+                for r in run.results
+                if r.key in selected and format_percent(r.weights.max()) == "100.0%"
+            ]
+            if not said:
+                # Never left out when Maximum Sharpe is compared with others and holds one asset.
+                alone = any(r.key == "max_sharpe" for r in holders)
+                assert not (alone and len(selected) > 1 and ratios.max() > 0)
+                continue
+            seen += 1
+            assert len(said) == 1 and said[0] >= 1 and holders
+            asset = parts[said[0]].split()[4].rstrip(",")
+            assert asset in inputs.mu.index and asset == ratios.idxmax()
+            assert any(r.weights.idxmax() == asset for r in holders)
+            assert "(volatility) of about" in parts[said[0] - 1]
+            assert (
+                parts[said[0]]
+                == f"It put everything in {asset}, the asset that did best for its risk."
+            )
+    assert seen > 20
+
+
+def test_a_method_all_in_an_asset_that_did_not_do_best_is_not_said_to():
+    """Minimum variance is named the best and is all in the calmest asset, but another asset has
+    the highest Sharpe ratio on its own: "the asset that did best for its risk" is not said."""
+    names = ["A0", "A1", "A2"]
+    vol = np.array([0.10, 0.50, 0.40])
+    corr = np.array([[1, 0.9, 0.9], [0.9, 1, 0.5], [0.9, 0.5, 1]])
+    cov = pd.DataFrame(corr * np.outer(vol, vol), names, names)
+    mu = pd.Series([0.10, 0.50, -0.20], index=names)
+    inputs = Inputs(mu=mu, cov=cov, rf=0.02, max_weight=1.0)
+    run = run_all(inputs)
+    calm = next(r for r in run.results if r.key == "min_variance")
+    assert format_percent(calm.weights["A0"]) == "100.0%"
+    assert ((mu - 0.02) / vol).idxmax() == "A1"  # A0 is held alone and did not do best
+    sentence = one_sentence_answer(run, inputs, ["equal_weight", "min_variance"])
+    assert "Minimum variance earned the most above cash" in sentence  # it is the best named
+    assert EVERYTHING not in sentence

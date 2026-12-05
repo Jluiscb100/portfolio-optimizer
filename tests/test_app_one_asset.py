@@ -109,7 +109,8 @@ def test_with_one_asset_the_frontier_text_says_there_is_one_portfolio(monkeypatc
     assert labels.FRONTIER_ONE_ASSET == ONE_ASSET_FRONTIER
     text = tab_text(at, 0)
     assert text[0] == ONE_ASSET_FRONTIER
-    assert labels.FRONTIER_SINGLE_POINT not in text and labels.FRONTIER_INTRO not in text
+    assert labels.FRONTIER_SINGLE_POINT not in text
+    assert labels.frontier_intro(0.30) not in text and labels.frontier_intro(1.0) not in text
 
 
 def test_every_tab_draws_with_one_asset_and_each_layer_on(monkeypatch):

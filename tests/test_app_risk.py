@@ -93,7 +93,7 @@ def risk_legend(at) -> list[str]:
 
 
 def package(at, covariance: str = "sample"):
-    inputs = build_inputs(example_prices(), at.slider(key="rf").value / 100, 0.30, covariance)
+    inputs = build_inputs(example_prices(), at.slider(key="rf").value / 100, 1.0, covariance)
     return inputs, run_all(inputs)
 
 

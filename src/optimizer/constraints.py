@@ -47,15 +47,10 @@ def check_cap(n_assets: int, max_weight: float) -> CapCheck:
     return CapCheck(False, min_cap, message)
 
 
-DEFAULT_CAP = 0.30  # the cap the app starts with when it is roomy enough for the assets
-DEFAULT_CAP_MARGIN = 0.05  # otherwise 1/N plus this much, so the methods still have room
-
-
 def default_max_weight(n_assets: int) -> float:
-    """The cap the app's slider starts at: the larger of 30% and 1/N plus 5 percentage points,
-    at most 100%, rounded to a whole percent. Always feasible for that number of assets."""
-    cap = min(1.0, max(DEFAULT_CAP, 1 / n_assets + DEFAULT_CAP_MARGIN))
-    return round(cap * 100) / 100
+    """The cap the app's slider starts at: 100%, which means no cap, for any number of assets.
+    Always feasible."""
+    return 1.0
 
 
 def require_feasible(n_assets: int, max_weight: float) -> None:

@@ -1,4 +1,4 @@
-"""The answer (two to five sentences) at the top of the results, and the closed block under it
+"""The answer (two to six sentences) at the top of the results, and the closed block under it
 for someone new to the subject."""
 
 from html import escape

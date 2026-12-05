@@ -437,7 +437,7 @@ def test_a_failed_download_is_not_kept_once_yahoo_is_back(monkeypatch):
 def test_the_answer_on_screen_is_the_packages_sentence():
     at = run_app()
 
-    inputs = build_inputs(example_prices(), at.slider(key="rf").value / 100, 0.30)
+    inputs = build_inputs(example_prices(), at.slider(key="rf").value / 100, 1.0)
     run = run_all(inputs)
     if sys.modules["cache"].ANSWER_FOLLOWS_SELECTION:
         sentence = one_sentence_answer(run, inputs, selected=[m.key for m in METHODS])
@@ -453,7 +453,7 @@ def test_the_answer_follows_the_selection_once_the_package_supports_it():
     at = run_app()
     at.checkbox(key="pick-max_sharpe").uncheck().run()
 
-    inputs = build_inputs(example_prices(), at.slider(key="rf").value / 100, 0.30)
+    inputs = build_inputs(example_prices(), at.slider(key="rf").value / 100, 1.0)
     run = run_all(inputs)
     selected = ["equal_weight", "min_variance", "risk_parity", "inverse_volatility"]
     if sys.modules["cache"].ANSWER_FOLLOWS_SELECTION:
@@ -552,21 +552,21 @@ def test_the_educational_line_shows_without_results(assets, cap):
     assert educational_before(at, "po-notice") or educational_before(at, "po-empty")
 
 
-def test_the_cap_defaults_to_30_percent_for_ten_assets():
+def test_the_cap_defaults_to_100_percent_for_ten_assets():
     at = run_app()
 
-    assert at.slider(key="max_weight").value == 30
+    assert at.slider(key="max_weight").value == 100
     assert len(method_columns(at)) == 5
 
 
-@pytest.mark.parametrize(("assets", "cap"), [(["AAPL", "MSFT"], 55), (["AAPL", "MSFT", "KO"], 38)])
-def test_a_small_selection_gets_a_feasible_default_cap(assets, cap):
+@pytest.mark.parametrize("assets", [["AAPL", "MSFT"], ["AAPL", "MSFT", "KO"]])
+def test_a_small_selection_gets_a_feasible_default_cap(assets):
     at = run_app()
 
     at.multiselect(key="assets").set_value(assets).run()
 
     assert not at.exception
-    assert at.slider(key="max_weight").value == cap
+    assert at.slider(key="max_weight").value == 100
     assert len(method_columns(at)) == 5
     assert "cannot be met" not in page_text(at) + "".join(m.value for m in at.sidebar.markdown)
 
@@ -644,7 +644,7 @@ def check_table(at: AppTest, values: dict[str, dict[str, float]]) -> None:
 def test_every_cell_and_highlight_matches_the_package():
     at = run_app()
 
-    values = package_values(at, 0.30)
+    values = package_values(at, 1.0)
     check_table(at, values)
     assert any(c["cells"]["Effective N"][1] for c in method_columns(at))  # highest is best (N24)
     # Directions on this data: a highlight in every directional row, and not all in one column.
@@ -674,7 +674,7 @@ def test_unticking_a_method_removes_its_column_and_recomputes_the_highlights():
     at.checkbox(key="pick-max_sharpe").uncheck().run()
 
     assert not at.exception
-    values = package_values(at, 0.30)
+    values = package_values(at, 1.0)
     del values["Maximum Sharpe"]
     check_table(at, values)
     assert "Maximum Sharpe" not in [c["name"] for c in method_columns(at)]
@@ -1624,11 +1624,11 @@ def test_the_example_stays_at_252_with_unchanged_figures():
     assert annualization_caption(at) == annualization_note(252)
     data = optimizer.data.saved_prices(DEFAULT_PRESET, 5)
     rf = at.slider(key="rf").value / 100
-    typed = build_inputs(data.prices, rf, 0.30, asset_types=data.asset_types)
+    typed = build_inputs(data.prices, rf, 1.0, asset_types=data.asset_types)
     assert typed.periods_per_year == 252
-    untyped = build_inputs(data.prices, rf, 0.30)
+    untyped = build_inputs(data.prices, rf, 1.0)
     pd.testing.assert_series_equal(typed.mu, untyped.mu)
-    check_table(at, package_values(at, 0.30))
+    check_table(at, package_values(at, 1.0))
 
 
 def test_the_caption_has_no_typed_figure_without_prices():

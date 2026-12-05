@@ -21,7 +21,7 @@ portfolio-optimizer/
 │  │  └─ inverse_volatility.py
 │  ├─ metrics.py             PortfolioResult, RunResult, run_all, risk contribution, VaR and CVaR
 │  ├─ frontier.py            frontier, Monte Carlo cloud, target volatility, CML
-│  └─ narrative.py           the answer (two to five sentences) from templates
+│  └─ narrative.py           the answer (two to six sentences) from templates
 ├─ app/
 │  ├─ Home.py                Streamlit entry point: reads the address, draws the page, writes the address
 │  ├─ cache.py               every cached call into the package, each with a maximum number of entries
@@ -33,7 +33,7 @@ portfolio-optimizer/
 │  │  ├─ address.py          the page address: parameters, parsing, reading and writing, Methodology links
 │  │  ├─ page.py             page frame: styles, the script element, notices, data line, legend, footer
 │  │  ├─ sidebar.py          the control panel
-│  │  ├─ answer.py           the answer (two to five sentences)
+│  │  ├─ answer.py           the answer (two to six sentences)
 │  │  ├─ selection.py        the method selector
 │  │  ├─ table.py            the comparison table
 │  │  ├─ tabs.py             the tabs, in order, and which one is open
@@ -198,7 +198,7 @@ def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = 11) -> Fr
 # raises OptimizationError only if minimum variance itself has no answer
 
 def default_max_weight(n_assets: int) -> float: ...
-# the slider's default cap: the larger of 30% and 1/N plus 5 points, rounded to a whole percent, never above 100%
+# the slider's default cap: 100% (no cap) for any number of assets
 
 @dataclass
 class Cloud:
@@ -253,7 +253,7 @@ def one_sentence_answer(run: RunResult, inputs: Inputs, selected: Sequence[str] 
 # an unknown key raises ValueError
 # prices: the prices `inputs` were built from; with them the answer says when the best ended below cash (T03),
 # without them it never does
-# templates filled with computed values only; two to five sentences, never raises on failed methods
+# templates filled with computed values only; two to six sentences, never raises on failed methods
 
 def format_usd(value: float) -> str: ...       # narrative: a value of 1 USD invested, "0.68 USD", as the Returns tab
 ```

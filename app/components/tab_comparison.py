@@ -24,7 +24,6 @@ from labels import (
     FRONTIER_APPROXIMATE,
     FRONTIER_ERROR_TITLE,
     FRONTIER_IN_SAMPLE,
-    FRONTIER_INTRO,
     FRONTIER_NAME,
     FRONTIER_ONE_ASSET,
     FRONTIER_POINT_NAME,
@@ -61,6 +60,7 @@ from labels import (
     TARGET_SLIDER_HELP,
     TOP_HOLDINGS,
     frontier_alt,
+    frontier_intro,
     percent,
     prints_as_zero,
     shared_point,
@@ -337,7 +337,7 @@ def render(view) -> None:
     if one_asset:
         st.markdown(FRONTIER_ONE_ASSET)
     else:
-        st.markdown(FRONTIER_INTRO if has_line else FRONTIER_SINGLE_POINT)
+        st.markdown(frontier_intro(view.max_weight) if has_line else FRONTIER_SINGLE_POINT)
     with st.container(key="po-chart-frontier"):
         on = layer_controls(limits.tangency is not None, view.links)
 

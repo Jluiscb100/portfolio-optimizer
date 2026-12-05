@@ -107,17 +107,23 @@ def check_links(at: AppTest) -> dict[str, str]:
     # link where the Data tab's series heading does; the Returns tab's chart heading and its
     # ending-value row share one.
     assert sorted(set(found)) == sorted({a for owner, a in wanted.items() if owner != "footer"})
-    assert sorted(a for a in set(found) if found.count(a) > 1) == [
-        "effective-n",
-        "growth-of-1-usd",
-        "largest-weight",
-        "returns-and-inputs",
-        "statistics-for-each-asset",
-    ]
+    # The Risk tab adds a note with the risk-contribution link when a share is below zero (with
+    # no cap, a method can hold a little of an asset that moved against the others).
+    hedge = sys.modules["labels"].CONTRIBUTION_HEDGE in page_text(at)
+    assert sorted(a for a in set(found) if found.count(a) > 1) == sorted(
+        [
+            "effective-n",
+            "growth-of-1-usd",
+            "largest-weight",
+            "returns-and-inputs",
+            "statistics-for-each-asset",
+        ]
+        + ["risk-contribution"] * hedge
+    )
     # metrics, methods, layers, the highlight note, the Risk tab's three headings and three
     # rows, the Data tab's two headings and six columns, the Inputs tab's two headings, the
     # Returns tab's two headings and four rows (merge H, T13: growth per year)
-    assert len(tags) == 7 + 5 + 4 + 1 + 3 + 3 + 2 + 6 + 2 + 6
+    assert len(tags) == 7 + 5 + 4 + 1 + 3 + 3 + 2 + 6 + 2 + 6 + hedge
     for tag in tags:
         assert tag.endswith(' target="_self">') and "rel=" not in tag and "_blank" not in tag
         assert parts(href(tag))[0] == expected, tag
