@@ -2385,6 +2385,28 @@ def test_a_quick_second_click_on_the_period_wins_over_the_address_it_carried():
     assert dict(at.query_params) == {"period": "3y"}
 
 
+def test_a_second_press_on_the_period_just_chosen_does_not_undo_it():
+    """C02 (fourth review): a quick second press on the option just chosen clears the control,
+    and the app puts the period back. That run carries the address the browser had before the
+    first press; it must not be read as navigation, or the old period comes back."""
+    at = run_app()
+    buttons = lambda: next(w for w in at.button_group if w.key == "period_buttons")  # noqa: E731
+    buttons().set_value("10 years").run()
+    assert dict(at.query_params) == {"period": "10y"}
+
+    with_stale_address(at, {})  # the browser had not yet received ?period=10y
+    buttons().set_value(None).run()  # the second press on "10 years"
+
+    assert not at.exception
+    assert buttons().value == "10 years"
+    assert dict(at.query_params) == {"period": "10y"}
+    assert "29 Nov 2016" in " ".join(m.value for m in at.markdown)  # ten years of the example
+
+    with_stale_address(at, {"period": "10y"})  # and again, with the address now in step
+    buttons().set_value(None).run()
+    assert buttons().value == "10 years" and dict(at.query_params) == {"period": "10y"}
+
+
 def test_a_quick_third_press_on_the_cap_slider_wins_over_the_address_it_carried():
     at = run_app()
     at.slider(key="max_weight").set_value(31).run()
