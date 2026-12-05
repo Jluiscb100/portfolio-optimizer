@@ -141,7 +141,7 @@ FRONTIER_APPROXIMATE = (
 )
 WEIGHTS_INTRO = "Each cell is the share of the portfolio that a method puts in one asset."
 WEIGHTS_SHADE = "Shade: darker means a larger weight."
-STRONGEST = 0.5  # the strongest tint: violet at half strength, at a weight equal to the cap
+STRONGEST = 0.5  # the strongest tint: violet at half strength, at the largest weight shown
 METHOD_HEADER = r'<th scope="col" class="po-method--(\w+)"><span class="po-dot"></span>([^<]+)</th>'
 NO_RESULT = ("–", ' class="po-table__none" aria-label="No result"')
 
@@ -268,7 +268,7 @@ def shade(attrs: str) -> float:
 
 
 def table_cap(markup: str) -> float:
-    """The max weight per asset the table hands to the stylesheet (--cap)."""
+    """The top of the shade scale the table hands to the stylesheet (--cap): the largest weight."""
     found = re.findall(
         r'<table class="po-table po-table--weights" style="--cap: (\d\.\d{4})">', markup
     )

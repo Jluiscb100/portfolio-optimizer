@@ -3,7 +3,7 @@
 Every number in the answer is formatted from a field of the results or the inputs, or is a
 count of methods or assets; the words are fixed. The answer describes what the methods did
 on this history ("with hindsight": they are built and measured on the same period). It is not
-advice. "Cash" is the risk-free rate. It is two to five short sentences: the method that
+advice. "Cash" is the risk-free rate. It is two to six short sentences: the method that
 earned the most above cash for its risk (or the statement that none did), then the steadiest
 mix; where the first would pass MAX_WORDS, the count of methods that could be computed, and if
 that is not enough the best's figures, get a sentence of their own. Two is usual, three when
@@ -318,7 +318,7 @@ def one_sentence_answer(
     selected."; a key that is not a method raises ValueError. `prices` are the prices the
     inputs were built from; with them the answer says when the best ended the period below
     cash, without them it never does. (The name is from the version that was one sentence; the
-    answer is now two to five sentences.)
+    answer is now two to six sentences.)
     """
     names = {method.key: method.name for method in METHODS}
     if selected is None:

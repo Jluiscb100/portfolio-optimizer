@@ -1,4 +1,4 @@
-"""The answer above the results (two to five short sentences, built on 3 Dec from the texts of
+"""The answer above the results (two to six short sentences, built on 3 Dec from the texts of
 docs/answer-forms.md): fixed words, and only numbers that were computed."""
 
 import re
@@ -1830,7 +1830,7 @@ def test_no_sentence_when_the_best_and_cash_print_the_same():
 def test_below_cash_and_equally_steady_over_every_selection(window):
     """Every selection, with no method or one method without a result: the T03 sentence comes
     right after the best's figures, says only computed figures, and adds no sentence over
-    MAX_WORDS; answers have two to five sentences; T06 names no method and adds no number."""
+    MAX_WORDS; answers have two to six sentences; T06 names no method and adds no number."""
     prices, inputs, full = cash_case(window)
     for failed in [(), *[(r.key,) for r in full.results]]:
         kept = [r for r in full.results if r.key not in failed]
@@ -1952,14 +1952,18 @@ def test_everything_in_one_asset_is_said_only_when_it_is_true():
 
 
 def test_a_method_all_in_an_asset_that_did_not_do_best_is_not_said_to():
-    """Minimum variance all in the calmest asset, which does not have the highest Sharpe ratio:
-    the answer does not say "the asset that did best for its risk" of it."""
-    names = ["A0", "A1"]
-    cov = pd.DataFrame([[0.01, 0.019], [0.019, 0.09]], names, names)
-    inputs = Inputs(mu=pd.Series([0.04, 0.30], index=names), cov=cov, rf=0.02, max_weight=1.0)
+    """Minimum variance is named the best and is all in the calmest asset, but another asset has
+    the highest Sharpe ratio on its own: "the asset that did best for its risk" is not said."""
+    names = ["A0", "A1", "A2"]
+    vol = np.array([0.10, 0.50, 0.40])
+    corr = np.array([[1, 0.9, 0.9], [0.9, 1, 0.5], [0.9, 0.5, 1]])
+    cov = pd.DataFrame(corr * np.outer(vol, vol), names, names)
+    mu = pd.Series([0.10, 0.50, -0.20], index=names)
+    inputs = Inputs(mu=mu, cov=cov, rf=0.02, max_weight=1.0)
     run = run_all(inputs)
     calm = next(r for r in run.results if r.key == "min_variance")
     assert format_percent(calm.weights["A0"]) == "100.0%"
-    for selected in subsets(KEYS, smallest=1):
-        sentence = one_sentence_answer(run, inputs, list(selected))
-        assert "everything in A0" not in sentence
+    assert ((mu - 0.02) / vol).idxmax() == "A1"  # A0 is held alone and did not do best
+    sentence = one_sentence_answer(run, inputs, ["equal_weight", "min_variance"])
+    assert "Minimum variance earned the most above cash" in sentence  # it is the best named
+    assert EVERYTHING not in sentence
