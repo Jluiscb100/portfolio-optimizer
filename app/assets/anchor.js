@@ -1,6 +1,6 @@
 (() => {
   // The only script this app adds to the page (components/page.py, landing_script). It does
-  // four things. It brings the selected tab into view in the tab bar (see below). It lands a
+  // several things. It brings the selected tab into view in the tab bar (see below). It lands a
   // "Learn more" link on its heading: it reads the fragment of the page address (#anchor) and
   // where that heading sits on the screen, and scrolls. And it keeps the page address
   // from adding history entries: a change of the selection replaces the address instead of
@@ -9,8 +9,8 @@
   // panel is closed at first: "Choose your assets" under the header opens it, "See the results"
   // at its end closes it and moves the keyboard focus back to "Choose your assets". Both only
   // press Streamlit's own open and close controls. On a phone, Enter in the asset box also closes
-  // its list of options (below). A double click on a Period option counts as one click (below).
-  // On load it also sets the panel by the window
+  // its list of options (below). A mouse double click on a Period option counts as one click
+  // (below). On load it also sets the panel by the window
   // width alone, closed below 1024 px and open from 1024 px (see below). The names it depends
   // on are pinned in tests/test_app_links.py.
   // It sends nothing and keeps nothing: no network request, no browser storage, no reading of
