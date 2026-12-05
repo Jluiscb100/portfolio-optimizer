@@ -142,7 +142,7 @@ DEFAULTS = {
     "assets": list(DEFAULT_PRESET),
     "period": "5 years",
     "rf": DEFAULT_RF,
-    "cap": 30,
+    "cap": 100,
     "methods": KEYS,
     "cov": "sample",
 }
@@ -177,7 +177,7 @@ EXACT = {"period": "dates", "from": (SAVED - timedelta(days=400)).isoformat(), "
 @pytest.mark.parametrize(
     ("params", "expected"),
     [
-        ({"assets": "AAPL MSFT KO"}, {"assets": THREE, "cap": 38}),
+        ({"assets": "AAPL MSFT KO"}, {"assets": THREE}),
         ({"period": "3y"}, {"period": "3 years"}),
         ({"period": "10y"}, {"period": "10 years"}),
         ({"period": "5y"}, {}),  # the default, spelled out
@@ -239,10 +239,26 @@ def test_assets_are_read_in_any_case_with_spaces_or_commas_and_no_duplicates(wri
 def test_a_cap_from_the_address_is_a_chosen_cap():
     at = open_at({"cap": "60"})
 
-    at.multiselect(key="assets").set_value(THREE).run()  # the default for three would be 38
+    at.multiselect(key="assets").set_value(THREE).run()  # the default is 100, whatever the count
 
     assert at.slider(key="max_weight").value == 60
     assert dict(at.query_params) == {"assets": "AAPL MSFT KO", "cap": "60"}
+
+
+def test_a_link_without_cap_opens_at_100_and_a_link_with_cap_30_keeps_30():
+    plain = open_at({})
+    assert plain.slider(key="max_weight").value == 100
+    assert "cap" not in dict(plain.query_params)  # the default is not written to the address
+
+    plain.multiselect(key="assets").set_value(THREE).run()
+    assert plain.slider(key="max_weight").value == 100  # whatever the number of assets
+
+    chosen = open_at({"cap": "30"})
+    assert chosen.slider(key="max_weight").value == 30
+    assert dict(chosen.query_params) == {"cap": "30"}
+
+    chosen.slider(key="max_weight").set_value(100).run()  # moved by the visitor: written
+    assert dict(chosen.query_params) == {"cap": "100"}
 
 
 def test_a_cap_below_one_over_n_is_handled_as_a_typed_one():
@@ -464,7 +480,6 @@ def test_usable_values_are_kept_beside_an_unusable_one():
     assert controls(at) == DEFAULTS | {
         "assets": THREE,
         "rf": 2.5,
-        "cap": 38,
         "cov": "ledoit_wolf",
     }
     assert dict(at.query_params) == {"assets": "AAPL MSFT KO", "rf": "2.5", "cov": "ledoit_wolf"}
@@ -799,7 +814,7 @@ def test_a_link_with_real_and_unknown_assets_keeps_the_real_ones_and_names_no_ot
     mine.multiselect(key="assets").set_value(THREE).run()
     assert without_input_notices(at) == rows_shown(mine)
     assert table_markup(at) == table_markup(mine) and len(method_columns(at)) == 5
-    assert at.slider(key="max_weight").value == mine.slider(key="max_weight").value == 38
+    assert at.slider(key="max_weight").value == mine.slider(key="max_weight").value == 100
     # Every link of that run carries the kept assets only.
     assert "?assets=AAPL+MSFT+KO&amp;tab=methodology#limitations" in page_text(at)
 
@@ -1878,11 +1893,10 @@ def test_early_and_late_unusable_values_share_one_notice_in_the_tables_order():
 
 def test_a_target_a_change_of_selection_puts_out_of_range_is_written_as_auto():
     at = tick(run_app(), "target")
-    at.slider(key="max_weight").set_value(100).run()  # a longer line
-    top = at.slider(key="target").max
+    top = at.slider(key="target").max  # the example opens at 100%: the longest line
     at.slider(key="target").set_value(top).run()
-    assert top > EXAMPLE_TOP
-    assert dict(at.query_params) == {"cap": "100", "target": f"{top:.1f}"}
+    assert top == EXAMPLE_TOP
+    assert dict(at.query_params) == {"target": f"{top:.1f}"}
 
     at.slider(key="max_weight").set_value(12).run()  # a shorter line: that target is gone
 

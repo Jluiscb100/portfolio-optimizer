@@ -168,7 +168,7 @@ def traces(figure: dict, kind: str) -> dict[str, dict]:
     return {t["meta"].get("key", "line"): t for t in figure["data"] if t["meta"]["kind"] == kind}
 
 
-def package_run(at: AppTest, cap: float = 0.30):
+def package_run(at: AppTest, cap: float = 1.0):
     inputs = build_inputs(example_prices(), at.slider(key="rf").value / 100, cap)
     run = run_all(inputs)
     return inputs, run
@@ -642,14 +642,14 @@ def test_the_weights_table_is_the_packages_weights():
     assert markup.startswith(
         '<div class="po-table-wrap" role="region" '
         'aria-label="Weights of each asset under the selected methods" tabindex="0">'
-        '<table class="po-table po-table--weights" style="--cap: 0.3000">'
+        '<table class="po-table po-table--weights" style="--cap: 1.0000">'
         '<caption class="po-sr">Weights of each asset under the selected methods</caption>'
         '<thead><tr><th scope="col"><span class="po-sr">Asset</span></th>'
     )
     assert [key for key, _ in re.findall(METHOD_HEADER, markup)] == KEYS
     assert markup.count('<th scope="row">') == 10 and "<script" not in markup
     assert tab_text(at, 1)[0] == WEIGHTS_INTRO
-    caption = "Shade: darker means closer to the max weight per asset (30%)."
+    caption = "Shade: darker means closer to the max weight per asset (100%)."
     hint = (
         '<p class="po-swipe"><span class="po-swipe__wide">Scroll the table sideways to see the '
         'other methods.</span><span class="po-swipe__narrow">Swipe the table to see the other '
@@ -666,7 +666,7 @@ def test_the_shade_is_straight_in_weight_over_cap_and_one_scale_across_columns()
     assert len(cells) == 50 and len({t for _, t in cells}) > 10
     for weight, strength in cells:
         # Straight: the printed weight over the cap, to the printing's rounding (0.05 points).
-        assert strength == pytest.approx(min(weight / 0.30, 1) * STRONGEST, abs=0.0005 / 0.30)
+        assert strength == pytest.approx(min(weight / 1.0, 1) * STRONGEST, abs=0.0005 / 1.0)
     for (w1, s1), (w2, s2) in itertools.combinations(cells, 2):
         if w1 > w2:
             assert s1 >= s2  # a larger weight never has a lighter shade
@@ -676,9 +676,9 @@ def test_the_shade_is_straight_in_weight_over_cap_and_one_scale_across_columns()
     _, rows = weights_table(weights_markup(at))
     equal_weight = [row[0] for row in rows.values()]
     assert equal_weight == [("10.0%", ' class="po-heat" style="--w: 0.1000"')] * 10
-    # The example's largest weights sit at the 30% cap: the strongest tint, not a third of it.
-    assert max(t for _, t in cells) == pytest.approx(STRONGEST, abs=1e-3)
-    assert any(w == 0.30 for w, _ in cells)
+    # At the 100% default the shade is the weight itself: the largest weight is the strongest.
+    largest = max(w for w, _ in cells)
+    assert max(t for _, t in cells) == pytest.approx(largest * STRONGEST, abs=1e-3)
 
     found = rules()
     scale = found[".po-table td.po-heat"]
@@ -722,19 +722,19 @@ def test_changing_the_cap_changes_the_shade_and_the_caption():
     caption = "Shade: darker means closer to the max weight per asset (15%)."
     assert markup.endswith(f'<p class="po-table-note">{caption}</p>')
     cells = tints(at)
-    # Equal weight is 10% whatever the cap: two thirds of the strongest tint here, a third at 30%.
+    # Equal weight is 10% whatever the cap: two thirds of the strongest tint here, a tenth at 100%.
     _, rows = weights_table(markup)
     text, attrs = next(iter(rows.values()))[0]  # equal weight, first asset
     assert text == "10.0%"
     assert tint(shade(attrs), 0.15) == pytest.approx(STRONGEST * 10 / 15)
-    assert tint(0.10, 0.30) == pytest.approx(STRONGEST / 3)
+    assert tint(0.10, 1.0) == pytest.approx(STRONGEST / 10)
     for weight, strength in cells:
         assert strength == pytest.approx(min(weight / 0.15, 1) * STRONGEST, abs=0.0005 / 0.15)
 
 
 def test_a_cap_of_100_percent_is_the_whole_scale():
-    at = run_app()
-    at.slider(key="max_weight").set_value(100).run()
+    at = run_app()  # the example opens at 100%
+    assert at.slider(key="max_weight").value == 100
 
     assert not at.exception
     markup = weights_markup(at)
@@ -905,7 +905,7 @@ def test_the_chart_wording_is_the_one_in_labels():
     assert labels.weights_shade(0.30) == WEIGHTS_SHADE.format(cap="30%")
     assert labels.weights_shade(0.05) == WEIGHTS_SHADE.format(cap="5%")
     assert labels.weights_shade(1.0) == WEIGHTS_SHADE.format(cap="100%")
-    assert f'<p class="po-table-note">{labels.weights_shade(0.30)}</p>' in weights
+    assert f'<p class="po-table-note">{labels.weights_shade(1.0)}</p>' in weights
     assert "bar" not in (labels.WEIGHTS_INTRO + labels.WEIGHTS_SHADE).lower()
     alts = [e.proto.alt for e in frontier_charts(at)]
     assert alts == [labels.FRONTIER_ALT]
@@ -949,10 +949,10 @@ def test_the_frontier_is_computed_once_in_the_cache_not_in_the_rendering(monkeyp
     at = run_app()
     at.run()
     at.checkbox(key="pick-risk_parity").uncheck().run()  # the selection is not in the key
-    assert calls == [0.30]
+    assert calls == [1.0]
 
     at.slider(key="max_weight").set_value(20).run()
-    assert calls == [0.30, 0.20]
+    assert calls == [1.0, 0.20]
     for name in ["charts/frontier.py", "components/tab_comparison.py"]:
         source = (STYLE_FILE.parent.parent / name).read_text(encoding="utf-8")
         assert "efficient_frontier" not in source
@@ -1110,7 +1110,7 @@ def kinds(figure: dict) -> list[str]:
     return [t["meta"]["kind"] for t in figure["data"]]
 
 
-def package_frontier(at: AppTest, cap: float = 0.30):
+def package_frontier(at: AppTest, cap: float = 1.0):
     inputs, run = package_run(at, cap)
     return inputs, run, efficient_frontier(inputs, run)
 
@@ -1349,7 +1349,7 @@ def test_the_single_assets_are_the_charts_inputs_and_drawn_only_when_ticked():
     order = kinds(figure)
     assert order.index("asset") < order.index("frontier") < order.index("method")
     assert legend(at, 0) == ["Efficient frontier", *METHOD_NAMES, labels.LAYER_SINGLE]
-    assert chart_notes(at) == [labels.SINGLE_NOTE_CAPPED, FRONTIER_IN_SAMPLE]
+    assert chart_notes(at) == [labels.SINGLE_NOTE, FRONTIER_IN_SAMPLE]
     assert [e.proto.alt for e in frontier_charts(at)] == [
         " ".join([labels.FRONTIER_ALT, labels.ALT_SINGLE])
     ]
@@ -1383,11 +1383,19 @@ def test_with_the_max_weight_at_100_the_line_reaches_the_asset_with_the_highest_
     )  # only the first sentence at 100%
 
 
+def test_the_capped_single_assets_note_shows_when_the_cap_is_below_100():
+    at = tick(run_app(), "single")
+    at.slider(key="max_weight").set_value(30).run()
+
+    assert not at.exception
+    assert chart_notes(at) == [sys.modules["labels"].SINGLE_NOTE_CAPPED, FRONTIER_IN_SAMPLE]
+
+
 def test_the_single_assets_follow_the_covariance_estimator():
     at = tick(run_app(), "single")
     at.radio(key="covariance").set_value("ledoit_wolf").run()
     shrunk = build_inputs(
-        example_prices(), at.slider(key="rf").value / 100, 0.30, covariance="ledoit_wolf"
+        example_prices(), at.slider(key="rf").value / 100, 1.0, covariance="ledoit_wolf"
     )
 
     x = numbers(asset_trace(chart(at, "frontier"))["x"])
@@ -1829,9 +1837,9 @@ def test_the_target_follows_its_default_until_moved_and_resets_when_out_of_range
 
     at = tick(run_app(), "target")
     first = at.slider(key="target").value
-    assert first == opens_at(0.30)
-    at.slider(key="max_weight").set_value(100).run()  # another frontier, another default
-    assert at.slider(key="target").value == opens_at(1.0)
+    assert first == opens_at(1.0)
+    at.slider(key="max_weight").set_value(30).run()  # another frontier, another default
+    assert at.slider(key="target").value == opens_at(0.30)
 
     top = at.slider(key="target").max
     at.slider(key="target").set_value(top).run()

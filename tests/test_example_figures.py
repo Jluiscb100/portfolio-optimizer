@@ -46,7 +46,7 @@ CAP = 0.30
 # CALM_ASSET_WEIGHTS: risk parity at a 30% cap on the ten stocks plus a very calm asset, which
 #   is held at the cap.
 # SENTENCES: the answer above the results at the round rate, and as the example opens (the
-#   saved rate and the default cap).
+#   saved rate and the default cap, 100%).
 
 # --- the figures: edit only between these two lines ---------------------------------------------
 RESULTS = {

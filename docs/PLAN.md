@@ -134,7 +134,7 @@ Visible in a short form in the footer, in full in Methodology:
 | US-dollar assets only, including USD-quoted crypto (e.g., BTC-USD) with a calendar note | v1 | Mixing currencies without conversion gives wrong returns and covariances |
 | Assets quoted in other currencies are rejected with a clear reason | v1 | Owner decision; message (owner, 2 Dec, H27): "WALMEX.MX removed: this version only accepts assets quoted in US dollars." |
 | Asset types: stocks, ETFs and USD crypto only; indices, futures, currency pairs and mutual funds are rejected with a clear reason | v1 | Owner decision at the Part 6 gate; the app compares investable assets |
-| Default cap follows the number of assets: the larger of 30% and 1/N plus 5 percentage points | v1 | Owner decision; a fixed 30% blocked selections of three assets or fewer |
+| The max weight per asset starts at 100% (no cap) for every selection; lowering it stays available | v1 | Owner decision, 5 Dec 2026. It replaces his 29 Nov rule (the larger of 30% and 1/N plus 5 percentage points): a visitor expects to see Markowitz without the restriction first, and may not notice a cap changing the result |
 | Self-hosted fonts (v1 loads them from Google Fonts) | v2 | Owner decision; fine for v1 |
 | The example loads from the saved prices and the saved T-bill rate, with no Yahoo call on the first view; "Use the latest prices" fetches fresh ones | v1 | First load is a priority for the minimum cut |
 | Saved prices and rate refreshed by hand on the first Monday of each month | v1 | Owner decision |

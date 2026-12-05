@@ -1,6 +1,6 @@
 # Methodology
 
-Last reviewed on 4 Dec 2026.
+Last reviewed on 5 Dec 2026.
 
 This page explains how every number in the app is built. It starts with the five methods, one section each, and then covers the data, each metric, the charts, the limits and the disclosures. Each part begins in plain words; the formulas come after, for readers who want them.
 
@@ -94,7 +94,7 @@ $$w_{\max} \ge \frac{1}{N}$$
 
 When the cap is below $1/N$ the app shows a warning and no portfolio is computed until the cap is raised. At exactly $1/N$ there is only one possible portfolio, equal weight, and every method that has an answer returns it.
 
-The slider starts at 30%, or at $1/N$ plus 5 percentage points when that is larger (never above 100%), rounded to a whole percent.
+The slider starts at 100%, which means no cap: a method may put everything in one asset. Lower it to see how a limit changes each portfolio.
 
 ## Data
 

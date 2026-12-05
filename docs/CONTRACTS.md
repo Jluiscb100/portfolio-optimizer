@@ -198,7 +198,7 @@ def efficient_frontier(inputs: Inputs, run: RunResult, n_points: int = 11) -> Fr
 # raises OptimizationError only if minimum variance itself has no answer
 
 def default_max_weight(n_assets: int) -> float: ...
-# the slider's default cap: the larger of 30% and 1/N plus 5 points, rounded to a whole percent, never above 100%
+# the slider's default cap: 100% (no cap) for any number of assets
 
 @dataclass
 class Cloud:

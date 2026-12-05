@@ -443,7 +443,7 @@ def model_controls(n_assets: int | None, periods_per_year: int) -> ModelChoice:
     """
     if n_assets and not st.session_state.get("cap_chosen"):
         st.session_state["max_weight"] = round(default_max_weight(n_assets) * 100)
-    st.session_state.setdefault("max_weight", 30)  # before any assets have loaded
+    st.session_state.setdefault("max_weight", 100)  # before any assets have loaded
     with st.sidebar:
         cap_percent = st.slider(
             "Max weight per asset",
