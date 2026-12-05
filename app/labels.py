@@ -221,12 +221,18 @@ TAB_METHODOLOGY = "Methodology"
 
 FRONTIER_NAME = "Efficient frontier"  # the line's entry in the legend and its hover title
 # The owner's sentence, shown when there is a line. "Below it" is read at the point's own
-# volatility: the line is the most return there was at that volatility.
+# volatility: the line is the most return there was at that volatility. The cap clause is
+# left out at a 100% cap, where there is no cap (owner, 5 Dec).
 FRONTIER_INTRO = (
     "The line shows, looking back, the highest average return available for each level of "
-    "volatility, within the max weight per asset. Points below it earned less for the risk "
-    "they took."
+    "volatility{within}. Points below it earned less for the risk they took."
 )
+
+
+def frontier_intro(cap: float) -> str:
+    return FRONTIER_INTRO.format(within=", within the max weight per asset" if cap < 1 else "")
+
+
 # Shown instead of the sentence above when the frontier has one point.
 FRONTIER_SINGLE_POINT = (
     "There is no line here: with these assets and this max weight per asset, the calmest "
@@ -252,14 +258,9 @@ FRONTIER_ALT = (
 TOP_HOLDINGS = "Largest holdings"  # in the line's hover: the biggest weights at that point
 
 WEIGHTS_INTRO = "Each cell is the share of the portfolio that a method puts in one asset."
-# Under the weights table. The scale runs from no fill at 0% to the strongest tint at the max
-# weight per asset, so the shade says how close a weight is to the limit; `weights_shade` fills
-# in the cap as the slider shows it.
-WEIGHTS_SHADE = "Shade: darker means closer to the max weight per asset ({cap})."
-
-
-def weights_shade(cap: float) -> str:
-    return WEIGHTS_SHADE.format(cap=percent(cap, 0))
+# Under the weights table. One scale for the whole table: no fill at 0%, the strongest tint at
+# the largest weight shown (owner, 5 Dec).
+WEIGHTS_SHADE = "Shade: darker means a larger weight."
 
 
 WEIGHTS_FIRST_COLUMN = "Asset"  # the first column's header, for screen readers

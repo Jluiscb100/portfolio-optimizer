@@ -11,7 +11,9 @@ the best is shared or tied or the first sentence is split, four when a method in
 result as well and the count no longer fits inside the opener. When the best ended the period
 below what cash would have given (`growth_of_cash`, judged on the values as printed), one
 sentence after its figures says so and why; five sentences only when that comes on top of a
-four-sentence form. When every compared portfolio shows the lowest volatility, one sentence
+four-sentence form. When the best put everything in one asset, and that asset has the highest
+Sharpe ratio of the assets, one sentence after its figures names the asset (one more sentence,
+so six at the very most). When every compared portfolio shows the lowest volatility, one sentence
 says they were about equally steady instead of naming them all.
 
 Four rules keep it true. It compares only the methods in scope: the ones the visitor ticked
@@ -128,6 +130,10 @@ NO_RESULT_SELECTED = (
 )
 NOTHING_SELECTED = "no method is selected."
 
+# The best holds one asset alone (its weight prints as 100.0%), and that asset has the highest
+# Sharpe ratio of the assets: one sentence after the best's figures. {only_asset} is a ticker
+# of the inputs, so one that has prices. Possible only with no cap (owner, 5 Dec 2026).
+EVERYTHING_IN_ONE = "it put everything in {only_asset}, the asset that did best for its risk."
 # The best ended the period below cash (T03): one sentence after its figures. {ending} is its
 # ending value of 1 USD; for tied portfolios the highest of theirs, "or less". At or above 1 USD
 # the money grew, so cash's own ending value is said too. Each is at most MAX_WORDS.
@@ -458,15 +464,36 @@ def one_sentence_answer(
             return EVEN_SO if ending < 1 else EVEN_SO_GREW
         return EVEN_SO_EACH if ending < 1 else EVEN_SO_EACH_GREW
 
-    def told(sentence, *plans):
-        """The plans with the sentence after the one that gives the best's figures, or after
+    def everything_in_one(groups):
+        """The sentence that names the one asset the best holds, or None. Said of one portfolio
+        only, whose largest weight prints as 100.0%, and only when that asset has the highest
+        Sharpe ratio of the assets, so "did best for its risk" is true whatever the method."""
+        if len(groups) != 1:
+            return None
+        weights = groups[0][0].weights
+        asset = weights.idxmax()
+        if format_percent(weights[asset]) != format_percent(1.0):
+            return None
+        ratios = (inputs.mu - inputs.rf) / np.sqrt(np.diag(inputs.cov))
+        if ratios.idxmax() != asset:
+            return None
+        values["only_asset"] = asset
+        return EVERYTHING_IN_ONE
+
+    def after_figures(groups):
+        """What follows the best's figures: the one asset it holds, then how it ended."""
+        said = (everything_in_one(groups), even_so(groups))
+        return [text for text in said if text is not None]
+
+    def told(sentences, *plans):
+        """The plans with the sentences after the one that gives the best's figures, or after
         the first when none does."""
-        if sentence is None:
+        if not sentences:
             return plans
         placed = []
         for plan in plans:
             at = next((i for i, template in enumerate(plan) if template in FIGURES), 0)
-            placed.append([*plan[: at + 1], sentence, *plan[at + 1 :]])
+            placed.append([*plan[: at + 1], *sentences, *plan[at + 1 :]])
         return placed
 
     highest = max(sharpe(group) for group in portfolios)
@@ -500,7 +527,7 @@ def one_sentence_answer(
                 say(
                     values,
                     *told(
-                        even_so([best]),
+                        after_figures([best]),
                         [BEST, ITSELF_ALSO_STEADIEST],
                         [BEST_CLAIM, AVERAGED_AND_STEADIEST],
                     ),
@@ -515,7 +542,7 @@ def one_sentence_answer(
             say(
                 values,
                 *told(
-                    even_so([best]),
+                    after_figures([best]),
                     [SHARED_PORTFOLIO, SHARED_PORTFOLIO_BEST, ITSELF_ALSO_STEADIEST],
                 ),
             )
@@ -543,7 +570,9 @@ def one_sentence_answer(
         end = steady(end)
         # Without the best's figures, the steadiest sentence is where swings is first used.
         defined = end.replace("{swings}", SWINGS_DEFINED)
-        plans = told(even_so([leader]), [BEST, CAME_CLOSE, end], [BEST_CLAIM, CAME_CLOSE, defined])
+        plans = told(
+            after_figures([leader]), [BEST, CAME_CLOSE, end], [BEST_CLAIM, CAME_CLOSE, defined]
+        )
         return together(say(values, *plans))
 
     whole, claim, figures = BEST, BEST_CLAIM, AVERAGED
@@ -565,7 +594,7 @@ def one_sentence_answer(
             if whole == TWO_TIED:
                 end = BOTH_ALSO_STEADIEST
     end = steady(end)
-    sentence = even_so(tied)
+    sentence = after_figures(tied)
     if whole == claim:
         return together(say(values, *told(sentence, [whole, end])))
     return together(say(values, *told(sentence, [whole, end], [claim, figures, end])))
