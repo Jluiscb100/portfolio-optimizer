@@ -248,6 +248,15 @@ Changes the orchestrator or agents made to the framework (new agents, reassignme
 
 Findings the owner moved out of v1, kept here so they are not lost (his own plan holds the earlier ideas).
 
+- [2026-12-06] F04 (fifth review): with the cap at 100%, Maximum Sharpe's no-answer note says "No portfolio within the cap..." while the app calls 100% "no cap" and the answer says "within the limits"; at 100% say "No mix of these assets has an average return above the risk-free rate of X, so the Sharpe ratio cannot be maximized."
+- [2026-12-06] F05 (fifth review): the answer for "no method beat cash" ends "swings (volatility) of about 16.4% a year"; the other forms of the answer have no "a year" after the volatility. Make them one.
+- [2026-12-06] F06 (fifth review): "Methods to compare" is a section title in Inter 16 px semibold; the block titles ("Concentration", "Growth of 1 USD") are Space Grotesk 18.4 px. Give it the block titles' style (identity: headings in Space Grotesk).
+- [2026-12-06] F07 (fifth review): "Effective N" and "Largest weight" are highlighted in the comparison table and not in the Risk tab's Concentration table; one rule for both.
+- [2026-12-06] F08 (fifth review): only the page title and "Your portfolio" are real headings; mark the section and block titles as headings, for screen readers and keyboard navigation.
+- [2026-12-06] F09 (fifth review): the weights CSV has full-precision weights but not the cap, rate or estimator they came from; add them (fits the audit report planned for v2).
+- [2026-12-06] F10 (fifth review): the answer card, the expander and the tables end 40 px short of the header and tabs (T10); full-width tables come with own hosting.
+- [2026-12-06] F18 (fifth review): at 390 px the comparison table shows two of the five methods, and the one the answer names (Maximum Sharpe) only after a swipe; goes with the v2 phone menu.
+
 - [2026-12-05] C06 (fourth review): with one method ticked, the whole column of the comparison table is highlighted and the caption speaks of "the strongest value in each row among the methods shown"; with one method, no highlight and no caption.
 - [2026-12-05] C08 (fourth review): Methodology, "The answer above the results" reads as an internal specification (how many sentences in each case, the 25-word rule); keep what each phrase means on screen and move the counting rules to the document on GitHub.
 - [2026-12-05] C10 (fourth review): Data tab, "Statistics for each asset" at desktop width: the Name column wraps to two and three lines; put the name under the ticker as the Weights tab does and as phones already do.

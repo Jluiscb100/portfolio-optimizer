@@ -13,9 +13,11 @@ from streamlit.testing.v1 import AppTest
 from test_app_address import notices, open_at
 from test_app_smoke import (
     fake_yahoo,
+    method_columns,
     no_network,  # noqa: F401  (autouse: no Yahoo, fresh app modules and caches for every test)
     page_text,
     run_app,
+    stat,
     table_markup,
 )
 from test_app_tabs import NO_RESULT, tab_text, weights_markup, weights_table
@@ -100,6 +102,30 @@ def test_with_one_asset_the_maximum_sharpe_note_is_gone_and_two_bring_it_back():
 
     at.multiselect(key="assets").set_value(["AAPL", "MSFT"]).run()
     assert not at.exception and note in table_markup(at)
+
+
+def test_with_a_cap_of_1_over_n_the_maximum_sharpe_note_is_gone(monkeypatch):
+    """F03 (fifth review): at a cap of exactly 1/N every method lands on the one possible
+    portfolio, so the note that its weights can move a lot is not shown; one point above 1/N
+    they can move again, and the note is back."""
+    note = "depends on historical average returns"
+
+    def sharpe_has_a_result(at) -> bool:
+        (column,) = [c for c in method_columns(at) if c["name"] == "Maximum Sharpe"]
+        return stat(column, "Sharpe") != NO_RESULT[0]
+
+    fake_yahoo(monkeypatch)
+    at = open_at({"assets": "AAPL MSFT", "cap": "50"})
+    assert not at.exception and notices(at, CAP_TITLE) == []
+    assert sharpe_has_a_result(at) and note not in table_markup(at)
+
+    at.slider(key="max_weight").set_value(51).run()
+    assert not at.exception and note in table_markup(at)
+
+    at.multiselect(key="assets").set_value(["AAPL", "MSFT", "KO", "PG"]).run()
+    at.slider(key="max_weight").set_value(25).run()
+    assert not at.exception and notices(at, CAP_TITLE) == []
+    assert sharpe_has_a_result(at) and note not in table_markup(at)
 
 
 def test_with_one_asset_the_frontier_text_says_there_is_one_portfolio(monkeypatch):

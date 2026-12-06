@@ -171,6 +171,10 @@ SWIPE_HINT = "Swipe the table to see the other methods."
 # With the data notes (info) when the last price is of the day the page is opened (T07).
 LAST_PRICE_TODAY = "The last price is today's and may not be a closing price yet."
 SCROLL_HINT = "Scroll the table sideways to see the other methods."
+# The same hint under a table whose columns are not methods (F01, F02 of the fifth review): the
+# Data statistics and the Inputs covariance matrix.
+SWIPE_HINT_COLUMNS = "Swipe the table to see the other columns."
+SCROLL_HINT_COLUMNS = "Scroll the table sideways to see the other columns."
 
 
 def label(key: str) -> str:

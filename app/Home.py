@@ -240,7 +240,7 @@ def show_results(data_line_slot, box_slot: dict, typed: bool, added: list[str]) 
     answer.start_here()
     # The table stays above the tabs: it is what the selector filters first, and both tabs
     # are read against it.
-    table.render(run, tail, selection.render(links), links)
+    table.render(run, tail, selection.render(links), links, model.max_weight)
     heatmap = address.tab_link(labels.TAB_RISK, labels.HEATMAP_ANCHOR)
     tabs.render(tabs.View(*key, run, selected, links, heatmap, data.names))
     return True
