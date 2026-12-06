@@ -106,15 +106,12 @@ def screen_link_assets(data) -> None:
     data cannot confirm is held back from the page, counted and still unnamed, and the address
     keeps them. After a partial answer an asset with no prices is taken out like any other
     (the data layer retried it once)."""
-    tickers = list(sidebar.chosen()[0])
     if no_answer_from_yahoo(data):
         sidebar.hold_back(list(data.prices.columns))
         return
     gone = dropped_for_good(data)
     if gone:
         sidebar.leave_out(gone)
-    if data.unanswered:
-        sidebar.hold_back([t for t in tickers if t not in data.unanswered])
 
 
 def notes_about(data, tickers: list[str]) -> list:
@@ -188,8 +185,9 @@ def show_results(data_line_slot, box_slot: dict, typed: bool, added: list[str]) 
     if choice.saved_example:
         data = cache.saved_example(choice.tickers, choice.years)
     elif choice.tickers and dates_ok:
-        # An asset Yahoo did not answer for is named in the notes and stays in the box, the
-        # address and the links: it is retried. What Yahoo dropped for good is out already.
+        # When Yahoo gave nothing for the whole selection, its assets are named in the notes and
+        # stay in the box, the address and the links, to be tried again. What the data layer
+        # dropped for good is out already.
         data = cache.prices(choice.tickers, choice.start, choice.end)
     else:
         data = None

@@ -36,9 +36,8 @@ from optimizer.narrative import one_sentence_answer
 
 
 class NotFromYahoo(Exception):
-    """Carries a result that must not be kept for long: empty, from the saved data, or a
-    partial answer (Yahoo sent no prices for a symbol it knows), so trying again soon can
-    bring the whole selection."""
+    """Carries a result that must not be kept for long: empty or from the saved data, so trying
+    again soon can bring Yahoo's prices."""
 
     def __init__(self, data: PriceData):
         self.data = data
@@ -55,7 +54,7 @@ def yahoo_prices(tickers: tuple[str, ...], start: date, end: date) -> PriceData:
     """Only a usable and whole Yahoo result is kept for an hour (an exception is never
     cached)."""
     data = recent_prices(tickers, start, end)
-    if data.prices.empty or data.source != "yahoo" or data.unanswered:
+    if data.prices.empty or data.source != "yahoo":
         raise NotFromYahoo(data)
     return data
 

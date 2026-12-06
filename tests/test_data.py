@@ -1461,6 +1461,26 @@ def test_partial_answer_retry_that_brings_prices_keeps_the_ticker(monkeypatch, f
     assert not any("NVDA" in n for n in texts(result.notes))
 
 
+def test_partial_answer_retry_with_a_date_of_its_own_keeps_the_first_calendar(
+    monkeypatch, fixture_prices
+):
+    """The retry's prices are joined on dates: a day only the retried ticker has is no trading
+    day of the others, so it is left out like any day outside the calendar."""
+    lookup_only(monkeypatch, {"AAPL", "MSFT", "NVDA"})
+    late = fixture_prices[["JNJ"]].rename(columns={"JNJ": "NVDA"})
+    extra = next(
+        day
+        for day in pd.date_range(late.index[0], late.index[-1])
+        if day not in fixture_prices.index
+    )
+    late.loc[extra] = 1.0
+    retrying(monkeypatch, fixture_prices[["AAPL", "MSFT"]], late.sort_index())
+    result = get_prices(["AAPL", "MSFT", "NVDA"], START, END)
+    assert list(result.prices.columns) == ["AAPL", "MSFT", "NVDA"] and result.dropped == []
+    assert extra not in result.prices.index
+    assert len(result.prices) == len(fixture_prices.loc[result.prices.index[0] :])
+
+
 def test_partial_answer_retry_that_raises_counts_as_no_prices(monkeypatch, fixture_prices):
     lookup_only(monkeypatch, {"AAPL", "NVDA"})
     calls = retrying(monkeypatch, fixture_prices[["AAPL"]], OSError("down"))

@@ -508,10 +508,10 @@ def _prices_for(
                 continue
             try:
                 again = download_yahoo([t], start, end)
+                if t in again.columns and again[t].notna().any():
+                    raw = raw.drop(columns=t, errors="ignore").join(again[t], how="outer")
             except Exception:  # no prices, as the first time
                 continue
-            if t in again.columns and again[t].notna().any():
-                raw = raw.drop(columns=t, errors="ignore").join(again[t], how="outer")
         return _package(raw, tickers, start, end, "yahoo", [], types=types, looked_up=looked_up)
 
     saved = load_snapshot(start, end, snapshot_path)
