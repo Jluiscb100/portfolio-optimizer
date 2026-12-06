@@ -1101,7 +1101,6 @@
 }
 
 .po-table td.po-table__text {
-  font-family: Inter, sans-serif;
   font-weight: 400;
   font-size: 0.9rem;
 }
@@ -1567,8 +1566,12 @@
   max-width: min(24rem, 100%);
 }
 
+/* These headers carry no dot, so they need less room on the left than the comparison
+   table's: with it the statistics table fits at 1280 px in Inter, whose figures are wider
+   (C09). */
 .po-table--data thead th {
   min-width: 4.5rem;
+  padding-left: 1.1rem;
 }
 
 /* The comparison table's headers leave room on the left for a dot or an icon; the rows here
