@@ -7,7 +7,7 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-06: merge K (C09: tables in Inter with tabular figures, the owner's last change for v1) is on `main`, by the owner's go. It waits for his reboot of the app and then the deployed check at 1280 and 390 px: every table in Inter with figures aligned by column; the Data statistics table inside its frame at 1280 px (that fix came after the review); headings, tab names and the target-risk card still in Space Grotesk. Record the result here. Then the owner's turn as before: the real-phone checks, the mouse double click on Period in Safari and Firefox, his GitHub rename (`GITHUB_USER` in `app/labels.py`) and a deployed check, then the handover to the site project.
+Updated 2026-12-06: merge K (C09: tables in Inter with tabular figures, the owner's last change for v1) is live on `main` (`07fc87b`) and passed the deployed check (Decisions log, 6 Dec). Nothing is open. Next, the owner's turn: the real-phone checks, the mouse double click on Period in Safari and Firefox, his GitHub rename (`GITHUB_USER` in `app/labels.py`) and a deployed check, then the handover to the site project.
 
 Updated 2026-12-04: merge H (Part 11 of `docs/PLAN.md`) is live: on `main` (`7a09c9b`, CI green), rebooted by the owner, deployed check PASS (Decisions log, 4 Dec).
 
@@ -36,6 +36,8 @@ Updated 2026-12-04: merge H (Part 11 of `docs/PLAN.md`) is live: on `main` (`7a0
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-06] Deployed check of merge K (`07fc87b`): PASS. On the public app after the owner's reboot, 1280 px and 390 px (touch), every tab with its expanders open. Tables (all 8, at both widths): every header, row header and cell computes to Inter with tabular figures; the only Space Grotesk inside a table is the letter of the "i" help button; ten 1s and ten 8s measure the same width; in every column the figures end on the same right edge; every header sits over its column (edges within 1 px); the page does not scroll sideways. The Data statistics table at 1280 px is inside its frame (0 px of scroll, its last column, Sharpe, in view; screenshot looked at). At 1280 px only the covariance matrix with 10 assets scrolls in its frame (111 px, as before); at 390 px the tables scroll inside their frames, the same amounts as measured locally. Still in Space Grotesk, at both widths: the page title, the 7 tab names, the answer label, the "New to this?" heading, the block titles, the Methodology headings and section titles, and, with "Choose a volatility" ticked, the target-risk card (its 2 names, its 6 figures and its 6 holding weights). Console: only the platform's own errors.
 
 - [2026-12-06] Merge K to `main`, by the owner's go ("Go for main"). His answers: column headers of tables in Inter, agreed; the target-risk card stays in Space Grotesk, agreed. Deployed check pending his reboot.
 
