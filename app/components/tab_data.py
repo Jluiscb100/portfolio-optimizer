@@ -22,6 +22,7 @@ import pandas as pd
 import streamlit as st
 
 from components import page
+from components.table import swipe_hint
 from labels import (
     CSV_ASSET,
     CSV_DATE,
@@ -37,6 +38,7 @@ from labels import (
     NOT_AVAILABLE,
     PRICES_TABLE,
     RETURNS_TABLE,
+    SCROLL_HINT_COLUMNS,
     SERIES_HELP,
     SERIES_INTRO,
     SERIES_TITLE,
@@ -50,6 +52,7 @@ from labels import (
     STATS_REGION,
     STATS_SAMPLE,
     STATS_TITLE,
+    SWIPE_HINT_COLUMNS,
     file_name,
     number,
     percent,
@@ -113,6 +116,7 @@ def stats_table(stats: pd.DataFrame, names: dict[str, str]) -> str:
         'tabindex="0"><table class="po-table po-table--data">'
         f'<caption class="po-sr">{escape(STATS_REGION)}</caption>'
         f"<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>"
+        + swipe_hint(SCROLL_HINT_COLUMNS, SWIPE_HINT_COLUMNS)
     )
 
 

@@ -14,6 +14,7 @@ import streamlit as st
 
 import cache
 from components import page
+from components.table import swipe_hint
 from labels import (
     AVERAGE_COLUMN,
     AVERAGE_HELP,
@@ -29,6 +30,8 @@ from labels import (
     INPUTS_HEATMAP_LINK,
     INPUTS_INTRO,
     INPUTS_SECTIONS,
+    SCROLL_HINT_COLUMNS,
+    SWIPE_HINT_COLUMNS,
     WEIGHTS_FIRST_COLUMN,
     number,
     percent,
@@ -85,7 +88,9 @@ def covariance_table(cov) -> str:
         )
         for i, row in enumerate(cov.to_numpy())
     ]
-    return table(COVARIANCE_REGION, "covariance", assets, rows)
+    return table(COVARIANCE_REGION, "covariance", assets, rows) + swipe_hint(
+        SCROLL_HINT_COLUMNS, SWIPE_HINT_COLUMNS
+    )
 
 
 def note(text: str) -> str:

@@ -16,6 +16,7 @@ from labels import (
     SWIPE_HINT,
     TABLE_ROWS,
 )
+from optimizer.constraints import TOLERANCE
 from optimizer.methods import METHODS
 
 NO_VALUE = "–"  # a method with no result
@@ -70,16 +71,17 @@ def head_row(first: str, methods) -> str:
     )
 
 
-def swipe_hint() -> str:
-    """The line under a table with a column for each method. The stylesheet shows it, at any
-    width, only while the table's frame can scroll sideways (a scroll timeline on the frame);
-    where the browser has none the hint stays hidden, since no count of methods tells reliably
-    whether a table overflows. Two wordings in one line: "Swipe" up to 640 px (the app's phone
-    width), "Scroll" above it, each shown by a media query."""
+def swipe_hint(scroll: str = SCROLL_HINT, swipe: str = SWIPE_HINT) -> str:
+    """The line under a table that may scroll sideways; by default the wording for a table with
+    a column for each method. The stylesheet shows it, at any width, only while the table's
+    frame can scroll sideways (a scroll timeline on the frame); where the browser has none the
+    hint stays hidden, since no count of columns tells reliably whether a table overflows. Two
+    wordings in one line: "Swipe" up to 640 px (the app's phone width), "Scroll" above it, each
+    shown by a media query. One hint per block: the timeline is scoped to the block."""
     return (
         '<p class="po-swipe">'
-        f'<span class="po-swipe__wide">{SCROLL_HINT}</span>'
-        f'<span class="po-swipe__narrow">{SWIPE_HINT}</span></p>'
+        f'<span class="po-swipe__wide">{scroll}</span>'
+        f'<span class="po-swipe__narrow">{swipe}</span></p>'
     )
 
 
@@ -124,19 +126,28 @@ def method_note(method, text: str, failed: bool) -> str:
     )
 
 
-def render(run, tail, selected: list[str], links: dict[str, str]) -> None:
+def only_one_portfolio(n_assets: int, max_weight: float) -> bool:
+    """Whether the rules leave a single possible portfolio: one asset, or a cap of exactly 1/N
+    (every asset at the cap). Then every method lands on it and no weight can move."""
+    return n_assets * max_weight <= 1 + TOLERANCE
+
+
+def render(run, tail, selected: list[str], links: dict[str, str], max_weight: float) -> None:
     """run is a RunResult, tail maps a method key to its (VaR, CVaR), selected the keys shown,
-    links the "Learn more" address of each Methodology section (address.methodology_links)."""
+    links the "Learn more" address of each Methodology section (address.methodology_links),
+    max_weight the cap of this run (decimal)."""
     values = row_values(run, tail)
     by_key = {r.key: r for r in run.results}
-    one_asset = bool(run.results) and len(run.results[0].weights) == 1  # nothing to depend on
+    # Maximum Sharpe's note says its weights can move a lot; with a single possible portfolio
+    # they cannot (H26 for one asset, F03 of the fifth review for a cap of 1/N).
+    fixed = bool(run.results) and only_one_portfolio(len(run.results[0].weights), max_weight)
     notes = []
     for method in METHODS:
         if method.key not in selected:
             continue
         if method.key in run.failures:
             notes.append(method_note(method, run.failures[method.key], failed=True))
-        elif by_key[method.key].note and not (method.key == "max_sharpe" and one_asset):
+        elif by_key[method.key].note and not (method.key == "max_sharpe" and fixed):
             notes.append(method_note(method, by_key[method.key].note, failed=False))
     html(
         table(selected, values, links)

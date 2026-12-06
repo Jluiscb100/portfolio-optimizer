@@ -981,6 +981,36 @@ def test_a_table_with_a_column_for_each_method_has_a_scroll_hint_at_any_width():
     )
 
 
+def test_the_statistics_and_the_covariance_tables_have_a_scroll_hint_for_columns():
+    """F01, F02 (fifth review): the two wide tables whose columns are not methods get the same
+    hint, worded for columns, right after their frame, in the block that holds the frame (the
+    hint's timeline is scoped to that block). The average-return table, one column, has none."""
+    at = run_app()
+    labels = sys.modules["labels"]
+    swipe = "Swipe the table to see the other columns."
+    scroll = "Scroll the table sideways to see the other columns."
+    assert labels.SWIPE_HINT_COLUMNS == swipe and labels.SCROLL_HINT_COLUMNS == scroll
+    hint = (
+        f'<p class="po-swipe"><span class="po-swipe__wide">{scroll}</span>'
+        f'<span class="po-swipe__narrow">{swipe}</span></p>'
+    )
+    tab_names = [t.label for t in at.tabs]
+    blocks = {
+        name: [m.value for m in at.tabs[tab_names.index(name)].markdown]
+        for name in ("Inputs", "Data")
+    }
+    (stats,) = [v for v in blocks["Data"] if "po-table po-table--data" in v]
+    assert stats.count(hint) == 1 and f"</table></div>{hint}" in stats
+    (covariance,) = [v for v in blocks["Inputs"] if "po-table--covariance" in v]
+    assert covariance.count(hint) == 1 and f"</table></div>{hint}" in covariance
+    (average,) = [v for v in blocks["Inputs"] if "po-table--average" in v]
+    assert "po-swipe" not in average
+    # Every block that holds a hint holds one table frame: one timeline per block.
+    for value in blocks["Inputs"] + blocks["Data"]:
+        if "po-swipe" in value:
+            assert value.count('class="po-table-wrap"') == 1
+
+
 def test_every_definition_and_the_note_link_to_the_methodology_tab():
     at = run_app()
 
