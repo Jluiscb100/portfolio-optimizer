@@ -7,21 +7,19 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-06: merge L (F01, F02 and F03 of the fifth review) is live on `main` (`915611a`) and passed the deployed check (Decisions log, 6 Dec). Nothing is open. The owner's next steps below are unchanged.
+Updated 2026-12-06: merge L (F01, F02 and F03 of the fifth review) is live on `main` (`915611a`) and passed the deployed check (Decisions log, 6 Dec). Nothing is open: no work branch is pending (`wip/f01-f03` is merged), no server is running, the fifth review's other findings are under "Later versions" (F04 to F10, F18) or were already decided (F11 to F17).
 
-Updated 2026-12-06: merge K (C09: tables in Inter with tabular figures, the owner's last change for v1) is live on `main` (`07fc87b`) and passed the deployed check (Decisions log, 6 Dec). Nothing is open. Next, the owner's turn: the real-phone checks, the mouse double click on Period in Safari and Firefox, his GitHub rename (`GITHUB_USER` in `app/labels.py`) and a deployed check, then the handover to the site project.
+Earlier: merge K (C09, tables in Inter) live and checked on 6 Dec (`07fc87b`); merge H (Part 11 of `docs/PLAN.md`) live and checked on 4 Dec (`7a09c9b`).
 
-Updated 2026-12-04: merge H (Part 11 of `docs/PLAN.md`) is live: on `main` (`7a09c9b`, CI green), rebooted by the owner, deployed check PASS (Decisions log, 4 Dec).
-
-**Whose turn.** The owner: his real-phone hand-checks; then the GitHub rename and the handover to the site project.
+**Whose turn.** The owner: his hand-checks; then the GitHub rename and the handover to the site project.
 
 **Next steps, in order.**
-1. Owner's real-phone hand-checks: the merge F and G lists, plus merge H: the Inputs and Data tables at phone width, the T03 sentence, and T07's note on a trading day with the market open.
+1. Owner's hand-checks: on a real phone, the merge F and G lists, plus merge H (the Inputs and Data tables at phone width, the T03 sentence, T07's note on a trading day with the market open) and merge L (the "Swipe the table to see the other columns." hint under the Data statistics table and the Inputs covariance matrix; on a tablet held upright, the statistics table, the case the fifth review found at 768 px); a mouse double click on a Period option in Safari and in Firefox (C02).
 2. The GitHub rename (`GITHUB_USER` in `app/labels.py`, one line) and a deployed check; the handover to the site project.
 
 **Known items.** Memory is short: one pytest at a time; the full suite runs alone. `.playwright-mcp/` is ignored and untracked; recheck before every push. Back in the browser leaves the app: by the owner's decision, option A of 2 Dec (the app's `anchor.js` replaces the address instead of adding a history entry; a link still shares the selection, and after a "Learn more" Back returns to where the visitor was). Not a finding in any review. Low findings still open from v1: L1 heatmap contrast; M3; R4; B1; two-voter L1; merge D code L1 and L2. "Back to the top" renders left-aligned although its CSS says right (pre-existing). If the public app goes down again, check this first: on 5 Dec 2026 at 08:34 UTC it restarted from zero (C01 of the fourth review); the owner accepted it as a likely platform restart, not proven. Open risk: the result caches never expire (`results` 500 entries, `answer` 1000, `frontier` 500, `market_line` 500, `target_risk` 2000) and memory after days of use has not been measured; one session of 30 selections added about 50 MB locally (Decisions log, 5 Dec).
 
-**How to restart.** Read `CLAUDE.md`, this section, the 4 Dec merge H entries of the Decisions log, `docs/PLAN.md` Part 11 and `docs/reviews/merge-h-review.md`. Look at what is running before starting any server, and never stop a process you did not start.
+**How to restart.** Read `CLAUDE.md`, this section, the Decisions log entries from 4 Dec on (newest first: merge L, merge K, merge J, merge I, merge H), "Later versions", and the latest reviews (`docs/reviews/f01-f03-change-review.md`, `docs/reviews/c09-change-review.md`, `docs/reviews/merge-h-review.md`). Look at what is running before starting any server, and never stop a process you did not start.
 
 ## Orchestrator
 
