@@ -7,7 +7,7 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-05: merge J (C02, a double click on Period keeps the option pressed; C03, an asset with no prices gets one retry and is then removed) is on `main`, by the owner's go after two green full runs. It waits for the owner's reboot of the app and then the deployed check on the public app: "coca cola" typed gives "COLA removed: no prices returned." and the chip goes; a link with COLA counts it without naming it; a mouse double click on Period keeps the option pressed. Record the result here.
+Updated 2026-12-06: merge J (C02, a double click on Period keeps the option pressed; C03, an asset with no prices gets one retry and is then removed) is live on `main` (`56b52d1`) and passed the deployed check (Decisions log, 6 Dec). Nothing is open from the fourth review: C06, C08 and C10 are in "Later versions", "Clear all" stays as it is. Next, the owner's turn: the real-phone checks, the mouse double click on Period in Safari and Firefox, his GitHub rename (`GITHUB_USER` in `app/labels.py`) and a deployed check, then the handover to the site project.
 
 Updated 2026-12-04: merge H (Part 11 of `docs/PLAN.md`) is live: on `main` (`7a09c9b`, CI green), rebooted by the owner, deployed check PASS (Decisions log, 4 Dec).
 
@@ -36,6 +36,8 @@ Updated 2026-12-04: merge H (Part 11 of `docs/PLAN.md`) is live: on `main` (`7a0
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-06] Deployed check of merge J (`56b52d1`): PASS. On the public app after the owner's reboot, 1280 px, real keys and mouse. (1) "coca cola" typed: "COLA removed: no prices returned." (the short note: Yahoo's lookup answers for COLA from the Cloud) and "COCA removed: no prices returned. Assets go by their ticker, a short code such as TSLA for Tesla. You can look one up on Yahoo Finance."; neither chip stays, the address stays clean, 10 assets; "Try again later" does not show. (2) Link `?assets=AAPL+MSFT+COLA`: 2 assets, the address rewritten to `?assets=AAPL+MSFT`, "1 asset in this link had no usable prices and was left out.", COLA nowhere on the page. (3) A mouse double click on each Period option in turn (3 years, 10 years, 5 years): the control, the address and the first date agree on the option pressed each time (27 Nov 2023, 29 Nov 2016, 29 Nov 2021). Console: only the platform's own errors (its user-details request and its analytics script, both 404), none from the app. Not checked here: touch on the public app (tried locally, 16 of 16) and Safari and Firefox (owner's hand-check).
 
 - [2026-12-05] Merge J to `main`, by the owner's go ("If both runs are green, go for main"). The owner closed the heavy programs on the machine and asked for the full suite twice more on the final version (`d598e66`), run alone: 1806 passed (20 min 7 s) and 1806 passed (17 min 51 s). The earlier failures (1 in a run that took 22 min 50 s, 2 seen in a run the machine stopped for low memory) did not repeat, so there is no traceback to study; they came while the machine was short of memory and stay unexplained beyond that. `ruff` clean, `context/` check clean. Deployed check pending the owner's reboot.
 
