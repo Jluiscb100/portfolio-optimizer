@@ -517,7 +517,7 @@ def test_u1_unconfirmed_currency_note_only_for_kept_tickers(monkeypatch, fixture
     result = get_prices(["AAPL", "MSFT", "ZZZZ"], START, END)
     assert result.dropped == ["ZZZZ"]
     assert texts(result.notes) == [
-        "ZZZZ: Yahoo Finance sent no prices this time. Try again later.",  # its type is known
+        "ZZZZ removed: no prices returned.",  # its type is known, so the short note (C03)
         "Could not confirm that AAPL is quoted in US dollars.",
     ]
 
@@ -583,7 +583,7 @@ def test_get_prices_drop_notes_carry_their_ticker(monkeypatch, fixture_prices):
     assert_one_note_per_drop(result)
 
 
-def test_get_prices_unanswered_ticker_note_carries_its_ticker(monkeypatch, fixture_prices):
+def test_get_prices_removed_for_no_prices_note_carries_its_ticker(monkeypatch, fixture_prices):
     set_currencies(monkeypatch, {})  # Yahoo's lookup knows every symbol
     monkeypatch.setattr(data, "download_yahoo", lambda tickers, *a: fixture_prices[["AAPL"]])
     result = get_prices(["AAPL", "KO"], START, END)
@@ -1278,18 +1278,23 @@ def lookup_only(monkeypatch, known):
 
 
 def test_unanswered_known_symbol_without_prices_is_told_from_a_typo(monkeypatch, fixture_prices):
+    """C03: after a partial answer both are removed for good and `unanswered` is empty; the
+    known symbol gets the short note, the typo the one that explains what a ticker is."""
     lookup_only(monkeypatch, {"AAPL", "MSFT"})
     monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices[["AAPL"]])
     result = get_prices(["AAPL", "MSFT", "ZZZZQQ"], START, END)
-    assert result.dropped == ["MSFT", "ZZZZQQ"]  # unchanged: both counted as dropped
-    assert result.unanswered == ["MSFT"]  # known to Yahoo, no prices in the answer
+    assert result.dropped == ["MSFT", "ZZZZQQ"]
+    assert result.unanswered == []
+    assert texts(result.notes) == ["MSFT removed: no prices returned.", removed_unknown("ZZZZQQ")]
 
 
-def test_unanswered_empty_column_counts_like_a_missing_one(monkeypatch, fixture_prices):
+def test_empty_column_counts_like_a_missing_one(monkeypatch, fixture_prices):
     frame = fixture_prices[["AAPL", "MSFT"]].copy()
     frame["MSFT"] = np.nan
     monkeypatch.setattr(data, "download_yahoo", lambda *a: frame)
-    assert get_prices(["AAPL", "MSFT"], START, END).unanswered == ["MSFT"]
+    result = get_prices(["AAPL", "MSFT"], START, END)
+    assert result.dropped == ["MSFT"]  # C03: removed for good, so not "unanswered"
+    assert result.unanswered == []
 
 
 def test_unanswered_is_empty_when_everything_answers_or_data_is_just_poor(
@@ -1410,27 +1415,135 @@ def test_period_dependent_when_nothing_is_usable(monkeypatch, fixture_prices):
 NO_ANSWER_NVDA = "NVDA: Yahoo Finance sent no prices this time. Try again later."
 
 
-def test_no_answer_note_in_a_partial_answer(monkeypatch, fixture_prices):
+REMOVED_NVDA = "NVDA removed: no prices returned."
+
+
+def retrying(monkeypatch, first, again=None):
+    """`download_yahoo` answers `first` for the whole selection and `again` (a frame, or an
+    exception to raise) for a retry of one ticker; returns the list of calls made."""
+    calls = []
+
+    def fake(tickers, start, end):
+        calls.append((list(tickers), start, end))
+        if len(calls) == 1:
+            return first
+        if isinstance(again, Exception):
+            raise again
+        return first if again is None else again
+
+    monkeypatch.setattr(data, "download_yahoo", fake)
+    return calls
+
+
+def test_partial_answer_retries_once_and_removes_a_ticker_still_without_prices(
+    monkeypatch, fixture_prices
+):
+    """C03 (owner, 5 Dec): Yahoo sent prices for AAPL, none for NVDA. NVDA is asked once more on
+    its own; still nothing, so it is removed for good, not held back as a passing failure."""
     lookup_only(monkeypatch, {"AAPL", "NVDA"})
-    monkeypatch.setattr(data, "download_yahoo", lambda *a: fixture_prices[["AAPL"]])
-    result = get_prices(["AAPL", "NVDA", "ZZZZQQ"], START, END, snapshot_path=FIXTURE)
-    assert result.source == "yahoo"
-    assert result.dropped == ["NVDA", "ZZZZQQ"] and result.unanswered == ["NVDA"]
-    assert texts(result.notes) == [
-        NO_ANSWER_NVDA,
-        removed_unknown("ZZZZQQ"),  # the lookup failed too: maybe a typo
-    ]
-    assert [n.kind for n in result.notes] == [data.WARNING, data.WARNING]
+    calls = retrying(monkeypatch, fixture_prices[["AAPL"]], pd.DataFrame())
+    result = get_prices(["AAPL", "NVDA"], START, END)
+    assert calls == [(["AAPL", "NVDA"], START, END), (["NVDA"], START, END)]
+    assert result.source == "yahoo" and list(result.prices.columns) == ["AAPL"]
+    assert result.dropped == ["NVDA"] and result.unanswered == []
+    assert texts(result.notes) == [REMOVED_NVDA]
+    assert result.notes[0].kind == data.WARNING and result.notes[0].ticker == "NVDA"
 
 
-def test_no_answer_note_for_an_empty_column_and_a_type_only_lookup(monkeypatch, fixture_prices):
+def test_partial_answer_retry_that_brings_prices_keeps_the_ticker(monkeypatch, fixture_prices):
+    lookup_only(monkeypatch, {"AAPL", "NVDA"})
+    late = fixture_prices[["MSFT"]].rename(columns={"MSFT": "NVDA"}).iloc[1:]  # other dates
+    calls = retrying(monkeypatch, fixture_prices[["AAPL"]], late)
+    result = get_prices(["AAPL", "NVDA"], START, END)
+    assert len(calls) == 2 and calls[1][0] == ["NVDA"]
+    assert result.dropped == [] and result.unanswered == []
+    assert list(result.prices.columns) == ["AAPL", "NVDA"]
+    assert not any("NVDA" in n for n in texts(result.notes))
+
+
+def test_partial_answer_retry_with_a_date_of_its_own_keeps_the_first_calendar(
+    monkeypatch, fixture_prices
+):
+    """The retry's prices are joined on dates: a day only the retried ticker has is no trading
+    day of the others, so it is left out like any day outside the calendar."""
+    lookup_only(monkeypatch, {"AAPL", "MSFT", "NVDA"})
+    late = fixture_prices[["JNJ"]].rename(columns={"JNJ": "NVDA"})
+    extra = next(
+        day
+        for day in pd.date_range(late.index[0], late.index[-1])
+        if day not in fixture_prices.index
+    )
+    late.loc[extra] = 1.0
+    retrying(monkeypatch, fixture_prices[["AAPL", "MSFT"]], late.sort_index())
+    result = get_prices(["AAPL", "MSFT", "NVDA"], START, END)
+    assert list(result.prices.columns) == ["AAPL", "MSFT", "NVDA"] and result.dropped == []
+    assert extra not in result.prices.index
+    assert len(result.prices) == len(fixture_prices.loc[result.prices.index[0] :])
+
+
+def test_partial_answer_retry_that_raises_counts_as_no_prices(monkeypatch, fixture_prices):
+    lookup_only(monkeypatch, {"AAPL", "NVDA"})
+    calls = retrying(monkeypatch, fixture_prices[["AAPL"]], OSError("down"))
+    result = get_prices(["AAPL", "NVDA"], START, END)
+    assert len(calls) == 2
+    assert result.dropped == ["NVDA"] and result.unanswered == []
+    assert texts(result.notes) == [REMOVED_NVDA]
+
+
+def test_partial_answer_retries_each_empty_ticker_once_and_only_those(monkeypatch, fixture_prices):
+    lookup_only(monkeypatch, {"AAPL", "NVDA"})
+    frame = fixture_prices[["AAPL"]].copy()
+    frame["NVDA"] = np.nan  # an empty column counts like a missing one
+    calls = retrying(monkeypatch, frame, pd.DataFrame())
+    get_prices(["AAPL", "NVDA", "ZZZZQQ"], START, END)
+    assert [c[0] for c in calls] == [["AAPL", "NVDA", "ZZZZQQ"], ["NVDA"], ["ZZZZQQ"]]
+
+
+def test_partial_answer_retry_does_not_touch_tickers_rejected_for_type(monkeypatch, fixture_prices):
+    set_currencies(monkeypatch, {"KO": "EUR"}, {"^GSPC": "INDEX"})
+    calls = retrying(monkeypatch, fixture_prices[["AAPL"]], pd.DataFrame())
+    get_prices(["AAPL", "KO", "^GSPC"], START, END)
+    assert [c[0] for c in calls] == [["AAPL"]]
+
+
+def test_partial_answer_unknown_ticker_still_without_prices_keeps_the_long_note(
+    monkeypatch, fixture_prices
+):
+    lookup_only(monkeypatch, {"AAPL"})  # the lookup does not know ZZZZQQ: a name or a typo
+    calls = retrying(monkeypatch, fixture_prices[["AAPL"]], pd.DataFrame())
+    result = get_prices(["AAPL", "ZZZZQQ"], START, END)
+    assert [c[0] for c in calls] == [["AAPL", "ZZZZQQ"], ["ZZZZQQ"]]
+    assert result.dropped == ["ZZZZQQ"] and result.unanswered == []
+    assert texts(result.notes) == [removed_unknown("ZZZZQQ")]
+
+
+def test_whole_selection_failure_is_not_retried_and_keeps_the_try_again_note(monkeypatch):
+    """C03: when Yahoo gave nothing for the whole selection nothing changes: the lookup-known
+    ticker is a passing failure (`unanswered`, "try again later") and no retry is made."""
+    lookup_only(monkeypatch, {"NVDA"})
+    for first in (pd.DataFrame(), OSError("down")):
+        calls = []
+
+        def fake(tickers, start, end, first=first, calls=calls):
+            calls.append(list(tickers))
+            if isinstance(first, Exception):
+                raise first
+            return first
+
+        monkeypatch.setattr(data, "download_yahoo", fake)
+        result = get_prices(["NVDA"], START, END, snapshot_path=FIXTURE)
+        assert calls == [["NVDA"]]
+        assert result.unanswered == ["NVDA"]
+        assert texts(result.notes) == [data.TEXT_YAHOO_NONE, NO_ANSWER_NVDA]
+
+
+def test_no_answer_note_for_a_type_only_lookup_after_a_partial_answer(monkeypatch, fixture_prices):
     set_currencies(monkeypatch, {"NVDA": None})  # the lookup gave the type, not the currency
-
     frame = fixture_prices[["AAPL"]].copy()
     frame["NVDA"] = np.nan
     monkeypatch.setattr(data, "download_yahoo", lambda *a: frame)
     result = get_prices(["AAPL", "NVDA"], START, END)
-    assert texts(result.notes) == [NO_ANSWER_NVDA]
+    assert texts(result.notes) == [REMOVED_NVDA]  # C03: the short note, not "try again later"
     assert result.notes[0].kind == data.WARNING
 
 

@@ -223,7 +223,7 @@ def scenarios() -> list[Scenario]:
             (
                 "REMOVED",
                 "REASON_NO_PRICES_UNKNOWN",
-                "TEXT_NO_ANSWER",
+                "REASON_NO_PRICES",  # a symbol Yahoo knows, no prices after the retry (C03)
                 "TEXT_LEFT_OUT_NO_HISTORY",
                 "TEXT_LEFT_OUT_MISSING",
                 "REJECT_REASON",

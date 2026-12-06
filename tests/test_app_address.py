@@ -1162,11 +1162,11 @@ def test_a_message_beside_real_assets_is_nowhere_on_the_page_while_yahoo_is_down
     assert at.query_params["assets"] == "AAPL YOUR MSFT ACCOUNT KO LOCKED CALL-555-0100"
 
 
-# Partial failures (the owner's question of 2 Dec): Yahoo answers for some assets of a link and
-# not for others. What the data layer reports in each case, and what the page then does. An
-# asset Yahoo knows (its lookup answered) but sent no prices for in this download is in
-# `PriceData.unanswered`: the page treats it as in the no-answer case, held back and counted,
-# never dropped. Only `dropped` without `unanswered` is a link's unusable asset.
+# Partial failures (the owner's question of 2 Dec, changed by C03 on 5 Dec): Yahoo answers for
+# some assets of a link and not for others. What the data layer reports in each case, and what
+# the page then does. An asset with no prices in a partial answer is asked once more on its own
+# and, if it still has none, is removed for good: it is in `dropped`, never in `unanswered`
+# (which is only for an answer that is missing for the whole selection, tested above).
 
 GOOD = ["AAPL", "NVDA", "TSLA"]  # a link of three good assets, all known to this Yahoo
 
@@ -1197,53 +1197,46 @@ PARTIAL = {"an empty column": {"no_prices": ["NVDA"]}, "no column": {"no_column"
 
 
 @pytest.mark.parametrize("how", list(PARTIAL))
-def test_a_price_answer_without_one_good_asset_of_a_link_holds_it_back(monkeypatch, how):
-    # The price request came back for AAPL and TSLA and with nothing for NVDA, which Yahoo
-    # knows (a throttled or partial answer). NVDA is not shown or named, it is counted with
-    # the notice that says to try again later, and the address keeps the link's selection.
+def test_a_price_answer_without_one_good_asset_of_a_link_leaves_it_out(monkeypatch, how):
+    # C03: the price request came back for AAPL and TSLA and with nothing for NVDA, which Yahoo
+    # knows, not even on a second try on its own. NVDA is removed like any other asset of a
+    # link: not shown, counted and never named, and the address is rewritten without it.
     yahoo_that_knows(monkeypatch, known=GOOD, **PARTIAL[how])
     data = data_for(GOOD)
-    assert data.dropped == ["NVDA"] and data.unanswered == ["NVDA"] and data.source == "yahoo"
+    assert data.dropped == ["NVDA"] and data.unanswered == [] and data.source == "yahoo"
     assert list(data.prices.columns) == ["AAPL", "TSLA"]
+    assert [n.text for n in data.notes] == ["NVDA removed: no prices returned."]
 
     at = open_at({"assets": " ".join(GOOD)})
 
     assert not at.exception
     assert at.multiselect(key="assets").value == ["AAPL", "TSLA"]
     shown = notices(at, LINK_TITLE)
-    assert len(shown) == 1 and f"<p>{unchecked(1)}</p>" in shown[0]
-    assert "left out" not in shown[0]  # not blamed, not dropped
-    assert "NVDA" not in page_and_box(at)  # counted, never named
-    assert dict(at.query_params) == {"assets": "AAPL NVDA TSLA"}  # as it was
+    assert len(shown) == 1 and f"<p>{one_left_out()}</p>" in shown[0]
+    assert "NVDA" not in whole_page(at)  # counted, never named
+    assert dict(at.query_params) == {"assets": "AAPL TSLA"}  # rewritten without it
     links = [href for href in hrefs(at) if "tab=methodology" in href]
-    assert links and all("assets=AAPL+TSLA&" in href for href in links)  # what is shown
+    assert links and all("assets=AAPL+TSLA&" in href for href in links)
     assert len(method_columns(at)) == 5
 
-    at.run()  # the notice is said once; the address still keeps the link's selection
-    assert input_notices(at) == [] and dict(at.query_params) == {"assets": "AAPL NVDA TSLA"}
-
-    yahoo_that_knows(monkeypatch, known=GOOD)  # Yahoo answers in full again
-    sys.modules["cache"].recent_prices.clear()  # the two minutes a download is kept
-    reloaded = open_at(dict(at.query_params))  # a partial answer is not kept for an hour
-    assert reloaded.multiselect(key="assets").value == GOOD and input_notices(reloaded) == []
+    at.run()  # the notice is said once
+    assert input_notices(at) == [] and dict(at.query_params) == {"assets": "AAPL TSLA"}
 
 
-def test_an_unknown_asset_in_a_partial_answer_is_still_left_out(monkeypatch):
+def test_an_unknown_asset_beside_one_without_prices_is_left_out_too(monkeypatch):
     yahoo_that_knows(monkeypatch, known=GOOD, no_prices=["NVDA"])
     link = ["AAPL", "NVDA", "ZZZZQQ", "TSLA"]
     data = data_for(link)
-    assert data.dropped == ["NVDA", "ZZZZQQ"] and data.unanswered == ["NVDA"]
+    assert data.dropped == ["NVDA", "ZZZZQQ"] and data.unanswered == []
 
     at = open_at({"assets": " ".join(link)})
 
     assert at.multiselect(key="assets").value == ["AAPL", "TSLA"]
     shown = notices(at, LINK_TITLE)
-    assert len(shown) == 1
-    assert f"<li>{one_left_out()}</li>" in shown[0] and f"<li>{unchecked(1)}</li>" in shown[0]
+    assert len(shown) == 1 and f"<p>{several_left_out(2)}</p>" in shown[0]
     for ticker in ["NVDA", "ZZZZQQ"]:
         assert ticker not in page_and_box(at)
-    # The unknown one is rewritten out of the address; the unanswered one stays.
-    assert dict(at.query_params) == {"assets": "AAPL NVDA TSLA"}
+    assert dict(at.query_params) == {"assets": "AAPL TSLA"}
     assert len(method_columns(at)) == 5
 
 
@@ -1262,23 +1255,24 @@ def test_a_good_asset_whose_lookup_also_fails_is_still_counted_as_dropped(monkey
     assert dict(at.query_params) == {"assets": "AAPL TSLA"}  # rewritten without it
 
 
-def test_a_typed_asset_yahoo_sent_no_prices_for_is_named_and_kept_in_the_address(monkeypatch):
-    # As while Yahoo does not answer at all: a typed asset is named in the data notes, stays
-    # in the box, and is not dropped from the address or the links, since it is retried. An
-    # unknown one beside it is dropped for good and taken out of the box (H07).
+def test_a_typed_asset_yahoo_sent_no_prices_for_is_named_and_taken_out(monkeypatch):
+    # C03: a typed asset with no prices in a partial answer, still none on the second try, is
+    # removed like any other: named once in the data notes ("NVDA removed: no prices
+    # returned."), taken out of the box, the address and the links.
     yahoo_that_knows(monkeypatch, known=GOOD, no_prices=["NVDA"])
     at = run_app()
 
     at.multiselect(key="assets").set_value(["AAPL", "NVDA", "ZZZZQQ", "TSLA"]).run()
 
     assert not at.exception
-    assert at.multiselect(key="assets").value == ["AAPL", "NVDA", "TSLA"]
+    assert at.multiselect(key="assets").value == ["AAPL", "TSLA"]
     text = page_text(at)
-    assert "NVDA: Yahoo Finance sent no prices this time. Try again later." in text
+    assert "NVDA removed: no prices returned." in text
+    assert "Try again later" not in text
     assert "ZZZZQQ removed" in text
-    assert dict(at.query_params) == {"assets": "AAPL NVDA TSLA"} and input_notices(at) == []
+    assert dict(at.query_params) == {"assets": "AAPL TSLA"} and input_notices(at) == []
     links = [href for href in hrefs(at) if "tab=methodology" in href]
-    assert links and all("assets=AAPL+NVDA+TSLA&" in href for href in links)
+    assert links and all("assets=AAPL+TSLA&" in href for href in links)
     assert len(method_columns(at)) == 5
 
 
@@ -2383,6 +2377,28 @@ def test_a_quick_second_click_on_the_period_wins_over_the_address_it_carried():
     assert not at.exception
     assert buttons().value == "3 years"
     assert dict(at.query_params) == {"period": "3y"}
+
+
+def test_a_second_press_on_the_period_just_chosen_does_not_undo_it():
+    """C02 (fourth review): a quick second press on the option just chosen clears the control,
+    and the app puts the period back. That run carries the address the browser had before the
+    first press; it must not be read as navigation, or the old period comes back."""
+    at = run_app()
+    buttons = lambda: next(w for w in at.button_group if w.key == "period_buttons")  # noqa: E731
+    buttons().set_value("10 years").run()
+    assert dict(at.query_params) == {"period": "10y"}
+
+    with_stale_address(at, {})  # the browser had not yet received ?period=10y
+    buttons().set_value(None).run()  # the second press on "10 years"
+
+    assert not at.exception
+    assert buttons().value == "10 years"
+    assert dict(at.query_params) == {"period": "10y"}
+    assert "29 Nov 2016" in " ".join(m.value for m in at.markdown)  # ten years of the example
+
+    with_stale_address(at, {"period": "10y"})  # and again, with the address now in step
+    buttons().set_value(None).run()
+    assert buttons().value == "10 years" and dict(at.query_params) == {"period": "10y"}
 
 
 def test_a_quick_third_press_on_the_cap_slider_wins_over_the_address_it_carried():

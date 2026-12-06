@@ -39,10 +39,11 @@ input: a word with a ticker's shape is still someone else's word, so the assets 
 the data layer drops are taken out of the selection before anything is drawn and only counted
 (Home.py, `screen_assets`), where the visitor's own is named with the reason once, on the run
 that takes it out of the asset box (H07); so neither is ever written into the address or a
-link. An asset Yahoo did not answer for is not dropped: when Yahoo gave no answer for the
-selection as a whole, every asset, and in a partial answer each one Yahoo knows but sent no
-prices for (`PriceData.unanswered`). The address keeps them; a link's are held back from the
-page, still unnamed, and the visitor's own stays in the box and is named in the data notes.
+link. Nothing is dropped for good when Yahoo gave no answer for the selection as a whole:
+every asset stays (`PriceData.unanswered`). The address keeps them; a link's are held back
+from the page, still unnamed, and the visitor's own stays in the box and is named in the data
+notes. After a partial answer an asset with no prices was retried once and is dropped like any
+other.
 """
 
 import copy
@@ -365,7 +366,9 @@ def controls() -> dict[str, object]:
     """Every control's value in the session now: any key with a plain value, the app's own
     bookkeeping apart. Not only the controls the address owns: any change is the visitor's.
     Keyed buttons are in it too (their value is True on the run their click starts): a keyed
-    button that stayed on screen with a True value would read as a change on every run."""
+    button that stayed on screen with a True value would read as a change on every run. The
+    count of presses on the period already selected (sidebar.PERIOD_PRESSES) is in it on
+    purpose: it is what makes such a press a change (C02)."""
     return {
         key: copy.deepcopy(value)
         for key, value in st.session_state.items()

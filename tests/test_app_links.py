@@ -768,3 +768,15 @@ def test_both_panel_buttons_are_drawn_and_only_the_stylesheet_hides_them():
     css = (ASSETS / "style.css").read_text(encoding="utf-8")
     assert "@media (min-width: 1024px) {\n  .po-panel-open,\n  .po-panel-close {" in css
     assert 'stSidebar"][data-collapsed="false"]) .po-panel-open' in css
+
+
+def test_the_script_drops_the_second_click_of_a_double_click_on_period():
+    """C02 (fourth review): the script names the Period control by its role and its label, and
+    acts on the browser's click count alone. The label is the one the panel gives the control."""
+    source = SCRIPT_FILE.read_text(encoding="utf-8")
+
+    assert """e.target.closest('[role="radiogroup"][aria-label="Period"]')""" in source
+    assert 'e.detail > 1 && e.pointerType === "mouse"' in source  # a finger is left alone
+    assert "e.stopImmediatePropagation();" in source
+    at = run_app()
+    assert [group.label for group in at.button_group] == ["Period"]

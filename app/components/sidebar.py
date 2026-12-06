@@ -287,19 +287,24 @@ def use_latest() -> None:
 
 
 PERIOD_BUTTONS = "period_buttons"  # session key of the three-button control (what it shows)
+PERIOD_PRESSES = "period_presses"  # session key: presses on the period already selected
 
 
 def quick_period_chosen() -> None:
     """Picking one of the three periods leaves exact dates and becomes the period. The control
     shows no selection while exact dates are ticked (the period it remembers is in
     session["period"], which the address reads); clicking the selected button would clear it,
-    so that is put back."""
+    so that is put back. Putting it back leaves every control as the last run ended, so the
+    press is counted (PERIOD_PRESSES): the count is then the control that changed, and the
+    address this run carries, which can be one run behind after a quick second press on the
+    option just chosen, is not read as navigation (C02; address.control_changed)."""
     shown = st.session_state[PERIOD_BUTTONS]
     if shown is not None:
         st.session_state["period"] = shown
         st.session_state[EXACT_KEY] = False
     elif not st.session_state[EXACT_KEY]:
         st.session_state[PERIOD_BUTTONS] = st.session_state["period"]
+        st.session_state[PERIOD_PRESSES] = st.session_state.get(PERIOD_PRESSES, 0) + 1
 
 
 def data_controls(risk_free) -> DataChoice:

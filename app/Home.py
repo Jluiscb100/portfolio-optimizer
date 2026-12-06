@@ -76,8 +76,9 @@ def no_answer_from_yahoo(data) -> bool:
 
 def dropped_for_good(data, staying: frozenset | set = frozenset()) -> list[str]:
     """The assets the data layer dropped that are not a passing failure: none when Yahoo gave
-    no answer for the selection as a whole, else the dropped ones without those Yahoo knows
-    but sent no prices for in this download (`unanswered`). Also without the `staying` ones: the
+    no answer for the selection as a whole, else the dropped ones without those listed in
+    `unanswered` (always empty after a partial answer: an asset with no prices was retried once
+    by the data layer and is gone for good). Also without the `staying` ones: the
     drops for the period (`period_dependent`) that may fit another one."""
     if no_answer_from_yahoo(data):
         return []
@@ -101,19 +102,16 @@ def screen_link_assets(data) -> None:
     A link's words are not the visitor's, so they are never put on the page, as a tag in the
     asset box or in a note; the notes then come from the prices of the assets kept.
 
-    An asset Yahoo did not answer for is not taken out for good: when Yahoo gave no answer at
-    all, every asset the saved data cannot confirm, and in a partial answer every asset Yahoo
-    knows but sent no prices for. These are held back from the page, counted and still
-    unnamed, and the address keeps them."""
-    tickers = list(sidebar.chosen()[0])
+    When Yahoo gave no answer at all, nothing is taken out for good: every asset the saved
+    data cannot confirm is held back from the page, counted and still unnamed, and the address
+    keeps them. After a partial answer an asset with no prices is taken out like any other
+    (the data layer retried it once)."""
     if no_answer_from_yahoo(data):
         sidebar.hold_back(list(data.prices.columns))
         return
     gone = dropped_for_good(data)
     if gone:
         sidebar.leave_out(gone)
-    if data.unanswered:
-        sidebar.hold_back([t for t in tickers if t not in data.unanswered])
 
 
 def notes_about(data, tickers: list[str]) -> list:
@@ -187,8 +185,9 @@ def show_results(data_line_slot, box_slot: dict, typed: bool, added: list[str]) 
     if choice.saved_example:
         data = cache.saved_example(choice.tickers, choice.years)
     elif choice.tickers and dates_ok:
-        # An asset Yahoo did not answer for is named in the notes and stays in the box, the
-        # address and the links: it is retried. What Yahoo dropped for good is out already.
+        # When Yahoo gave nothing for the whole selection, its assets are named in the notes and
+        # stay in the box, the address and the links, to be tried again. What the data layer
+        # dropped for good is out already.
         data = cache.prices(choice.tickers, choice.start, choice.end)
     else:
         data = None

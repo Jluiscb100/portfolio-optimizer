@@ -1,6 +1,6 @@
 (() => {
   // The only script this app adds to the page (components/page.py, landing_script). It does
-  // four things. It brings the selected tab into view in the tab bar (see below). It lands a
+  // several things. It brings the selected tab into view in the tab bar (see below). It lands a
   // "Learn more" link on its heading: it reads the fragment of the page address (#anchor) and
   // where that heading sits on the screen, and scrolls. And it keeps the page address
   // from adding history entries: a change of the selection replaces the address instead of
@@ -9,7 +9,8 @@
   // panel is closed at first: "Choose your assets" under the header opens it, "See the results"
   // at its end closes it and moves the keyboard focus back to "Choose your assets". Both only
   // press Streamlit's own open and close controls. On a phone, Enter in the asset box also closes
-  // its list of options (below). On load it also sets the panel by the window
+  // its list of options (below). A mouse double click on a Period option counts as one click
+  // (below). On load it also sets the panel by the window
   // width alone, closed below 1024 px and open from 1024 px (see below). The names it depends
   // on are pinned in tests/test_app_links.py.
   // It sends nothing and keeps nothing: no network request, no browser storage, no reading of
@@ -87,6 +88,22 @@
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     }, 150);
   }, true); // in the capture phase: the box's own handler may stop the key from bubbling
+  // C02: the second click of a double click on a Period option is dropped. The control lets a
+  // click on the selected option clear it, so a double click on a new option selected it and
+  // cleared it at once, and the browser sent the app only the end state, nothing selected: the
+  // app never learned which option was pressed and kept the old period. The browser counts the
+  // clicks made quickly in one place (detail); from the second on, the click stops here, before
+  // the control sees it, so a double click is one click. Keys are not touched (their count is
+  // 0). Only for a mouse: with a finger the control already takes a double tap as one choice
+  // (measured on the public app, 5 Dec 2026), and dropping a tap there left the control and
+  // the address apart. If Streamlit renames the group, nothing happens.
+  addEventListener("click", (e) => {
+    if (e.detail > 1 && e.pointerType === "mouse" && e.target instanceof Element &&
+        e.target.closest('[role="radiogroup"][aria-label="Period"]') !== null) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+  }, true); // in the capture phase: before the control's own handler
   // The panel's state on load depends on the window width only (N08, N14): closed below 1024
   // px, open from 1024 px, whatever the device. Streamlit decides by its own width (closed
   // up to 767 px) but lets the visitor's last choice, which it keeps in the browser, win, and opens it between 768 and 1023 px. So once the panel is drawn, the script presses

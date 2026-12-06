@@ -127,11 +127,12 @@ class PriceData:
     # Yahoo's quote type, lower-cased, of each kept ticker in column order: "equity", "etf",
     # "cryptocurrency" or "unknown" (lookup failed). {} for the empty result.
     asset_types: dict[str, str] = field(default_factory=dict)
-    # The tickers in `dropped` that Yahoo did not answer for in this download (no prices came
-    # back) although it knows the symbol (its lookup answered with a currency or a type): a
-    # transient failure is likely, so they are not the same as a ticker that does not exist.
-    # A ticker whose lookup also failed cannot be told from a typo and is not listed. Request
-    # order. Only from `get_prices` (the saved-data path makes no lookup).
+    # The tickers in `dropped` whose lack of prices may be passing: Yahoo gave nothing at all for
+    # the whole selection although it knows the symbol (its lookup answered with a currency or a
+    # type). When Yahoo sent prices for other tickers, a ticker without any gets one retry on its
+    # own and, if that fails too, is removed for good and is NOT listed here. A ticker whose
+    # lookup also failed cannot be told from a typo and is not listed. Request order. Only from
+    # `get_prices` (the saved-data path makes no lookup).
     unanswered: list[str] = field(default_factory=list)
     # Company or fund name of each kept ticker the saved names file holds (the example's tickers),
     # in column order. Yahoo's per-ticker lookup used here carries no name, so a ticker the file
@@ -160,10 +161,10 @@ def _removed(ticker: str, reason: str) -> Note:
 
 
 def _no_prices(ticker: str, looked_up: tuple[str, ...], short: bool = False) -> Note:
-    """The ticker has no prices. If Yahoo's lookup answered, Yahoo knows it; a ticker the saved
-    data holds is a real one too, and so is any ticker when the download itself failed (`short`:
-    a failed lookup then proves nothing). Only otherwise can it be a name or a typo, so only
-    then the note explains what a ticker is."""
+    """The ticker has no prices because Yahoo gave nothing for the whole selection. If Yahoo's
+    lookup answered, the note says to try again later; when the download itself failed (`short`:
+    a failed lookup then proves nothing) the symbol may be real, so the short removal note. Only
+    otherwise can it be a name or a typo, so only then the note explains what a ticker is."""
     if ticker in looked_up:
         return Note(WARNING, TEXT_NO_ANSWER.format(ticker=ticker), ticker)
     return _removed(ticker, REASON_NO_PRICES if short else REASON_NO_PRICES_UNKNOWN)
@@ -192,7 +193,8 @@ def clean(
     not set the calendar unless every ticker is crypto. `unknown` lists tickers whose type could
     not be looked up: they vote like stocks, but do not by themselves justify saying that crypto
     was read on the stock calendar. `looked_up` lists tickers Yahoo's lookup answered for, on
-    Yahoo data only: one of them with no prices gets "try again later" instead. If a list is
+    Yahoo data only: one of them with no prices is a real symbol, so it gets the short "no
+    prices returned" note, not the one that explains what a ticker is. If a list is
     given as `period_dependent`, the tickers dropped by rule 1 (no full history) or rule 2 (too
     much missing data) are appended to it, in the order of the returned `dropped`.
     `from_saved`: the prices are the saved data, whose tickers are real, so a ticker with no
@@ -204,11 +206,11 @@ def clean(
     for t in tickers:  # rule 1, and tickers with no prices at all
         first = raw[t].first_valid_index()
         if first is None:
-            note = (
-                _removed(t, REASON_NOT_SAVED)
-                if t in unsaved
-                else _no_prices(t, looked_up, from_saved)
-            )
+            if t in unsaved:
+                note = _removed(t, REASON_NOT_SAVED)
+            else:
+                short = from_saved or t in looked_up
+                note = _removed(t, REASON_NO_PRICES if short else REASON_NO_PRICES_UNKNOWN)
         elif first.date() > start + timedelta(days=START_TOLERANCE_DAYS):
             text = TEXT_LEFT_OUT_NO_HISTORY.format(
                 ticker=t, first=format_day(first.date()), start=format_day(start)
@@ -466,7 +468,7 @@ def get_prices(
     removed = set(rejected + result.dropped)
     result.dropped = [t for t in requested if t in removed]
     result.period_dependent = [t for t in result.dropped if t in result.period_dependent]
-    no_answer = set(result.unanswered)  # _prices_for lists every ticker with no Yahoo prices
+    no_answer = set(result.unanswered)  # _prices_for lists them only when Yahoo gave nothing at all
     result.unanswered = [
         t for t in result.dropped if t in no_answer and any(clean_info[t])
     ]  # the lookup answered: Yahoo knows the symbol
@@ -499,9 +501,18 @@ def _prices_for(
     except Exception:  # any download failure means "use the snapshot"
         raw, failed = pd.DataFrame(), True
     if not raw.dropna(how="all").empty:
-        result = _package(raw, tickers, start, end, "yahoo", [], types=types, looked_up=looked_up)
-        result.unanswered = [t for t in tickers if t not in raw.columns or raw[t].isna().all()]
-        return result
+        # Yahoo answered for others, so a ticker without prices gets one retry on its own; if it
+        # still has none it is removed for good (nothing here is a passing failure).
+        for t in tickers:
+            if t in raw.columns and raw[t].notna().any():
+                continue
+            try:
+                again = download_yahoo([t], start, end)
+                if t in again.columns and again[t].notna().any():
+                    raw = raw.drop(columns=t, errors="ignore").join(again[t], how="outer")
+            except Exception:  # no prices, as the first time
+                continue
+        return _package(raw, tickers, start, end, "yahoo", [], types=types, looked_up=looked_up)
 
     saved = load_snapshot(start, end, snapshot_path)
     known = [t for t in tickers if t in saved.columns]
