@@ -328,10 +328,13 @@
   margin: 0.25rem 2.5rem 0.75rem 0;
 }
 
+/* Tables are set in Inter with tabular figures, headers and figures alike, so the figures of
+   a column line up digit by digit. Space Grotesk is for titles, headings and key figures. */
 .po-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
+  font-family: Inter, sans-serif;
   font-variant-numeric: tabular-nums;
   margin: 0;
 }
@@ -350,7 +353,6 @@
 }
 
 .po-table thead th {
-  font-family: "Space Grotesk", Inter, sans-serif;
   font-weight: 600;
   font-size: 0.92rem;
   color: #1A1A24;
@@ -378,7 +380,6 @@
 
 .po-table td {
   text-align: right;
-  font-family: "Space Grotesk", Inter, sans-serif;
   font-weight: 500;
   font-size: 1rem;
   color: #1A1A24;
@@ -1091,7 +1092,6 @@
 
 .po-table--points tbody th {
   color: #1A1A24;
-  font-family: "Space Grotesk", Inter, sans-serif;
   font-size: 1rem;
 }
 

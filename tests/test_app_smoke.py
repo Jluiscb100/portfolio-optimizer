@@ -1727,6 +1727,25 @@ def css_text() -> str:
     return re.sub(r"/\*.*?\*/", "", STYLE_FILE.read_text(encoding="utf-8"), flags=re.S)
 
 
+def test_tables_are_set_in_inter_with_tabular_figures():
+    """C09: every table is a `.po-table`, set in Inter with tabular figures, and no rule for a
+    table, its headers or its cells brings Space Grotesk back (titles, headings and key figures
+    keep it). What the browser draws is checked there."""
+    css = css_text()
+    table = css_rule(css, ".po-table")
+    assert "font-family: Inter, sans-serif;" in table
+    assert "font-variant-numeric: tabular-nums;" in table
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", css)
+    assert [sel.strip() for sel, body in rules if "po-table" in sel and "Grotesk" in body] == []
+    assert any("Grotesk" in body for _, body in rules)  # the search can find one
+    # Every table the app writes carries the class.
+    written = "".join(
+        p.read_text(encoding="utf-8")
+        for p in (STYLE_FILE.parent.parent / "components").glob("*.py")
+    )
+    assert written.count("<table ") == written.count('<table class="po-table') == 8
+
+
 def test_the_period_is_three_options_and_an_exact_dates_checkbox_below():
     at = run_app()
 
