@@ -7,7 +7,7 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-Updated 2026-12-06: merge L (F01, F02 and F03 of the fifth review) is on `main` (`915611a`). Next: the owner reboots the app, then the deployed check listed in the Decisions log (6 Dec). His other next steps below are unchanged.
+Updated 2026-12-06: merge L (F01, F02 and F03 of the fifth review) is live on `main` (`915611a`) and passed the deployed check (Decisions log, 6 Dec). Nothing is open. The owner's next steps below are unchanged.
 
 Updated 2026-12-06: merge K (C09: tables in Inter with tabular figures, the owner's last change for v1) is live on `main` (`07fc87b`) and passed the deployed check (Decisions log, 6 Dec). Nothing is open. Next, the owner's turn: the real-phone checks, the mouse double click on Period in Safari and Firefox, his GitHub rename (`GITHUB_USER` in `app/labels.py`) and a deployed check, then the handover to the site project.
 
@@ -38,6 +38,8 @@ Updated 2026-12-04: merge H (Part 11 of `docs/PLAN.md`) is live: on `main` (`7a0
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-06] Deployed check of merge L (`915611a`, CI green): PASS. On the public app after the owner's reboot, 390, 768 and 1280 px, example, every tab with a table. Data statistics table: 381 and 16 px wider than its frame at 390 and 768, hint shown ("Swipe the table to see the other columns." at 390, "Scroll the table sideways to see the other columns." at 768); fits at 1280, hint hidden. Inputs covariance matrix: 533, 196 and 111 px wider, hint shown at all three. Average-return table: no hint. Method tables as before: comparison, weights, concentration and returns show "...the other methods." only where they overflow (all at 390; only the returns summary at 768, 26 px; none at 1280). AAPL and MSFT: `cap=50` gives "All 5 methods land on the same portfolio here, because the cap sets the weights..." and no Maximum Sharpe note (the Risk parity note stays); `cap=51` brings the note back; same at all three widths. No sideways scroll of the page. Console: only the platform's own errors (its analytics script and its user-details request, both 404).
 
 - [2026-12-06] Merge L to `main` (`915611a`), by the owner's go ("Go for main"). L1 of the F01 to F03 change review, owner's decision: left as it is (above 1/N the note stays true). Deployed check pending his reboot, at 390, 768 and 1280 px: the new hint on the Data statistics table and the Inputs covariance matrix only where they do not fit; AAPL and MSFT with `cap=50` without the Maximum Sharpe note and `cap=51` with it; the method tables as before.
 
