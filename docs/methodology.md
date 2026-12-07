@@ -117,7 +117,7 @@ After these steps all assets share exactly the same dates. Whenever an asset or 
 
 **The ready-made example and the saved prices.** The example the app opens with uses a saved copy of its prices, by design: nothing is downloaded for the first view, and its period ends on the last date in the saved file. The button "Use the latest prices" fetches fresh ones from Yahoo Finance. Any other selection, and the example on dates of your own, is downloaded from Yahoo Finance when you choose it. The saved copy is also the fallback: if Yahoo Finance does not answer, the app uses it and says so on screen. It only covers the example's assets. It ends on the last trading day of a month and is refreshed early in the following month.
 
-**The risk-free rate.** The slider starts at a saved yield of the 3-month (13-week) US Treasury bill, shown with its date, whatever you select. It is not downloaded when you open the app. The saved value is the yield on the last trading day of a month, the day the example's saved prices end, and it is refreshed early in the following month. You can change the rate with the slider.
+**The risk-free rate.** The slider starts at a saved yield of the 3-month (13-week) US Treasury bill, shown with its date, whatever you select. It is not downloaded when you open the app. The saved value is the yield on the last trading day of a month, the same day the example's saved copy ends, and it is refreshed early in the following month. You can change the rate with the slider.
 
 ### Known limitations of the data
 
