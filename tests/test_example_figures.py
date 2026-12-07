@@ -6,7 +6,9 @@ saved prices (`data/snapshots/preset_prices.csv`) or the saved rate
 shows today, digit for digit, so that a change in the calculation cannot move them unnoticed.
 After a refresh, update the figures here and nowhere else.
 
-After refreshing the saved data:
+The refresh runs by hand on the 5th of each month (or the next day the owner is available). Both
+scripts stop at the last trading day of the previous month, whatever the day or time they run, so
+the saved data always ends there.
 
 1. `uv run python scripts/refresh_snapshot.py` and `uv run python scripts/refresh_risk_free.py`
 2. `uv run pytest`: the failures should all be in this file, each naming the figure that moved.

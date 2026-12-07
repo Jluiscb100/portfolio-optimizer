@@ -137,7 +137,7 @@ Visible in a short form in the footer, in full in Methodology:
 | The max weight per asset starts at 100% (no cap) for every selection; lowering it stays available | v1 | Owner decision, 5 Dec 2026. It replaces his 29 Nov rule (the larger of 30% and 1/N plus 5 percentage points): a visitor expects to see Markowitz without the restriction first, and may not notice a cap changing the result |
 | Self-hosted fonts (v1 loads them from Google Fonts) | v2 | Owner decision; fine for v1 |
 | The example loads from the saved prices and the saved T-bill rate, with no Yahoo call on the first view; "Use the latest prices" fetches fresh ones | v1 | First load is a priority for the minimum cut |
-| Saved prices and rate refreshed by hand on the first Monday of each month | v1 | Owner decision |
+| Saved prices and rate refreshed by hand on the 5th of each month (or the next day the owner is available), ending on the last trading day of the previous month | v1 | Owner decision (7 Dec 2026; was the first Monday) |
 | Scheduled refresh job that opens a pull request (never commits to `main`) | v2 | Owner decision |
 | Mixed selections aligned to stock trading days; no asset removed because others trade on more days | v1 | Owner decision: dropping a visitor's stock is a defect |
 | Annualisation by asset type (365 only when every asset is crypto) | v1 | Owner decision of 29 Nov; the reviewer's numbers matched the quant's (30 Nov), so it was built |
