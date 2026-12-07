@@ -113,7 +113,8 @@ uv run ruff format                                       # format (CI uses --che
 uv export --no-dev --no-emit-project --no-hashes -o requirements.txt   # after changing dependencies
 uv run python scripts/refresh_snapshot.py                # refresh the saved prices and names of the example (writes only those two files)
 uv run python scripts/refresh_risk_free.py               # refresh the saved T-bill rate (writes only that file)
-# Both refresh scripts are run by hand on the first Monday of each month (v1); the example and the rate slider use the saved files.
+# Both refresh scripts are run by hand on the 5th of each month, or the next day the owner is available (v1); the example and
+# the rate slider use the saved files. Both stop at the last trading day of the previous month, whatever the day or time they run.
 # After a refresh: run the tests, update the pinned example figures in tests/test_example_figures.py (the only tests that
 # depend on the saved data), run the tests again, then commit the three data files and that test file together.
 ```

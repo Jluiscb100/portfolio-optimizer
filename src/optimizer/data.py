@@ -544,12 +544,26 @@ def _check_rate(rate: float) -> float:
     return rate
 
 
-def download_risk_free() -> RiskFreeRate:
-    """Latest close of Yahoo's 13-week Treasury bill yield index (^IRX, quoted in percent)."""
+def month_end_cut(today: date) -> date:
+    """The last day of the month before `today`. The saved data never runs past it (owner,
+    7 Dec 2026): its last date is the last trading day up to this day, whenever the refresh runs."""
+    return today.replace(day=1) - timedelta(days=1)
+
+
+def download_risk_free(end: date | None = None) -> RiskFreeRate:
+    """Latest close of Yahoo's 13-week Treasury bill yield index (^IRX, quoted in percent).
+
+    With `end`, the last close on or before that day (inclusive), for the saved rate."""
     import yfinance as yf
 
-    close = yf.download("^IRX", period="1mo", auto_adjust=True, progress=False)["Close"]["^IRX"]
-    close = close.dropna()
+    if end is None:
+        raw = yf.download("^IRX", period="1mo", auto_adjust=True, progress=False)
+    else:
+        start, stop = end - timedelta(days=31), end + timedelta(days=1)  # yfinance: end exclusive
+        raw = yf.download("^IRX", start=start, end=stop, auto_adjust=True, progress=False)
+    close = raw["Close"]["^IRX"].dropna()
+    if end is not None:
+        close = close[close.index.date <= end]
     return RiskFreeRate(
         _check_rate(round(float(close.iloc[-1]) / 100, 5)), close.index[-1].date(), "yahoo"
     )

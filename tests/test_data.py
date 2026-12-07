@@ -710,6 +710,58 @@ def test_refresh_scripts_keep_the_file_on_bad_data(monkeypatch, scripts_in_tmp):
     assert rate_file.read_text() == "old" and prices_file.read_text() == "old"
 
 
+@pytest.mark.parametrize(
+    "today, cut",
+    [
+        (date(2026, 12, 7), date(2026, 11, 30)),
+        (date(2026, 12, 1), date(2026, 11, 30)),
+        (date(2026, 12, 31), date(2026, 11, 30)),
+        (date(2027, 1, 5), date(2026, 12, 31)),
+        (date(2028, 3, 5), date(2028, 2, 29)),
+    ],
+)
+def test_month_end_cut_is_the_last_day_of_the_previous_month(today, cut):
+    assert data.month_end_cut(today) == cut
+
+
+def test_refresh_scripts_stop_at_the_month_end_cut(monkeypatch, scripts_in_tmp):
+    """Run on 7 Dec 2026 with Yahoo sending days past the cut: both files end on 30 Nov 2026,
+    the last trading day of November, and each script asked Yahoo for nothing later."""
+    (prices_script, rate_script), _, tmp_path = scripts_in_tmp
+    today = date(2026, 12, 7)
+
+    asked = {}
+    idx = pd.bdate_range(end="2026-12-07", periods=2600)  # runs past the cut, to today
+    frame = pd.DataFrame(100.0, index=idx, columns=data.DEFAULT_PRESET)
+    frame.iloc[-1, 0] = np.nan  # a partial row after the cut is dropped, not a reason to refuse
+
+    def fake_prices(tickers, start, end):
+        asked["prices"] = end
+        return frame
+
+    monkeypatch.setattr(prices_script, "download_yahoo", fake_prices)
+    prices_script.refresh(tmp_path / "preset_prices.csv", today)
+    saved = pd.read_csv(tmp_path / "preset_prices.csv", index_col=0, parse_dates=True)
+    assert asked["prices"] == date(2026, 11, 30)
+    assert saved.index[-1] == pd.Timestamp("2026-11-30")
+
+    irx_idx = pd.bdate_range("2026-11-24", "2026-12-07")
+    irx = pd.DataFrame(
+        [4.0 + i / 100 for i in range(len(irx_idx))],
+        index=irx_idx,
+        columns=pd.MultiIndex.from_tuples([("Close", "^IRX")]),
+    )
+
+    def fake_irx(*a, **k):
+        asked["rate"] = k["end"]
+        return irx
+
+    monkeypatch.setattr(yfinance, "download", fake_irx)
+    rate_script.refresh(tmp_path / "risk_free.csv", today)
+    assert asked["rate"] == date(2026, 12, 1)  # yfinance's end is exclusive
+    assert (tmp_path / "risk_free.csv").read_text() == "date,rate\n2026-11-30,0.04040\n"
+
+
 def test_t3_corrupted_saved_rate_raises(monkeypatch, tmp_path):
     path = tmp_path / "risk_free.csv"
     path.write_text("date,rate" + chr(10) + "2026-01-02,4.15" + chr(10))

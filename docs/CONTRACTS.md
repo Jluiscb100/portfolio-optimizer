@@ -177,6 +177,9 @@ def risk_free_default() -> RiskFreeRate: ...   # latest 13-week US Treasury bill
 def saved_risk_free() -> RiskFreeRate: ...     # the saved rate, range-checked, source "snapshot", no Yahoo call;
                                                # the app's slider default for every selection
 
+def month_end_cut(today: date) -> date: ...    # the last day of the month before `today`; the refresh scripts
+                                               # save prices and rate up to it, never later (owner, 7 Dec 2026)
+
 def saved_prices(tickers: list[str], years: int) -> PriceData: ...
 # the last `years` years of the saved prices (end = the file's last date), no Yahoo call; source "snapshot",
 # no notes when complete, same cleaning as the snapshot path of get_prices; ValueError if no ticker is given, a ticker is
