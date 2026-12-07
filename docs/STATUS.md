@@ -7,7 +7,7 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-**7 Dec 2026, newest:** the December data refresh and the month-end cut are on `wip/month-end-cut` (`c7eab0f`), reviewed and green twice, waiting for the owner's go to merge (Decisions log, 7 Dec). After the merge: CI, the owner's reboot, a short deployed check of the example, then the automation proposal for the monthly refresh.
+**7 Dec 2026, newest:** merge M (month-end cut for the saved data and the December refresh, data to 30 Nov 2026) is live on `main` (`0260520`) and passed the deployed check. Next refresh: on the 5th of January 2027 (or the next day the owner is available), by hand as `CLAUDE.md` describes, unless the owner approves the automation proposal (in his summary outside the repo).
 
 Updated 2026-12-06: merge L (F01, F02 and F03 of the fifth review) is live on `main` (`915611a`) and passed the deployed check (Decisions log, 6 Dec). Nothing is open: no work branch is pending (`wip/f01-f03` is merged), no server is running, the fifth review's other findings are under "Later versions" (F04 to F10, F18) or were already decided (F11 to F17).
 
@@ -38,6 +38,8 @@ Earlier: merge K (C09, tables in Inter) live and checked on 6 Dec (`07fc87b`); m
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-07] Deployed check of merge M (`0260520`, CI green) after the owner's reboot: PASS. Public app, 1280 px, example: "daily prices from 30 Nov 2021 to 30 Nov 2026", rate caption "4.15% on 30 Nov 2026 (saved value)", the answer (21.8%, 13.9%, 12.2%), the results table and the Weights table equal to the local after-figures cell for cell (Maximum Sharpe: AAPL 3.6%, MSFT 1.4%, XOM 27.1%, WMT 28.9%); Methodology: "Last reviewed on 7 Dec 2026." and both new sentences; no sideways scroll; console: no errors.
 
 - [2026-12-07] Merge M (`2f29254`): CI failed, 4 failed and 1811 passed, all in `tests/test_app_smoke.py`. Cause: the new rate sentence in Methodology said "the day the example's saved prices end", and the smoke tests check that the example's source label ("the example's saved prices") is absent from the page when another source is shown; the Methodology tab is part of the page. The orchestrator had run only the Methodology tests after the copy change, not the full suite. Fix: "the same day the example's saved copy ends". The public app was not affected (no reboot in between). Rule kept for next time: any change to docs/methodology.md runs the full suite before main.
 
