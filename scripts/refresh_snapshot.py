@@ -33,13 +33,14 @@ def refresh(path: Path = SNAPSHOT_PATH, today: date | None = None) -> None:
     # window even when the last close is a few days old and the first day is a weekend
     start = (pd.Timestamp(end) - pd.DateOffset(years=10)).date() - timedelta(days=MARGIN_DAYS)
     prices = download_yahoo(DEFAULT_PRESET, start, end).dropna(how="all")
+    if not prices.empty:  # nothing after the cut, if Yahoo sent it, before the checks below
+        prices.index = prices.index.tz_localize(None).normalize()
+        prices = prices[prices.index <= pd.Timestamp(end)]
     missing = [t for t in DEFAULT_PRESET if t not in prices.columns]
     if missing or prices.isna().any().any() or len(prices) < 2400:
         raise SystemExit(
             f"Download incomplete (missing {missing}, shape {prices.shape}); file kept."
         )
-    prices.index = prices.index.tz_localize(None).normalize()
-    prices = prices[prices.index <= pd.Timestamp(end)]  # nothing after the cut, if Yahoo sent it
     path.parent.mkdir(parents=True, exist_ok=True)
     prices.round(4).to_csv(path, date_format="%Y-%m-%d")
     print(f"{path}: {prices.shape}, {prices.index[0].date()} to {prices.index[-1].date()}")

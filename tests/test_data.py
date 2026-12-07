@@ -733,6 +733,7 @@ def test_refresh_scripts_stop_at_the_month_end_cut(monkeypatch, scripts_in_tmp):
     asked = {}
     idx = pd.bdate_range(end="2026-12-07", periods=2600)  # runs past the cut, to today
     frame = pd.DataFrame(100.0, index=idx, columns=data.DEFAULT_PRESET)
+    frame.iloc[-1, 0] = np.nan  # a partial row after the cut is dropped, not a reason to refuse
 
     def fake_prices(tickers, start, end):
         asked["prices"] = end

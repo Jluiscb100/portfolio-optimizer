@@ -2394,7 +2394,8 @@ def test_a_second_press_on_the_period_just_chosen_does_not_undo_it():
     assert not at.exception
     assert buttons().value == "10 years"
     assert dict(at.query_params) == {"period": "10y"}
-    assert "29 Nov 2016" in " ".join(m.value for m in at.markdown)  # ten years of the example
+    first = optimizer.data.saved_prices(DEFAULT_PRESET, 10).prices.index[0]  # from the saved data
+    assert f"{first.day} {first:%b %Y}" in " ".join(m.value for m in at.markdown)
 
     with_stale_address(at, {"period": "10y"})  # and again, with the address now in step
     buttons().set_value(None).run()
