@@ -52,50 +52,50 @@ CAP = 0.30
 
 # --- the figures: edit only between these two lines ---------------------------------------------
 RESULTS = {
-    "equal_weight": "14.7606% / 13.2869%",
-    "min_variance": "16.2159% / 12.2227%",
-    "max_sharpe": "21.7697% / 14.0477%",
-    "risk_parity": "15.1062% / 12.8371%",
-    "inverse_volatility": "14.8720% / 12.9067%",
+    "equal_weight": "14.9234% / 13.2713%",
+    "min_variance": "16.4999% / 12.1788%",
+    "max_sharpe": "21.7804% / 13.8832%",
+    "risk_parity": "15.3093% / 12.8099%",
+    "inverse_volatility": "15.0518% / 12.8858%",
 }
-LEDOIT_WOLF_AAPL_VARIANCE = "0.0782519"
+LEDOIT_WOLF_AAPL_VARIANCE = "0.0781011"
 CALM_ASSET_WEIGHTS = {
     "AAPL": "5.2%",
     "HD": "5.7%",
     "JNJ": "9.0%",
     "JPM": "6.4%",
-    "KO": "8.4%",
+    "KO": "8.5%",
     "MSFT": "6.4%",
     "PG": "7.8%",
-    "UNH": "6.0%",
+    "UNH": "6.1%",
     "WMT": "7.0%",
     "XOM": "8.1%",
 }
 SENTENCES = {
     "all five": (
-        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 21.8% "
-        "a year on average, with swings (volatility) of about 14.0%. Minimum variance was the "
+        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 21.8% a "
+        "year on average, with swings (volatility) of about 13.9%. Minimum variance was the "
         "steadiest mix, with swings of about 12.2%."
     ),
     "three selected": (
         "Looking back at the 3 methods you selected, Maximum Sharpe earned the most above cash "
-        "for the risk it took. It averaged 21.8% a year, with swings (volatility) of about "
-        "14.0%. Inverse volatility was the steadiest mix, with swings of about 12.9%."
+        "for the risk it took. It averaged 21.8% a year, with swings (volatility) of about 13.9%."
+        " Inverse volatility was the steadiest mix, with swings of about 12.9%."
     ),
     "three selected without the best two": (
         "Looking back at the 3 methods you selected, Risk parity earned the most above cash for "
-        "the risk it took. It averaged 15.1% a year, with swings (volatility) of about 12.8%, "
-        "and was also the steadiest mix."
+        "the risk it took. It averaged 15.3% a year, with swings (volatility) of about 12.8%, and"
+        " was also the steadiest mix."
     ),
     "three selected, one without a result": (
         "Of the 3 methods you selected, 2 could be computed. Looking back, Maximum Sharpe earned "
         "the most above cash for the risk it took: 21.8% a year on average, with swings "
-        "(volatility) of about 14.0%. Equal weight was the steadiest mix, with swings of about "
+        "(volatility) of about 13.9%. Equal weight was the steadiest mix, with swings of about "
         "13.3%."
     ),
     "all five at the saved rate": (
-        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 21.8% "
-        "a year on average, with swings (volatility) of about 14.1%. Minimum variance was the "
+        "With hindsight, Maximum Sharpe earned the most above cash for the risk it took: 21.8% a "
+        "year on average, with swings (volatility) of about 13.9%. Minimum variance was the "
         "steadiest mix, with swings of about 12.2%."
     ),
 }
