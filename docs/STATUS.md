@@ -7,9 +7,9 @@ How to append: read the file, insert, write it back. Never use a string-replacem
 
 ## Resume here
 
-**7 Dec 2026, newest:** merge M (month-end cut for the saved data and the December refresh, data to 30 Nov 2026) is live on `main` (`0260520`) and passed the deployed check. Next refresh: on the 5th of January 2027 (or the next day the owner is available), by hand as `CLAUDE.md` describes, unless the owner approves the automation proposal (in his summary outside the repo).
+**7 Dec 2026, newest:** December refresh done: the saved prices and rate end on 30 Nov 2026 (merge M, `0260520`, deployed check passed). Next refresh: by hand on 5 Jan 2027 (or the next day the owner is available), as `CLAUDE.md` describes. Nothing is open: no work branch is pending (`wip/month-end-cut` is merged), no server is running. The refresh stays manual for v1 (owner, 7 Dec; automation under "Later versions").
 
-Updated 2026-12-06: merge L (F01, F02 and F03 of the fifth review) is live on `main` (`915611a`) and passed the deployed check (Decisions log, 6 Dec). Nothing is open: no work branch is pending (`wip/f01-f03` is merged), no server is running, the fifth review's other findings are under "Later versions" (F04 to F10, F18) or were already decided (F11 to F17).
+Earlier, 6 Dec: merge L (F01, F02 and F03 of the fifth review) is live on `main` (`915611a`) and passed the deployed check (Decisions log, 6 Dec). Nothing is open: no work branch is pending (`wip/f01-f03` is merged), no server is running, the fifth review's other findings are under "Later versions" (F04 to F10, F18) or were already decided (F11 to F17).
 
 Earlier: merge K (C09, tables in Inter) live and checked on 6 Dec (`07fc87b`); merge H (Part 11 of `docs/PLAN.md`) live and checked on 4 Dec (`7a09c9b`).
 
@@ -18,10 +18,11 @@ Earlier: merge K (C09, tables in Inter) live and checked on 6 Dec (`07fc87b`); m
 **Next steps, in order.**
 1. Owner's hand-checks: on a real phone, the merge F and G lists, plus merge H (the Inputs and Data tables at phone width, the T03 sentence, T07's note on a trading day with the market open) and merge L (the "Swipe the table to see the other columns." hint under the Data statistics table and the Inputs covariance matrix; on a tablet held upright, the statistics table, the case the fifth review found at 768 px); a mouse double click on a Period option in Safari and in Firefox (C02).
 2. The GitHub rename (`GITHUB_USER` in `app/labels.py`, one line) and a deployed check; the handover to the site project.
+3. The monthly data refresh, by hand on the 5th: next on 5 Jan 2027 (data to 31 Dec 2026).
 
 **Known items.** Memory is short: one pytest at a time; the full suite runs alone. `.playwright-mcp/` is ignored and untracked; recheck before every push. Back in the browser leaves the app: by the owner's decision, option A of 2 Dec (the app's `anchor.js` replaces the address instead of adding a history entry; a link still shares the selection, and after a "Learn more" Back returns to where the visitor was). Not a finding in any review. Low findings still open from v1: L1 heatmap contrast; M3; R4; B1; two-voter L1; merge D code L1 and L2. "Back to the top" renders left-aligned although its CSS says right (pre-existing). If the public app goes down again, check this first: on 5 Dec 2026 at 08:34 UTC it restarted from zero (C01 of the fourth review); the owner accepted it as a likely platform restart, not proven. Open risk: the result caches never expire (`results` 500 entries, `answer` 1000, `frontier` 500, `market_line` 500, `target_risk` 2000) and memory after days of use has not been measured; one session of 30 selections added about 50 MB locally (Decisions log, 5 Dec). Monthly refresh (month-end cut, 7 Dec 2026): if a month ends on a stock-market holiday on which ^IRX still has a quote (for example Good Friday, 30 Mar 2029), the saved rate's date can be one day after the last saved price, against Methodology's "the day the example's saved prices end"; check it at that refresh (review finding 4). If ^IRX has no close in the 31 days before the cut, `refresh_risk_free.py` stops with a bare IndexError instead of a clear message; the file is kept (review finding 5, left by the owner).
 
-**How to restart.** Read `CLAUDE.md`, this section, the Decisions log entries from 4 Dec on (newest first: merge L, merge K, merge J, merge I, merge H), "Later versions", and the latest reviews (`docs/reviews/f01-f03-change-review.md`, `docs/reviews/c09-change-review.md`, `docs/reviews/merge-h-review.md`). Look at what is running before starting any server, and never stop a process you did not start.
+**How to restart.** Read `CLAUDE.md`, this section, the Decisions log entries from 4 Dec on (newest first: merge M, merge L, merge K, merge J, merge I, merge H), "Later versions", and the latest reviews (`docs/reviews/f01-f03-change-review.md`, `docs/reviews/c09-change-review.md`, `docs/reviews/merge-h-review.md`). Look at what is running before starting any server, and never stop a process you did not start.
 
 ## Orchestrator
 
@@ -38,6 +39,8 @@ Earlier: merge K (C09, tables in Inter) live and checked on 6 Dec (`07fc87b`); m
 ## Decisions log
 
 Changes the orchestrator or agents made to the framework (new agents, reassignments, reordering), with the reason.
+
+- [2026-12-07] Owner decision: the automatic monthly refresh is not built for v1. Version 2 will not run on Streamlit, so the process will change, and it is not worth building something that would run one to three times. The refresh stays manual, on the 5th of each month (or the next day the owner is available). The proposal is under "Later versions".
 
 - [2026-12-07] Deployed check of merge M (`0260520`, CI green) after the owner's reboot: PASS. Public app, 1280 px, example: "daily prices from 30 Nov 2021 to 30 Nov 2026", rate caption "4.15% on 30 Nov 2026 (saved value)", the answer (21.8%, 13.9%, 12.2%), the results table and the Weights table equal to the local after-figures cell for cell (Maximum Sharpe: AAPL 3.6%, MSFT 1.4%, XOM 27.1%, WMT 28.9%); Methodology: "Last reviewed on 7 Dec 2026." and both new sentences; no sideways scroll; console: no errors.
 
@@ -265,6 +268,8 @@ Changes the orchestrator or agents made to the framework (new agents, reassignme
 ## Later versions
 
 Findings the owner moved out of v1, kept here so they are not lost (his own plan holds the earlier ideas).
+
+- [2026-12-07] Automatic monthly data refresh (owner decision: not built for v1). Proposal kept for when the refresh process is redesigned for v2, which will not run on Streamlit: a scheduled GitHub Action on the 5th that runs both refresh scripts with the month-end cut, the tests, the checks of the refresh (answer form, limits on how far each figure moves, rate range), regenerates the pinned figures and opens a pull request with a before-and-after table instead of merging; on any failure it opens nothing and the owner is notified. Risks found: Yahoo may limit requests from GitHub's servers; on Streamlit the app needs a reboot after each data change (the saved data is cached with no key tied to the file, and the file watcher is off); a pull request opened with the built-in token does not trigger CI; Actions must be allowed to create pull requests; scheduled runs stop after 60 days without activity. Estimated at one session of 3 to 4 hours. Full proposal in the owner's summary of the December refresh, outside the repo.
 
 - [2026-12-06] F04 (fifth review): with the cap at 100%, Maximum Sharpe's no-answer note says "No portfolio within the cap..." while the app calls 100% "no cap" and the answer says "within the limits"; at 100% say "No mix of these assets has an average return above the risk-free rate of X, so the Sharpe ratio cannot be maximized."
 - [2026-12-06] F05 (fifth review): the answer for "no method beat cash" ends "swings (volatility) of about 16.4% a year"; the other forms of the answer have no "a year" after the volatility. Make them one.
